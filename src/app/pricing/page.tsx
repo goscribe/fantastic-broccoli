@@ -23,10 +23,11 @@ import { BILLING_PAUSED, BILLING_PAUSED_MESSAGE } from "@/lib/billing-paused";
 import { planBilling, planCta, planDescription, planDisplayName, planPriceLabel, planTermsLine } from "@/lib/plan-display";
 import { UNLIMITED_GRANT_LABEL, hasUnlimitedGrant } from "@/lib/plan-access";
 import { fetchPlanToday } from "@/lib/api/exam-planner";
-import { examPassPitch, freePerks, paidPerks, plural, type ExamPitch, type FreeCaps } from "@/lib/wall";
+import { examPassPitch, freePerks, paidPerks, plural, resetDayLabel, type ExamPitch, type FreeCaps } from "@/lib/wall";
 
 /** The free plan's caps when the server didn't say (server FREE_TIER_CAPS). */
-const DEFAULT_FREE_CAPS: FreeCaps = { workspaces: 2, studySessions: 3, flashcardTests: 2 };
+/** Server FREE_TIER_CAPS, for signed-out visitors: subjects for good, sessions and tests per month. */
+const DEFAULT_FREE_CAPS: FreeCaps = { workspaces: 2, studySessions: 6, flashcardTests: 5 };
 import { cn } from "@/lib/utils";
 import { parsePricingQuery, pricingPick } from "@/lib/coursework-access";
 import { AskParentBand, PassOptions, type PitchedPass } from "@/components/billing/pass-options";
@@ -265,10 +266,15 @@ export default function PricingPage() {
                   </dd>
                 </div>
                 <div>
-                  <dt className="text-[13px] font-semibold text-muted-foreground">Full study sessions</dt>
+                  <dt className="text-[13px] font-semibold text-muted-foreground">
+                    {caps.capPeriods?.studySessions === "month" ? "Full study sessions this month" : "Full study sessions"}
+                  </dt>
                   <dd className="mt-0.5 text-[16px] font-extrabold tabular-nums">
                     {caps.used.studySessions} <span className="text-[13px] font-semibold text-muted-foreground">of {caps.caps.studySessions}</span>
                   </dd>
+                  {caps.capPeriods?.studySessions === "month" && caps.capsResetAt && (
+                    <p className="mt-0.5 text-[12px] text-muted-foreground">Resets on {resetDayLabel(caps.capsResetAt)}</p>
+                  )}
                 </div>
               </>
             )}

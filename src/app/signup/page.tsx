@@ -62,6 +62,11 @@ export default function SignupPage() {
           </p>
         </div>
 
+        {/* Google first: one tap, and the email arrives verified. */}
+        <GoogleSignInButton newAccount prominent label={t("misc.signUpWithGoogle")} />
+
+        <AuthDivider />
+
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
             <label htmlFor="name" className="text-[13px] font-medium text-foreground">
@@ -75,7 +80,6 @@ export default function SignupPage() {
               placeholder={t("misc.yourName")}
               required
               autoComplete="name"
-              autoFocus
             />
           </div>
 
@@ -132,7 +136,7 @@ export default function SignupPage() {
 
           {error && <p className="text-xs text-rose">{error}</p>}
 
-          <Button type="submit" size="md" className="w-full gap-2" disabled={busy}>
+          <Button type="submit" size="md" variant="secondary" className="w-full gap-2" disabled={busy}>
             {busy ? t("misc.creatingAccount") : t("misc.createAccount")}
             {!busy && <ArrowRight className="h-4 w-4" />}
           </Button>
@@ -148,10 +152,6 @@ export default function SignupPage() {
             .
           </p>
         </form>
-
-        <AuthDivider />
-
-        <GoogleSignInButton newAccount label={t("misc.signUpWithGoogle")} />
 
         <p className="text-center text-sm text-muted-foreground">
           {t("misc.alreadyHaveAccount")}{" "}

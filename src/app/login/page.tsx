@@ -73,6 +73,11 @@ export default function LoginPage() {
           </p>
         </div>
 
+        {/* Google first: most students sign in with it. */}
+        <GoogleSignInButton prominent label={t("misc.continueWithGoogle")} />
+
+        <AuthDivider />
+
         <form onSubmit={submit} className="space-y-4">
           <div className="space-y-1.5">
             <label
@@ -89,7 +94,6 @@ export default function LoginPage() {
               placeholder="name@school.edu"
               required
               autoComplete="email"
-              autoFocus
             />
           </div>
 
@@ -138,15 +142,11 @@ export default function LoginPage() {
 
           {error && <p className="text-xs text-rose">{error}</p>}
 
-          <Button type="submit" size="md" className="w-full gap-2" disabled={busy}>
+          <Button type="submit" size="md" variant="secondary" className="w-full gap-2" disabled={busy}>
             {busy ? t("misc.signingIn") : t("misc.signIn")}
             {!busy && <ArrowRight className="h-4 w-4" />}
           </Button>
         </form>
-
-        <AuthDivider />
-
-        <GoogleSignInButton label={t("misc.continueWithGoogle")} />
 
         <p className="text-center text-sm text-muted-foreground">
           {t("misc.newToScribe")}{" "}

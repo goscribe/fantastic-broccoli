@@ -144,10 +144,8 @@ const english = {
   "misc.lightMode": "Light mode",
   "misc.darkMode": "Dark mode",
   "misc.adminConsole": "Admin console",
-  "misc.verifyEmailBanner":
-    "Verify {email} to unlock study tools and billing actions.",
   "misc.verifyEmailReminder":
-    "Confirm {email} so we can keep your account safe and send your study reminders.",
+    "Verify your email to keep your account safe.",
   "misc.dismiss": "Dismiss",
   "misc.resendVerification": "Resend verification",
   "misc.verificationEmailSent": "Verification email sent.",
@@ -322,10 +320,8 @@ registerTranslations(english, {
     "misc.lightMode": "Modo claro",
     "misc.darkMode": "Modo oscuro",
     "misc.adminConsole": "Consola de administración",
-    "misc.verifyEmailBanner":
-      "Verifica {email} para desbloquear las herramientas de estudio y la facturación.",
     "misc.verifyEmailReminder":
-      "Confirma {email} para proteger tu cuenta y enviarte tus recordatorios de estudio.",
+      "Verifica tu correo para mantener tu cuenta segura.",
     "misc.dismiss": "Descartar",
     "misc.resendVerification": "Reenviar verificación",
     "misc.verificationEmailSent": "Correo de verificación enviado.",
@@ -502,10 +498,8 @@ registerTranslations(english, {
     "misc.lightMode": "Mode clair",
     "misc.darkMode": "Mode sombre",
     "misc.adminConsole": "Console d'administration",
-    "misc.verifyEmailBanner":
-      "Vérifiez {email} pour débloquer les outils d'étude et la facturation.",
     "misc.verifyEmailReminder":
-      "Confirmez {email} pour sécuriser votre compte et recevoir vos rappels d'étude.",
+      "Vérifiez votre e-mail pour sécuriser votre compte.",
     "misc.dismiss": "Fermer",
     "misc.resendVerification": "Renvoyer la vérification",
     "misc.verificationEmailSent": "E-mail de vérification envoyé.",
@@ -684,10 +678,8 @@ registerTranslations(english, {
     "misc.lightMode": "Heller Modus",
     "misc.darkMode": "Dunkler Modus",
     "misc.adminConsole": "Admin-Konsole",
-    "misc.verifyEmailBanner":
-      "Bestätige {email}, um Lernwerkzeuge und Abrechnungsaktionen freizuschalten.",
     "misc.verifyEmailReminder":
-      "Bestätige {email}, damit dein Konto sicher bleibt und du deine Lern-Erinnerungen bekommst.",
+      "Bestätige deine E-Mail, damit dein Konto sicher bleibt.",
     "misc.dismiss": "Ausblenden",
     "misc.resendVerification": "Bestätigung erneut senden",
     "misc.verificationEmailSent": "Bestätigungs-E-Mail gesendet.",
@@ -854,9 +846,8 @@ registerTranslations(english, {
     "misc.lightMode": "浅色模式",
     "misc.darkMode": "深色模式",
     "misc.adminConsole": "管理控制台",
-    "misc.verifyEmailBanner": "验证 {email} 以解锁学习工具和账单操作。",
     "misc.verifyEmailReminder":
-      "确认 {email}，以保护你的账户并接收学习提醒。",
+      "验证你的邮箱，保护你的账户安全。",
     "misc.dismiss": "关闭",
     "misc.resendVerification": "重新发送验证邮件",
     "misc.verificationEmailSent": "验证邮件已发送。",
@@ -1028,10 +1019,8 @@ registerTranslations(english, {
     "misc.lightMode": "लाइट मोड",
     "misc.darkMode": "डार्क मोड",
     "misc.adminConsole": "एडमिन कंसोल",
-    "misc.verifyEmailBanner":
-      "स्टडी टूल और बिलिंग के लिए {email} सत्यापित करें।",
     "misc.verifyEmailReminder":
-      "अपना खाता सुरक्षित रखने और पढ़ाई के रिमाइंडर पाने के लिए {email} की पुष्टि करें।",
+      "अपना खाता सुरक्षित रखने के लिए अपना ईमेल सत्यापित करें।",
     "misc.dismiss": "हटाएँ",
     "misc.resendVerification": "सत्यापन फिर भेजें",
     "misc.verificationEmailSent": "सत्यापन ईमेल भेज दिया गया है।",
@@ -1206,10 +1195,8 @@ registerTranslations(english, {
     "misc.lightMode": "Light mode",
     "misc.darkMode": "Dark mode",
     "misc.adminConsole": "Admin console",
-    "misc.verifyEmailBanner":
-      "I-verify ang {email} para ma-unlock ang study tools at billing.",
     "misc.verifyEmailReminder":
-      "Kumpirmahin ang {email} para manatiling ligtas ang account mo at matanggap ang mga study reminder.",
+      "I-verify ang email mo para manatiling ligtas ang account mo.",
     "misc.dismiss": "Isara",
     "misc.resendVerification": "Ipadala muli ang verification",
     "misc.verificationEmailSent": "Naipadala na ang verification email.",

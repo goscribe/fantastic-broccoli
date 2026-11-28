@@ -324,11 +324,14 @@ export function SubscribeWall() {
               <>
                 {freeCaps ? (
                   <>
-                    The free plan is <strong className="text-foreground">{freePlanSummary(freeCaps)}</strong>.
-                    {used && ` You've started ${used.studySessions} of ${freeCaps.studySessions} full sessions.`}
+                    The free plan is{" "}
+                    <strong className="text-foreground">
+                      {freePlanSummary(freeCaps, caps?.quickFiveDailyLimit ?? undefined)}
+                    </strong>
+                    .{used && ` You've started ${used.studySessions} of this month's ${freeCaps.studySessions} full sessions.`}
                   </>
                 ) : (
-                  "The free plan is one Quick 5 a day and a few full study sessions."
+                  "The free plan is two Quick 5s a day and a few full study sessions a month."
                 )}{" "}
                 More sessions and our strongest AI are one tap away
                 {trialDays > 0 ? ` — free for ${trialDays} days.` : "."}

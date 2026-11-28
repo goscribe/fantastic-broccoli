@@ -20,9 +20,10 @@ function attributionParam(): string {
   }
 }
 
-function GoogleLogo() {
+/** Google's standard four-colour "G" (unaltered, per Google's sign-in branding rules). */
+function GoogleLogo({ className = "h-4 w-4" }: { className?: string }) {
   return (
-    <svg className="h-4 w-4" viewBox="0 0 24 24" aria-hidden="true">
+    <svg className={className} viewBox="0 0 24 24" aria-hidden="true">
       <path
         fill="#4285F4"
         d="M23.52 12.27c0-.85-.08-1.67-.22-2.45H12v4.64h6.46a5.52 5.52 0 0 1-2.4 3.62v3h3.88c2.27-2.09 3.58-5.17 3.58-8.81z"
@@ -63,13 +64,19 @@ function withSignupFlag(redirect: string): string {
  *
  * Pass `newAccount` on the signup page so a newly created Google account
  * reports the Ads conversion even if the server does not add `?signup=1`.
+ *
+ * `prominent` is the first, primary choice on /signup and /login: full width
+ * and taller, still Google's light button (white, hairline border, the
+ * standard "G", "Continue with Google" / "Sign up with Google").
  */
 export function GoogleSignInButton({
   label,
   newAccount = false,
+  prominent = false,
 }: {
   label: string;
   newAccount?: boolean;
+  prominent?: boolean;
 }) {
   const start = () => {
     const redirect = newAccount
@@ -83,9 +90,13 @@ export function GoogleSignInButton({
     <button
       type="button"
       onClick={start}
-      className="w-full h-10 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted flex items-center justify-center gap-2"
+      className={
+        prominent
+          ? "flex h-[52px] w-full items-center justify-center gap-3 rounded-[16px] border border-border-strong bg-white px-5 text-[16px] font-bold text-foreground shadow-[0_2px_0_0_rgba(15,23,42,0.08)] transition hover:bg-muted active:translate-y-px active:shadow-none"
+          : "w-full h-10 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted flex items-center justify-center gap-2"
+      }
     >
-      <GoogleLogo />
+      <GoogleLogo className={prominent ? "h-5 w-5" : "h-4 w-4"} />
       {label}
     </button>
   );

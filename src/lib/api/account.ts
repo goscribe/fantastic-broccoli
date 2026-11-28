@@ -51,7 +51,14 @@ export interface PlanCaps {
     studySessions: number;
     flashcardTests: number;
   } | null;
+  /** Use in each cap's current period: this UTC month for sessions and tests, all time for subjects. */
   used: { workspaces: number; studySessions: number; flashcardTests: number };
+  /** Which caps reset monthly. Newer servers only (older ones: every cap was lifetime). */
+  capPeriods?: { workspaces: "lifetime" | "month"; studySessions: "lifetime" | "month"; flashcardTests: "lifetime" | "month" };
+  /** When the monthly caps reset (midnight UTC on the 1st). Newer servers only. */
+  capsResetAt?: Date | string;
+  /** Free Quick 5s per rolling day; null on a priced plan. Newer servers only. */
+  quickFiveDailyLimit?: number | null;
   /** Free-trial length offered at checkout; 0 once the account has used it. */
   trialDays: number;
   /** When the current trial converts to a paid subscription, if trialing. */

@@ -346,7 +346,7 @@ export function PaywallSection({ days }: { days: MetricDays }) {
               </tbody>
             </table>
             <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
-              A user hit a limit when the server refused them with the free-plan message (subjects, full sessions, the daily Quick 5, flashcard tests, locked topics) or for lack of tokens; coursework from the grader&rsquo;s own limit event.
+              A user hit a limit when the server refused them with the free-plan message (subjects, full sessions, the daily Quick 5s, flashcard tests, locked topics) or for lack of tokens; coursework from the grader&rsquo;s own limit event.
             </p>
           </Card>
           <Card title="Paywall shown, by reason" note="views · users">
