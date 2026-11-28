@@ -443,10 +443,9 @@ export function FirstSessionOnboarding({ onSkip }: { onSkip: () => void }) {
     );
   }
 
-  // Only a nudge: verification gates nothing unless the server requires it
-  // (then unverified users still get their first sessions free).
+  // Only a nudge: verification gates nothing, so it never stands between the
+  // student and their first session.
   const unverified = user?.emailVerified === false;
-  const verificationRequired = user?.emailVerificationRequired ?? true;
 
   if (preset) {
     const units = presetSubject ? unitsFor(preset.board, presetSubject) : [];
@@ -683,16 +682,14 @@ export function FirstSessionOnboarding({ onSkip }: { onSkip: () => void }) {
           <div className="mt-4 rounded-xl border border-border bg-muted/40 px-4 py-3 text-left">
             <p className="flex items-center gap-2 text-xs font-semibold">
               <MailCheck className="h-3.5 w-3.5 text-accent" />
-              {verificationRequired ? "Your first session is free" : "Confirm your email"}
+              Confirm your email
             </p>
             <p className="mt-1 text-xs text-muted-foreground">
-              {verificationRequired ? "Verify" : "Confirm"}{" "}
+              Confirm{" "}
               <span className="font-medium text-foreground">
                 {user?.email ?? "your email"}
               </span>{" "}
-              {verificationRequired
-                ? "to keep generating after this one."
-                : "whenever you like, so we can send tomorrow's 5 more questions. No need to wait: start now."}
+              whenever you like, to keep your account safe. No need to wait: start now.
             </p>
             <div className="mt-2 flex items-center gap-3">
               <button

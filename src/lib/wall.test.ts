@@ -11,12 +11,14 @@ import {
   limitSentence,
   paidPerks,
   postSessionWallDue,
+  resetDayLabel,
+  resetDayOf,
   resetEndScreenAsks,
   sessionsPerMonth,
   wallReason,
 } from "./wall";
 
-const CAPS = { workspaces: 2, studySessions: 3, flashcardTests: 2 };
+const CAPS = { workspaces: 2, studySessions: 6, flashcardTests: 5 };
 const due = (over: Partial<Parameters<typeof postSessionWallDue>[0]> = {}) =>
   postSessionWallDue({ quickStart: false, completedFullSessions: 2, alreadyShown: false, hasAccess: false, ...over });
 
@@ -69,6 +71,30 @@ test("one ask per end screen: the habit prompt holds it, the wall then stays clo
 const cap = (n: number, what: string) =>
   `Free plan limit reached: the free plan includes ${n} ${what}. Upgrade (from $5/mo) for unlimited ${what}, a much bigger monthly token allowance and our strongest AI model on every activity.`;
 
+const monthly = (n: number, what: string) =>
+  `Free plan limit reached: you've used this month's ${n} free ${what} — they reset on 1 December. Upgrade (from $5/mo) for unlimited ${what}, a much bigger monthly token allowance and our strongest AI model on every activity.`;
+
+test("monthly cap refusals (current servers) are classified and say when they reset", () => {
+  assert.equal(wallReason(monthly(6, "study sessions")), "plan_limit_sessions");
+  assert.equal(wallReason(monthly(5, "flashcard tests")), "plan_limit_tests");
+  assert.equal(resetDayOf(monthly(6, "study sessions")), "1 December");
+  assert.equal(resetDayOf(cap(2, "workspaces")), null);
+  assert.equal(resetDayLabel("2026-12-01T00:00:00.000Z"), "1 December");
+  assert.equal(
+    limitSentence(monthly(6, "study sessions")),
+    "You've used this month's 6 free full study sessions — they reset on 1 December. Your daily Quick 5s stay free.",
+  );
+  assert.equal(
+    limitSentence(monthly(5, "flashcard tests"), { caps: CAPS }),
+    "You've used this month's 5 free flashcard tests — they reset on 1 December.",
+  );
+  // Two Quick 5s a day: the server's own first sentence, without the prefix.
+  assert.equal(
+    limitSentence("Free plan limit reached: you've done today's 2 free Quick 5s — the next one unlocks in about 3 hours. Upgrade (from $5/mo) for unlimited sessions right now."),
+    "You've done today's 2 free Quick 5s — the next one unlocks in about 3 hours.",
+  );
+});
+
 test("wall.shown reasons come from the server's refusal", () => {
   assert.equal(wallReason(cap(2, "workspaces")), "plan_limit_workspaces");
   assert.equal(wallReason(cap(3, "study sessions")), "plan_limit_sessions");
@@ -86,7 +112,7 @@ test("the student reads the limit in plain words: subjects, not workspaces; neve
   );
   assert.equal(
     limitSentence(cap(3, "study sessions")),
-    "The free plan includes 3 full study sessions. Your daily Quick 5 stays free.",
+    "The free plan includes 3 full study sessions. Your daily Quick 5s stay free.",
   );
   assert.equal(limitSentence(cap(1, "flashcard test")), "The free plan includes 1 flashcard test.");
   const tokens = limitSentence("Not enough tokens for content generation (needs 40, you have 10). Upgrade your plan.");
@@ -99,8 +125,11 @@ test("the student reads the limit in plain words: subjects, not workspaces; neve
 });
 
 test("the free plan summary has real plurals and says subjects", () => {
-  assert.equal(freePlanSummary(CAPS), "one Quick 5 a day, 3 full study sessions, 2 subjects and 2 flashcard tests");
-  assert.equal(freePlanSummary({ workspaces: 1, studySessions: 1, flashcardTests: 1 }), "one Quick 5 a day, 1 full study session, 1 subject and 1 flashcard test");
+  assert.equal(freePlanSummary(CAPS), "2 Quick 5s a day, 6 full study sessions and 5 flashcard tests a month, and 2 subjects");
+  assert.equal(
+    freePlanSummary({ workspaces: 1, studySessions: 1, flashcardTests: 1 }, 1),
+    "1 Quick 5 a day, 1 full study session and 1 flashcard test a month, and 1 subject",
+  );
 });
 
 /* ---------- Plan bullets ---------- */
@@ -128,7 +157,12 @@ test("Starter and the pass never show the same list: recurring versus one paymen
 });
 
 test("the free list has plurals and no tokens", () => {
-  assert.deepEqual(freePerks(CAPS), ["2 subjects", "3 full study sessions and 2 flashcard tests", "One Quick 5 every day"]);
+  assert.deepEqual(freePerks(CAPS), [
+    "2 subjects",
+    "6 full study sessions and 5 flashcard tests a month, fresh on the 1st",
+    "2 Quick 5s every day",
+  ]);
+  assert.ok(paidPerks(starter).includes("Quick 5s whenever you want, not 2 a day"));
 });
 
 /* ---------- Exam Pass by exam date ---------- */

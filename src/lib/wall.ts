@@ -117,10 +117,30 @@ export function wallReason(message: string | null | undefined): WallReason {
   if (/^not enough tokens\b/.test(m)) return "token_limit";
   if (/included with a plan or exam pass/.test(m)) return "locked_topic";
   if (/^coursework review limit\b/.test(m)) return "grader";
+  // "the free plan includes 2 workspaces" (lifetime) or, for the monthly caps,
+  // "you've used this month's 6 free study sessions" (older servers: "includes 3 study sessions").
   if (/free plan includes \d+ (workspace|subject)/.test(m)) return "plan_limit_workspaces";
-  if (/free plan includes \d+ (study session|full study session)/.test(m)) return "plan_limit_sessions";
-  if (/free plan includes \d+ flashcard test/.test(m)) return "plan_limit_tests";
+  if (/(free plan includes \d+|this month's \d+ free) (study session|full study session)/.test(m)) return "plan_limit_sessions";
+  if (/(free plan includes \d+|this month's \d+ free) flashcard test/.test(m)) return "plan_limit_tests";
   return "other";
+}
+
+/** "1 December" from the server's "…they reset on 1 December…", or null (older servers: lifetime caps). */
+export function resetDayOf(message: string | null | undefined): string | null {
+  return /\breset on (\d{1,2} [A-Za-z]+)/.exec(message ?? "")?.[1] ?? null;
+}
+
+/** "1 December": the day the monthly caps reset (they count UTC months). */
+export function resetDayLabel(at: Date | string): string {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return "the 1st";
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+/** The cap number in a refusal: "this month's 6 free …" or "includes 3 …". */
+function capNumberOf(message: string): number | null {
+  const n = /(?:this month's|includes) (\d+)/i.exec(message)?.[1];
+  return n ? Number(n) : null;
 }
 
 /* ---------- What a student reads ---------- */
@@ -131,18 +151,32 @@ export function plural(n: number, one: string, many: string): string {
 }
 
 export interface FreeCaps {
+  /** Subjects, for good (never resets). */
   workspaces: number;
+  /** Full study sessions per calendar month. */
   studySessions: number;
+  /** Flashcard decks run in Test mode per calendar month. */
   flashcardTests: number;
 }
 
-/** "one Quick 5 a day, 3 full study sessions, 2 subjects and 2 flashcard tests". */
-export function freePlanSummary(caps: FreeCaps): string {
-  return `one Quick 5 a day, ${plural(caps.studySessions, "full study session", "full study sessions")}, ${plural(
-    caps.workspaces,
-    "subject",
-    "subjects",
-  )} and ${plural(caps.flashcardTests, "flashcard test", "flashcard tests")}`;
+/**
+ * Free Quick 5s per day (server FREE_QUICK_FIVE_DAILY_LIMIT, a rolling 20h
+ * window). The server's getPlanCaps sends it as `quickFiveDailyLimit`.
+ */
+export const FREE_QUICK_FIVES_PER_DAY: number = 2;
+
+/** "2 Quick 5s", "1 Quick 5". */
+function quickFives(n: number): string {
+  return n === 1 ? "1 Quick 5" : `${n} Quick 5s`;
+}
+
+/** "2 Quick 5s a day, 6 full study sessions and 5 flashcard tests a month, and 2 subjects". */
+export function freePlanSummary(caps: FreeCaps, quickFivesPerDay = FREE_QUICK_FIVES_PER_DAY): string {
+  return `${quickFives(quickFivesPerDay)} a day, ${plural(caps.studySessions, "full study session", "full study sessions")} and ${plural(
+    caps.flashcardTests,
+    "flashcard test",
+    "flashcard tests",
+  )} a month, and ${plural(caps.workspaces, "subject", "subjects")}`;
 }
 
 /**
@@ -162,16 +196,22 @@ export function limitSentence(
       // Free and paid plans both refill monthly (server monthly token grant).
       return "You've used this month's study allowance on your plan. It refills next month.";
     case "plan_limit_workspaces": {
-      const n = caps?.workspaces ?? Number(/includes (\d+)/i.exec(message)?.[1] ?? 2);
+      const n = caps?.workspaces ?? capNumberOf(message) ?? 2;
       return `The free plan includes ${plural(n, "subject", "subjects")}. Your subjects stay free to use; a plan lets you add more.`;
     }
     case "plan_limit_sessions": {
-      const n = caps?.studySessions ?? Number(/includes (\d+)/i.exec(message)?.[1] ?? 3);
-      return `The free plan includes ${plural(n, "full study session", "full study sessions")}. Your daily Quick 5 stays free.`;
+      const n = caps?.studySessions ?? capNumberOf(message) ?? 6;
+      const day = resetDayOf(message);
+      return day
+        ? `You've used this month's ${plural(n, "free full study session", "free full study sessions")} — they reset on ${day}. Your daily Quick 5s stay free.`
+        : `The free plan includes ${plural(n, "full study session", "full study sessions")}. Your daily Quick 5s stay free.`;
     }
     case "plan_limit_tests": {
-      const n = caps?.flashcardTests ?? Number(/includes (\d+)/i.exec(message)?.[1] ?? 2);
-      return `The free plan includes ${plural(n, "flashcard test", "flashcard tests")}.`;
+      const n = caps?.flashcardTests ?? capNumberOf(message) ?? 5;
+      const day = resetDayOf(message);
+      return day
+        ? `You've used this month's ${plural(n, "free flashcard test", "free flashcard tests")} — they reset on ${day}.`
+        : `The free plan includes ${plural(n, "flashcard test", "flashcard tests")}.`;
     }
     default: {
       // Anything else: the server's first sentence, without the prefix or its upsell.
@@ -219,7 +259,7 @@ export function sessionsPerMonth(monthlyTokens: number, cost = SESSION_TOKEN_COS
  * What a paid plan gets, in outcomes. Every line rests on server code:
  * - "Unlimited subjects" and "Unlimited flashcard tests": FREE_TIER_CAPS only
  *   apply without a priced plan (plan-caps.service `getPlanCapsOverview`).
- * - "A Quick 5 whenever you want": `isAtQuickFiveDailyCap` is false on a
+ * - "Quick 5s whenever you want": `isAtQuickFiveDailyCap` is false on a
  *   priced plan, and a Quick 5 never costs tokens (FREE_TOKEN_EXEMPTIONS).
  * - "Up to N new study sessions a month": the plan's monthly tokens divided
  *   by TOKEN_COSTS.GENERATION (an upload's analysis draws on the same allowance).
@@ -235,7 +275,7 @@ export function paidPerks(plan: PerkPlan, opts: { examLine?: string | null } = {
   const n = sessionsPerMonth(plan.monthlyTokens);
   const perks = [
     "Unlimited subjects",
-    "A Quick 5 whenever you want, not one a day",
+    `Quick 5s whenever you want, not ${FREE_QUICK_FIVES_PER_DAY === 1 ? "one" : FREE_QUICK_FIVES_PER_DAY} a day`,
     ...(n ? [`Up to ${n} new study sessions a month`] : []),
     "Unlimited flashcard tests",
     "Our strongest AI model on every activity",
@@ -253,12 +293,12 @@ export function paidPerks(plan: PerkPlan, opts: { examLine?: string | null } = {
   return perks;
 }
 
-/** The free plan's own list (FREE_TIER_CAPS and the daily Quick 5). */
-export function freePerks(caps: FreeCaps): string[] {
+/** The free plan's own list (FREE_TIER_CAPS and the daily Quick 5s). */
+export function freePerks(caps: FreeCaps, quickFivesPerDay = FREE_QUICK_FIVES_PER_DAY): string[] {
   return [
     plural(caps.workspaces, "subject", "subjects"),
-    `${plural(caps.studySessions, "full study session", "full study sessions")} and ${plural(caps.flashcardTests, "flashcard test", "flashcard tests")}`,
-    "One Quick 5 every day",
+    `${plural(caps.studySessions, "full study session", "full study sessions")} and ${plural(caps.flashcardTests, "flashcard test", "flashcard tests")} a month, fresh on the 1st`,
+    `${quickFives(quickFivesPerDay)} every day`,
   ];
 }
 
