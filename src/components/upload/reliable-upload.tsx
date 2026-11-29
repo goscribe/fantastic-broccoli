@@ -114,7 +114,7 @@ export function UploadFailedPanel({
   className?: string;
 }) {
   const { t } = useI18n();
-  const names = failure.failed.map((f) => f.file.name);
+  const names = failure.files.map((f) => f.name);
   const body =
     names.length === 1
       ? fillCopy(t("upload.failedBody"), { name: `“${names[0]}”` })

@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   PUT_ATTEMPTS,
+  URL_RESUME_GRACE_MS,
+  URL_TIMEOUT_MS,
+  requestFailure,
   UploadIncompleteError,
   backoffMs,
   initialProgress,
@@ -26,6 +29,7 @@ function harness(script: Answer[] = []) {
   let hidden = false;
   const hiddenListeners = new Set<() => void>();
   let visibleWaits = 0;
+  const timers = new Set<{ ms: number; cb: () => void }>();
   const env: TransferEnv = {
     fetch: (async (url: string) => {
       calls.push(url);
@@ -46,12 +50,25 @@ function harness(script: Answer[] = []) {
       hiddenListeners.add(cb);
       return () => hiddenListeners.delete(cb);
     },
+    timer: (ms, cb) => {
+      const t = { ms, cb };
+      timers.add(t);
+      return () => timers.delete(t);
+    },
+  };
+  /** Fires the pending timers of `ms` (time passing; nothing fires on its own). */
+  const fireTimers = (ms: number) => {
+    for (const t of [...timers]) {
+      if (t.ms !== ms) continue;
+      timers.delete(t);
+      t.cb();
+    }
   };
   const goBackground = () => {
     hidden = true;
     for (const cb of hiddenListeners) cb();
   };
-  return { env, calls, sleeps, goBackground, visibleWaits: () => visibleWaits };
+  return { env, calls, sleeps, goBackground, fireTimers, pendingTimers: () => timers.size, visibleWaits: () => visibleWaits };
 }
 
 const file = (name = "notes.jpg", size = 2048) => new File([new Uint8Array(size)], name, { type: "image/jpeg" });
@@ -162,9 +179,17 @@ test("several files: all in returns their ids; one that never lands is reported 
   assert.deepEqual(b.tracked, [["upload.failed", { stage: "transfer", fileCount: 1, attempts: 3, backgrounded: false, sizeKb: 4 }]]);
 });
 
-test("no upload URL: tracked as the url stage and the server's reason is passed on", async () => {
-  const a = fakeApi({ requestUrls: async () => Promise.reject(new Error("Storage limit exceeded.")) });
+/** A tRPC error the server sent (it carries `data`), as opposed to a dropped connection. */
+const serverError = (message: string, code: string, httpStatus: number) =>
+  Object.assign(new Error(message), { data: { code, httpStatus } });
+
+test("no upload URL because the server refused: tracked as the url stage, asked once, the server's reason passed on", async () => {
+  let asked = 0;
+  const a = fakeApi({
+    requestUrls: async () => (asked++, Promise.reject(serverError("Storage limit exceeded. Maximum allowed storage is 1.0GB.", "FORBIDDEN", 403))),
+  });
   await assert.rejects(uploadReliably([file()], a.api, harness().env), /Storage limit exceeded/);
+  assert.equal(asked, 1, "a refusal is not retried");
   assert.deepEqual(a.tracked, [["upload.failed", { stage: "url", fileCount: 1 }]]);
 });
 
@@ -192,4 +217,153 @@ test("Try again: the failed file goes up under its own record; an older server w
   assert.ok(again instanceof UploadIncompleteError);
   assert.deepEqual(again.uploaded, ["f1"]);
   assert.deepEqual(stillDown.reported, [["f2"]]);
+});
+
+/**
+ * The server's side of uploadFiles as it is now: records are made even when
+ * the answer never reaches the phone, and the same `uploadId` gets the same
+ * records back. `answers` scripts each call: "lost" (made, answer dropped),
+ * "network" (never arrived), "hang" (never answers until aborted), or "ok".
+ */
+function fakeServer(answers: Array<"lost" | "network" | "hang" | "ok" | Error>) {
+  const records = new Map<string, string[]>();
+  const uploadIds: string[] = [];
+  let n = 0;
+  const made = () => [...records.values()].flat();
+  const requestUrls: UploadApi["requestUrls"] = (files, { uploadId, signal }) => {
+    uploadIds.push(uploadId);
+    const answer = answers.shift() ?? "ok";
+    if (answer instanceof Error) return Promise.reject(answer);
+    if (answer === "network") return Promise.reject(new TypeError("Load failed"));
+    const ids = records.get(uploadId) ?? files.map(() => `f${++n}`);
+    records.set(uploadId, ids);
+    const signed = ids.map((id) => ({ fileId: id, uploadUrl: `https://s/${id}?token=${uploadIds.length}` }));
+    if (answer === "lost") return Promise.reject(new TypeError("Load failed"));
+    if (answer === "hang") {
+      return new Promise((_, reject) => signal?.addEventListener("abort", () => reject(new DOMException("The operation was aborted.", "AbortError"))));
+    }
+    return Promise.resolve(signed);
+  };
+  return { requestUrls, made, uploadIds };
+}
+
+const photos = (n: number) => Array.from({ length: n }, (_, i) => file(`IMG_${3411 + i}.jpeg`, 1700));
+
+test("requestUrls classifies: a server answer is a refusal (or a server error); no answer is unreachable", () => {
+  assert.equal(requestFailure(serverError("Storage limit exceeded.", "FORBIDDEN", 403)), "refused");
+  assert.equal(requestFailure(serverError("Failed to upload file", "INTERNAL_SERVER_ERROR", 500)), "server_error");
+  assert.equal(requestFailure(new TypeError("Load failed")), "unreachable");
+  assert.equal(requestFailure(new DOMException("aborted", "AbortError")), "unreachable");
+  assert.equal(requestFailure(Object.assign(new Error("Failed to fetch"), { data: undefined })), "unreachable");
+});
+
+test("upload URLs lost on the way back: asked again with the same batch id, the server's 11 records are reused, every file goes up", async () => {
+  const server = fakeServer(["lost", "ok"]);
+  const h = harness();
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const ids = await uploadReliably(photos(11), a.api, h.env);
+  assert.equal(ids.length, 11);
+  assert.equal(server.made().length, 11, "no duplicate records");
+  assert.deepEqual(ids, server.made());
+  assert.equal(server.uploadIds.length, 2);
+  assert.equal(server.uploadIds[0], server.uploadIds[1], "the retry carries the same batch id");
+  assert.equal(h.calls.length, 11, "each file PUT once");
+  assert.deepEqual(a.tracked, [], "recovered: nothing failed");
+  assert.equal(h.pendingTimers(), 0, "no timer left behind");
+});
+
+test("the photo picker backgrounds the tab and Safari drops the request: it waits for the page, asks again, and the try does not count", async () => {
+  const h = harness();
+  const server = fakeServer([]);
+  let call = 0;
+  const a = fakeApi({
+    requestUrls: (files, opts) => {
+      call += 1;
+      if (call <= 2) {
+        // Hidden, then the request fails (twice): neither uses up a try.
+        h.goBackground();
+        return server.requestUrls(files, opts).then(() => Promise.reject(new TypeError("Load failed")));
+      }
+      return server.requestUrls(files, opts);
+    },
+  });
+  const ids = await uploadReliably(photos(3), a.api, h.env);
+  assert.equal(ids.length, 3);
+  assert.equal(server.made().length, 3);
+  assert.equal(call, 3);
+  assert.ok(h.visibleWaits() >= 2);
+  assert.deepEqual(h.sleeps, [], "no backoff while waiting for the page to come back");
+});
+
+test("a request left hanging is abandoned after the timeout and asked again (same records)", async () => {
+  const server = fakeServer(["hang", "ok"]);
+  const h = harness();
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const run = uploadReliably(photos(2), a.api, h.env);
+  await new Promise((r) => setImmediate(r));
+  h.fireTimers(URL_TIMEOUT_MS);
+  assert.equal((await run).length, 2);
+  assert.equal(server.made().length, 2);
+  assert.equal(server.uploadIds.length, 2);
+});
+
+test("back from the background with the request still hanging: asked again after a short grace, not after the full timeout", async () => {
+  const server = fakeServer(["hang", "ok"]);
+  const h = harness();
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const run = uploadReliably(photos(2), a.api, h.env);
+  await new Promise((r) => setImmediate(r));
+  h.goBackground(); // and back (whenVisible resolves at once here)
+  await new Promise((r) => setImmediate(r));
+  h.fireTimers(URL_RESUME_GRACE_MS);
+  assert.equal((await run).length, 2);
+  assert.equal(server.made().length, 2);
+});
+
+test("still unreachable after the retry: \"didn't finish — try again\" with the files kept; Try again reuses the server's records", async () => {
+  const server = fakeServer(["lost", "network", "ok"]);
+  const h = harness();
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const picked = photos(11);
+  const err = await uploadReliably(picked, a.api, h.env).catch((e: unknown) => e);
+  assert.ok(err instanceof UploadIncompleteError && isUploadIncomplete(err));
+  assert.equal(err.message, "Your upload didn't finish — try again");
+  assert.deepEqual(err.files, picked, "the screen keeps the 11 photos: nothing to pick again");
+  assert.deepEqual(err.uploaded, []);
+  assert.deepEqual(a.tracked, [["upload.failed", { stage: "url", fileCount: 11, attempts: 2, backgrounded: false }]]);
+  assert.deepEqual(a.reported, [], "no record ids to report: the server's are reused on retry");
+  assert.equal(h.calls.length, 0);
+
+  const ids = await retryIncompleteUpload(err, a.api, h.env);
+  assert.equal(ids.length, 11);
+  assert.equal(server.made().length, 11, "no duplicate records across the failed run and the retry");
+  assert.deepEqual(ids, server.made());
+  assert.equal(new Set(server.uploadIds).size, 1);
+  assert.equal(h.calls.length, 11);
+  assert.deepEqual(a.tracked.at(-1), ["upload.retried", { attempts: 2, fileCount: 11 }]);
+});
+
+test("Try again while still offline: the same screen again, the batch kept for the next try", async () => {
+  const server = fakeServer(["network", "network", "network", "network", "ok"]);
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const first = (await uploadReliably(photos(2), a.api, harness().env).catch((e: unknown) => e)) as UploadIncompleteError;
+  const second = (await retryIncompleteUpload(first, a.api, harness().env).catch((e: unknown) => e)) as UploadIncompleteError;
+  assert.ok(second instanceof UploadIncompleteError);
+  assert.equal(second.unsigned?.uploadId, first.unsigned?.uploadId);
+  assert.equal(second.files.length, 2);
+  assert.equal((await retryIncompleteUpload(second, a.api, harness().env)).length, 2);
+  assert.equal(server.made().length, 2);
+});
+
+test("a server error is asked once more, then its own message is shown (not \"didn't finish\")", async () => {
+  const boom = () => serverError("Failed to upload file", "INTERNAL_SERVER_ERROR", 500);
+  const server = fakeServer([boom(), boom()]);
+  const a = fakeApi({ requestUrls: server.requestUrls });
+  const err = await uploadReliably(photos(2), a.api, harness().env).catch((e: unknown) => e);
+  assert.ok(!(err instanceof UploadIncompleteError));
+  assert.match((err as Error).message, /Failed to upload file/);
+  assert.equal(server.uploadIds.length, 2);
+
+  const recovered = fakeServer([boom(), "ok"]);
+  assert.equal((await uploadReliably(photos(2), fakeApi({ requestUrls: recovered.requestUrls }).api, harness().env)).length, 2);
 });

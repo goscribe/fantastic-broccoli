@@ -33,6 +33,8 @@ export interface TransferEnv {
   whenVisible(): Promise<void>;
   /** Calls `cb` when the page becomes hidden; returns an unsubscribe. */
   onHidden(cb: () => void): () => void;
+  /** Calls `cb` after `ms` (a timer, which a hidden page may hold back); returns a cancel. */
+  timer(ms: number, cb: () => void): () => void;
 }
 
 export type TransferEvent =
@@ -137,6 +139,10 @@ export function browserTransferEnv(): TransferEnv {
   return {
     fetch: (...args) => fetch(...args),
     sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+    timer: (ms, cb) => {
+      const id = setTimeout(cb, ms);
+      return () => clearTimeout(id);
+    },
     isHidden: hidden,
     whenVisible: () =>
       new Promise<void>((resolve) => {
@@ -255,9 +261,18 @@ export interface SignedUpload {
 }
 
 /** The server calls the orchestration needs (wired in lib/api/materials.ts). */
+export interface RequestUrlsOptions {
+  /**
+   * One id per picked batch. Asking again with the same id and files returns
+   * fresh URLs for the records the server already made, never a second set.
+   */
+  uploadId: string;
+  signal?: AbortSignal;
+}
+
 export interface UploadApi {
   /** Records + signed URLs, in the order of `files`. */
-  requestUrls(files: File[]): Promise<SignedUpload[]>;
+  requestUrls(files: File[], options: RequestUrlsOptions): Promise<SignedUpload[]>;
   /** The PUT failed for good: keep the records, marked failed and retryable. Must not throw. */
   reportFailed(fileIds: string[]): Promise<void>;
   /** A fresh signed URL for the same record; null when the server can't (older server, expired). */
@@ -270,9 +285,17 @@ export interface PendingFile {
   file: File;
 }
 
+/** Files whose upload URLs never arrived (the server could not be reached); asked for again under the same batch id. */
+export interface UnsignedBatch {
+  uploadId: string;
+  files: File[];
+}
+
 /**
  * Some files did not reach storage after every retry. Nothing was deleted:
  * `retryIncompleteUpload` sends `failed` again, `uploaded` are already in.
+ * `unsigned` is a batch whose upload URLs never arrived: "Try again" asks
+ * for them again with the same batch id, so the server's records are reused.
  */
 export class UploadIncompleteError extends Error {
   readonly code = "upload_incomplete" as const;
@@ -280,13 +303,20 @@ export class UploadIncompleteError extends Error {
   readonly failed: PendingFile[];
   readonly attempts: number;
   readonly backgrounded: boolean;
-  constructor(uploaded: string[], failed: PendingFile[], attempts: number, backgrounded: boolean) {
+  readonly unsigned: UnsignedBatch | null;
+  constructor(uploaded: string[], failed: PendingFile[], attempts: number, backgrounded: boolean, unsigned: UnsignedBatch | null = null) {
     super(UPLOAD_FAILED_TITLE);
     this.name = "UploadIncompleteError";
     this.uploaded = uploaded;
     this.failed = failed;
     this.attempts = attempts;
     this.backgrounded = backgrounded;
+    this.unsigned = unsigned && unsigned.files.length > 0 ? unsigned : null;
+  }
+
+  /** Every file still to go up, still on the device (the screen keeps them; nothing is picked again). */
+  get files(): File[] {
+    return [...this.failed.map((f) => f.file), ...(this.unsigned?.files ?? [])];
   }
 }
 
@@ -325,6 +355,114 @@ async function sendAll(
   };
 }
 
+/** Tries at asking for upload URLs while the page is visible: the first, and one more once the connection is back. */
+export const URL_ATTEMPTS = 2;
+/**
+ * No answer by then: give up on that request and ask again (safe: same batch
+ * id, same records). uploadFiles answers in about 2 s; this only catches a
+ * request a backgrounded Safari tab left hanging (one took 7 minutes to fail).
+ */
+export const URL_TIMEOUT_MS = 30_000;
+/** Back from the background with the request still out: this long before it is asked again. */
+export const URL_RESUME_GRACE_MS = 8_000;
+
+/**
+ * Did the server answer with an error of its own (a refusal such as the
+ * storage limit, or a bad request)? tRPC errors the server sent carry
+ * `data.code`/`data.httpStatus`; a dropped connection, an abort or a
+ * timeout carries neither. Server errors (5xx) are worth one more try.
+ */
+export function requestFailure(err: unknown): "refused" | "server_error" | "unreachable" {
+  const data = (err as { data?: { code?: unknown; httpStatus?: unknown } | null } | null)?.data;
+  if (!data || (typeof data.code !== "string" && typeof data.httpStatus !== "number")) return "unreachable";
+  return typeof data.httpStatus === "number" && data.httpStatus >= 500 ? "server_error" : "refused";
+}
+
+/** The upload URLs could not be had after every try, though the server never refused. */
+class UrlsUnavailable extends Error {
+  readonly attempts: number;
+  readonly backgrounded: boolean;
+  constructor(cause: unknown, attempts: number, backgrounded: boolean) {
+    super(cause instanceof Error ? cause.message : String(cause), { cause });
+    this.name = "UrlsUnavailable";
+    this.attempts = attempts;
+    this.backgrounded = backgrounded;
+  }
+}
+
+export const newUploadId = (): string =>
+  typeof crypto !== "undefined" && typeof crypto.randomUUID === "function"
+    ? crypto.randomUUID()
+    : `u${Date.now().toString(36)}${Math.random().toString(36).slice(2, 12)}`;
+
+/**
+ * Asks for the batch's records and URLs, surviving the phone going to the
+ * background (photo picker, app switch): a request cut or left hanging there
+ * is asked again once the page is visible, under the same `uploadId`, so the
+ * server hands back the records it made rather than a second set. A refusal
+ * is thrown as it came.
+ */
+async function requestUrlsRecovering(
+  files: File[],
+  uploadId: string,
+  api: UploadApi,
+  env: TransferEnv,
+  emit: (event: TransferEvent) => void,
+): Promise<SignedUpload[]> {
+  let attempts = 0;
+  let resumes = 0;
+  let backgrounded = false;
+  let lastErr: unknown = new Error("Upload URLs unavailable");
+  while (attempts < URL_ATTEMPTS) {
+    if (env.isHidden()) {
+      backgrounded = true;
+      emit({ type: "paused" });
+      await env.whenVisible();
+      emit({ type: "resumed" });
+    }
+    attempts += 1;
+    const controller = new AbortController();
+    const abort = () => controller.abort();
+    let hiddenDuring = false;
+    let settled = false;
+    const cancels = [env.timer(URL_TIMEOUT_MS, abort)];
+    cancels.push(
+      env.onHidden(() => {
+        hiddenDuring = true;
+        // Safari can leave the request hanging after the page comes back: give it a moment, then ask again.
+        void env.whenVisible().then(() => {
+          if (!settled) cancels.push(env.timer(URL_RESUME_GRACE_MS, abort));
+        });
+      }),
+    );
+    try {
+      return await api.requestUrls(files, { uploadId, signal: controller.signal });
+    } catch (err) {
+      lastErr = err;
+      const kind = requestFailure(err);
+      if (kind === "refused") throw err;
+      // A server error: one more try, then its own message (not "didn't finish").
+      if (kind === "server_error" && attempts >= URL_ATTEMPTS) throw err;
+    } finally {
+      settled = true;
+      for (const cancel of cancels) cancel();
+    }
+    if ((hiddenDuring || env.isHidden()) && requestFailure(lastErr) === "unreachable" && resumes < MAX_BACKGROUND_RESUMES) {
+      // Cut by the background, not by the network: wait for the page and don't count the try.
+      resumes += 1;
+      attempts -= 1;
+      backgrounded = true;
+      continue;
+    }
+    if (attempts < URL_ATTEMPTS) {
+      const delayMs = backoffMs(attempts);
+      emit({ type: "retrying", attempt: attempts + 1, delayMs });
+      await env.sleep(delayMs);
+    }
+  }
+  throw new UrlsUnavailable(lastErr, attempts, backgrounded);
+}
+
 export async function uploadReliably(
   files: File[],
   api: UploadApi,
@@ -338,11 +476,17 @@ export async function uploadReliably(
   };
   onProgress(state);
 
+  const uploadId = newUploadId();
   let signed: SignedUpload[];
   try {
-    signed = await api.requestUrls(files);
+    signed = await requestUrlsRecovering(files, uploadId, api, env, emit);
   } catch (err) {
-    // Refused (storage limit…) or unreachable: the caller shows the server's reason.
+    if (err instanceof UrlsUnavailable) {
+      // Unreachable even after the page came back: "didn't finish — try again", with the files kept and the batch id, so the retry reuses the server's records.
+      api.track("upload.failed", { stage: "url", fileCount: files.length, attempts: err.attempts, backgrounded: err.backgrounded });
+      throw new UploadIncompleteError([], [], err.attempts, err.backgrounded, { uploadId, files });
+    }
+    // Refused (storage limit…) or a server error: the caller shows the server's reason.
     api.track("upload.failed", { stage: "url", fileCount: files.length });
     throw err;
   }
@@ -370,7 +514,9 @@ async function fail(out: Awaited<ReturnType<typeof sendAll>>, api: UploadApi): P
 
 /**
  * "Try again": the failed files go up again under their own records (a fresh
- * URL each). An older server without `retryUpload` gets new records instead.
+ * URL each); a batch whose URLs never arrived is asked for again under its
+ * own batch id (the server's records are reused). An older server without
+ * `retryUpload` gets new records instead.
  */
 export async function retryIncompleteUpload(
   err: UploadIncompleteError,
@@ -378,8 +524,9 @@ export async function retryIncompleteUpload(
   env: TransferEnv,
   onProgress: (p: UploadProgress) => void = () => {},
 ): Promise<string[]> {
-  api.track("upload.retried", { attempts: err.attempts, fileCount: err.failed.length });
-  let state = { ...initialProgress(err.uploaded.length + err.failed.length), done: err.uploaded.length };
+  const unsigned = err.unsigned;
+  api.track("upload.retried", { attempts: err.attempts, fileCount: err.files.length });
+  let state = { ...initialProgress(err.uploaded.length + err.files.length), done: err.uploaded.length };
   const emit = (event: TransferEvent | { type: "file_done" }) => {
     state = progressAfter(state, event);
     onProgress(state);
@@ -390,8 +537,20 @@ export async function retryIncompleteUpload(
   const fresh = renewed.filter((r) => !r.url);
   let pending = renewed.filter((r): r is PendingFile & { url: string } => !!r.url);
   if (fresh.length > 0) {
-    const signed = await api.requestUrls(fresh.map((f) => f.file));
+    const signed = await api.requestUrls(fresh.map((f) => f.file), { uploadId: newUploadId() });
     pending = [...pending, ...signed.map((s, i) => ({ fileId: s.fileId, file: fresh[i].file, url: s.uploadUrl }))];
+  }
+  if (unsigned) {
+    let signed: SignedUpload[];
+    try {
+      signed = await requestUrlsRecovering(unsigned.files, unsigned.uploadId, api, env, emit);
+    } catch (e) {
+      if (!(e instanceof UrlsUnavailable)) throw e;
+      api.track("upload.failed", { stage: "url", fileCount: unsigned.files.length, attempts: e.attempts, backgrounded: e.backgrounded });
+      // Still out of reach: the same screen again, nothing lost, the PUT-failed files (if any) kept for the next try.
+      throw new UploadIncompleteError(err.uploaded, pending.map(({ fileId, file }) => ({ fileId, file })), e.attempts, e.backgrounded, unsigned);
+    }
+    pending = [...pending, ...signed.map((s, i) => ({ fileId: s.fileId, file: unsigned.files[i], url: s.uploadUrl }))];
   }
   const out = await sendAll(pending, api, env, emit);
   if (out.failed.length === 0) return [...err.uploaded, ...out.ok];

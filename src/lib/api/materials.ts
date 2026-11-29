@@ -61,18 +61,25 @@ interface FileAnalysisEvent {
 
 export const MAX_UPLOAD_BYTES = 1024 * 1024 * 1024;
 
+type UploadFilesInput = Parameters<typeof api.workspace.uploadFiles.mutate>[0];
+
 /** The server side of an upload, for the retrying transfer in lib/upload-transfer.ts. */
 export function uploadApi(workspaceId: string): UploadApi {
   return {
-    requestUrls: async (files) =>
-      (await api.workspace.uploadFiles.mutate({
-        id: workspaceId,
-        files: files.map((f) => ({
-          filename: f.name,
-          contentType: f.type || "application/octet-stream",
-          size: f.size,
-        })),
-      })) as unknown as SignedUpload[],
+    // `uploadId` is newer than the published @goscribe/server types: asked again with it, the server reuses the batch's records.
+    requestUrls: async (files, { uploadId, signal }) =>
+      (await api.workspace.uploadFiles.mutate(
+        {
+          id: workspaceId,
+          files: files.map((f) => ({
+            filename: f.name,
+            contentType: f.type || "application/octet-stream",
+            size: f.size,
+          })),
+          uploadId,
+        } as UploadFilesInput,
+        { signal },
+      )) as unknown as SignedUpload[],
     // Keeps the records, marked "didn't finish" and retryable (older servers: nothing happens, nothing is deleted).
     reportFailed: async (fileIds) => {
       await rpc("workspace.reportUploadFailed", "mutation", { workspaceId, fileIds }).catch(() => {});
