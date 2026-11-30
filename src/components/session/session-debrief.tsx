@@ -667,12 +667,19 @@ export function SessionDebrief({
       <span className="min-w-0 truncate">{t("debrief.nextTopic").replace("{topic}", weakest.label)}</span>
     </Button>
   ) : (
-    <Link href="/flashcards/review" className="block w-full" onClick={() => nextTapped("review")}>
-      <Button size="lg" className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold">
-        {t("session.reviewDueCards")}
-        <ArrowRight className="ml-1.5 h-4 w-4" />
-      </Button>
-    </Link>
+    // Nothing else to suggest: back to the subject, never "review due cards"
+    // (flashcard reviews are optional, on the Flashcards page).
+    <Button
+      size="lg"
+      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
+      onClick={() => {
+        nextTapped("home");
+        onBack();
+      }}
+    >
+      {t("debrief.continue")}
+      <ArrowRight className="ml-1.5 h-4 w-4" />
+    </Button>
   );
 
   const statTiles = (stats: ApiSessionStats) => (
@@ -728,7 +735,7 @@ export function SessionDebrief({
         disabled={startWeakest.isPending}
       />
     ) : (
-      <TextAction i={8} title={t("session.reviewDueCards")} href="/flashcards/review" />
+      <TextAction i={8} title={t("debrief.continue")} onClick={onBack} />
     );
     return (
       <div className="@container mx-auto flex w-full max-w-2xl flex-col pb-10 text-left" data-debrief data-band={stats ? band : undefined}>

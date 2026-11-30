@@ -2,6 +2,7 @@
 
 import { useRef, useState } from "react";
 import Link from "next/link";
+import { Layers } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useAuthUser } from "@/lib/api/auth";
 import { createStudySession } from "@/lib/api/study";
@@ -47,9 +48,10 @@ export function useGreeting(): string {
 /**
  * The signed-in home: the banner (greeting, the week's plan, today's one
  * action on today's day), the subjects and courses; beside them the rail
- * (due for review, the streak and its week, the cat and its points). On
- * phones the streak card and the cards-due / points tiles sit under the
- * banner instead of the rail.
+ * (the streak and its week, the cat and its points, a quiet way into
+ * flashcards). On phones the streak card and the flashcards / points tiles
+ * sit under the banner instead of the rail. Flashcard reviews are optional:
+ * no count of cards due anywhere on home.
  *
  * The action, the subject tiles and the due counts come from one
  * `home.summary` call, which the page waits for alone. The week, the streak,
@@ -101,16 +103,16 @@ export function HomeView({ summary }: { summary: HomeSummary }) {
       <input ref={fileRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" onChange={(e) => void onFiles(e.target.files)} />
       <div className="flex min-w-0 flex-1 flex-col gap-4 sm:gap-5">
         <HomeBanner greeting={greeting} summary={summary} uploading={uploading} onUpload={() => fileRef.current?.click()} />
-        {!brandNew && <PhoneStreak cards={summary.due.cards} />}
+        {!brandNew && <PhoneStreak />}
         {!brandNew && <SubjectsGrid subjects={summary.subjects} onNew={() => router.push("/new-subject")} />}
         {/* Courses from the course picker: a compact shelf (or one "pick a course" row) under the subjects. */}
         {!brandNew && <CourseShelf />}
       </div>
       {!brandNew && (
         <div className="rail-flat hidden w-full shrink-0 flex-col lg:flex lg:w-[300px]">
-          <DueCard due={summary.due} action={summary.action} />
           <RailStreak />
           <HomeCatCard />
+          <FlashcardsCard />
         </div>
       )}
     </div>
@@ -128,11 +130,11 @@ function useShopSummary() {
   return { balance: rewards.balance, affordable };
 }
 
-/** Phones: the streak card with the cards-due and points tiles under the banner (desktop has them in the rail). */
-function PhoneStreak({ cards }: { cards: number }) {
+/** Phones: the streak card with the flashcards and points tiles under the banner (desktop has them in the rail). */
+function PhoneStreak() {
   const { data: streak } = useStreak();
   const shop = useShopSummary();
-  return <StreakCard streak={streak} due={cards} points={shop?.balance ?? 0} canAfford={!!shop?.affordable} tiles className="lg:hidden" />;
+  return <StreakCard streak={streak} points={shop?.balance ?? 0} canAfford={!!shop?.affordable} tiles className="lg:hidden" />;
 }
 
 function RailStreak() {
@@ -141,28 +143,22 @@ function RailStreak() {
   return <StreakCard streak={streak} />;
 }
 
-/** Due for review, from `home.summary` (the review queue's counts): flashcards first, then what else is waiting. */
-function DueCard({ due, action }: { due: HomeSummary["due"]; action: HomeSummary["action"] }) {
-  const cards = due.cards;
-  // Mistakes the banner's action already offers are not counted again here.
-  const mistakes = action.kind === "mistakes" ? Math.max(0, due.mistakes - action.count) : due.mistakes;
-  const also: string[] = [];
-  if (due.questions > 0) also.push(`${due.questions} review question${due.questions === 1 ? "" : "s"}`);
-  if (mistakes > 0) also.push(`${mistakes} mistake${mistakes === 1 ? "" : "s"} to fix`);
+/**
+ * The way into flashcards from home: quiet and last in the rail, with no
+ * count of cards due (reviews are there for whoever wants them, never a
+ * to-do). Mistakes to fix are the banner's job when they are the next step.
+ */
+function FlashcardsCard() {
   return (
-    <div className="life-card p-[18px]">
-      <div className="text-[16px] font-extrabold">Due for review</div>
-      <div className="mt-2 flex items-baseline gap-3">
-        <span className="text-[40px] font-extrabold leading-none tabular-nums">{cards}</span>
-        <div className="text-small text-muted-foreground">
-          {cards ? `flashcards due today, about ${Math.max(1, Math.round(cards / 3))} min` : "No flashcards due right now"}
-        </div>
-      </div>
-      {also.length > 0 && <p className="mt-2 text-caption font-semibold text-muted-foreground">Also {also.join(" · ")}</p>}
-      <Link href="/flashcards/review" className="mt-3.5 inline-flex h-10 w-full items-center justify-center rounded-full bg-muted text-[14px] font-semibold hover:bg-accent-soft">
-        {cards ? "Review now" : "Browse flashcards"}
-      </Link>
-    </div>
+    <Link href="/flashcards" className="life-card life-press group flex items-center gap-3 p-3.5" data-testid="home-flashcards-card">
+      <span className="grid size-10 shrink-0 place-items-center rounded-full bg-muted text-muted-foreground">
+        <Layers className="size-[18px]" strokeWidth={2.25} aria-hidden />
+      </span>
+      <span className="min-w-0 flex-1">
+        <span className="block text-ui font-bold">Flashcards</span>
+        <span className="block text-caption leading-snug text-muted-foreground">Review your cards whenever you like.</span>
+      </span>
+    </Link>
   );
 }
 

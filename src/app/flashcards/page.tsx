@@ -65,7 +65,8 @@ export default function FlashcardsPage() {
       <PageHeader title={t("fc.title")} subtitle={t("fc.subtitle")} actions={dueReview && dueReview.total > 0 && (
           <Link
             href="/flashcards/review"
-            className={buttonClass({ className: "gap-2" })}
+            // Quiet: reviews are there for whoever wants them, never a to-do.
+            className={buttonClass({ variant: "secondary", className: "gap-2" })}
           >
             {t(
               dueReview.total === 1 ? "fc.reviewDueOne" : "fc.reviewDueMany",

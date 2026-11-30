@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { footerBackStep, footerNextStep, nextUnanswered, sessionFinished, showSessionFooter, unfinishedSummary } from "./session-footer";
+import { footerBackStep, footerNextStep, nextUnanswered, sessionBonusEarned, sessionFinished, showSessionFooter, unfinishedSummary } from "./session-footer";
 
 test("a one-activity session (Quick 5) has no bottom bar", () => {
   assert.equal(showSessionFooter(1), false);
@@ -45,4 +45,19 @@ test("a quiz goes back to questions passed over before it can finish", () => {
   assert.equal(nextUnanswered([1, null, 2, null, 0], 1), 3);
   assert.equal(nextUnanswered([1, 0, 2], 2), null);
   assert.equal(nextUnanswered([null], 0), 0);
+});
+
+test("the optional review at the end never holds a session open or costs the bonus", () => {
+  const acts = [
+    { id: "a", status: "completed" },
+    { id: "b", status: "completed" },
+    { id: "r", status: "pending", optional: true, estimatedMinutes: 2 },
+  ];
+  assert.equal(sessionFinished(acts), true);
+  assert.equal(sessionBonusEarned(acts), true);
+  assert.deepEqual(unfinishedSummary(acts), { left: 0, minutes: 0, resumeId: null });
+  assert.equal(sessionBonusEarned([{ status: "completed" }, { status: "skipped", optional: true }]), true);
+  assert.equal(sessionBonusEarned([{ status: "completed" }, { status: "skipped" }]), false, "skipping a required one still costs the bonus");
+  assert.equal(sessionFinished([{ status: "pending", optional: true }]), false, "nothing required: not a finished session");
+  assert.deepEqual(unfinishedSummary([{ id: "a", status: "pending" }, { id: "r", status: "pending", optional: true }]), { left: 1, minutes: 1, resumeId: "a" });
 });

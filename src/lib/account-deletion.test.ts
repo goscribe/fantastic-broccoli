@@ -24,3 +24,25 @@ test("permanent deletion is the server's 30 days after the request", () => {
   const at = new Date("2026-11-21T10:00:00Z");
   assert.equal(deletionDate(at).toISOString(), "2026-12-21T10:00:00.000Z");
 });
+
+test("the reason is optional: nothing tapped sends nothing", async () => {
+  const { deletionReasonInput } = await import("./account-deletion");
+  assert.equal(deletionReasonInput(null), undefined);
+  assert.equal(deletionReasonInput(null, "typed but no reason"), undefined);
+});
+
+test("a tapped reason is sent; text only with Other, trimmed and capped at 300", async () => {
+  const { DELETION_REASONS, DELETION_REASON_TEXT_MAX, deletionReasonInput } = await import("./account-deletion");
+  assert.deepEqual([...DELETION_REASONS], [
+    "signed_up_by_mistake",
+    "too_many_emails",
+    "billing_worry",
+    "not_useful",
+    "using_something_else",
+    "other",
+  ]);
+  assert.deepEqual(deletionReasonInput("too_many_emails", "ignored"), { reason: "too_many_emails" });
+  assert.deepEqual(deletionReasonInput("other", "   "), { reason: "other" });
+  assert.deepEqual(deletionReasonInput("other", "  Exams are over  "), { reason: "other", detail: "Exams are over" });
+  assert.equal(deletionReasonInput("other", "x".repeat(900))!.detail!.length, DELETION_REASON_TEXT_MAX);
+});

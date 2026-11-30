@@ -7,6 +7,7 @@ import { RangePicker, UserListProvider } from "@/components/admin/metrics/metric
 import { ActivationSection, EngagementSection, RetentionSection } from "@/components/admin/metrics/growth-sections";
 import {
   AiCostSection,
+  DeletionsSection,
   FeaturesSection,
   PaywallSection,
   QualitySection,
@@ -28,6 +29,7 @@ const SECTIONS = [
   ["cost", "AI cost"],
   ["study", "What students study"],
   ["scores", "First test scores"],
+  ["deletions", "Deletions"],
 ] as const;
 
 /**
@@ -66,6 +68,7 @@ export default function AdminMetricsPage() {
       <AiCostSection days={days} />
       <StudySection days={days} />
       <FirstScoresSection days={days} />
+      <DeletionsSection days={days} n={12} />
     </UserListProvider>
   );
 }

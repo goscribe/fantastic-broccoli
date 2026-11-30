@@ -17,7 +17,7 @@ const isDone = (a: SessionActivity) =>
 
 /** Minutes left in a plan: the estimates of every activity not yet done. */
 export function remainingMinutes(activities: SessionActivity[]): number {
-  const left = activities.filter((a) => !isDone(a));
+  const left = activities.filter((a) => !isDone(a) && !a.optional);
   if (left.length === 0) return 0;
   return Math.max(
     1,

@@ -16,7 +16,7 @@ const session = (o: Partial<{ id: string; status: string; generating: boolean; q
   ],
 });
 
-test("the band's one next thing follows home's order: mistakes, plan, started work, review, course topic, quick 5", () => {
+test("the band's one next thing follows home's order: mistakes, plan, started work, review questions, course topic, quick 5 (never due cards)", () => {
   assert.equal(pickSubjectNext({ ...base, loading: true }).kind, "loading");
   assert.deepEqual(pickSubjectNext({ ...base, review: { mistakes: 3, dueItems: 4, dueCards: 6 }, sessions: [session({})] }), { kind: "mistakes", count: 3, minutes: 2 });
   assert.equal(pickSubjectNext({ ...base, planTasks: [{ id: "t1", label: "Osmosis", minutes: 8, status: "planned" }], sessions: [session({})] }).kind, "plan");
@@ -25,7 +25,8 @@ test("the band's one next thing follows home's order: mistakes, plan, started wo
   assert.equal(cont.kind === "continue" && cont.sessionId, "old");
   assert.equal(cont.kind === "continue" && cont.activityTitle, "Diffusion quiz");
   assert.deepEqual(pickSubjectNext({ ...base, review: { mistakes: 0, dueItems: 4, dueCards: 6 } }), { kind: "review", review: "review_items", count: 4, minutes: 2 });
-  assert.deepEqual(pickSubjectNext({ ...base, review: { mistakes: 0, dueItems: 0, dueCards: 6 } }), { kind: "review", review: "cards", count: 6, minutes: 2 });
+  // Due cards alone never become the next thing (reviews are optional): the subject goes on.
+  assert.deepEqual(pickSubjectNext({ ...base, review: { mistakes: 0, dueItems: 0, dueCards: 60 } }), { kind: "quick5", fromFiles: true });
   const course = { topicId: "b1", title: "B1.1 Carbohydrates and lipids", course: "IB Biology HL" };
   assert.deepEqual(pickSubjectNext({ ...base, courseNext: course }), { kind: "topic", ...course });
   assert.deepEqual(pickSubjectNext(base), { kind: "quick5", fromFiles: true });

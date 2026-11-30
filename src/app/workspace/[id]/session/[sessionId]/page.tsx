@@ -97,7 +97,7 @@ import { resolveSubjectFamily } from "@/lib/subject-family";
 import { ACTIVITY_TYPE_LABELS } from "@/components/session/activity-item";
 import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
 import { getItemNav, useCurrentItemIndex } from "@/lib/current-item";
-import { footerBackStep, footerNextStep, sessionFinished, showSessionFooter } from "@/lib/session-footer";
+import { footerBackStep, footerNextStep, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
 import { flushActivityDraft } from "@/lib/use-activity-draft";
 import "@/lib/i18n/purpose";
 import {
@@ -664,9 +664,10 @@ export default function SessionDetailPage() {
       setActiveActivityId(nextId);
       return;
     }
+    // The optional end-of-session review is not "left to do".
     const remaining = activities.filter(
       (a) =>
-        a.id !== fromId && a.status !== "completed" && a.status !== "skipped",
+        a.id !== fromId && !a.optional && a.status !== "completed" && a.status !== "skipped",
     ).length;
     // Pin the finished activity explicitly: the default "first unfinished"
     // pick would otherwise jump ahead as soon as the status flips.
@@ -679,7 +680,7 @@ export default function SessionDetailPage() {
       pts: POINTS_PER_ACTIVITY,
       // The session bonus needs every activity completed (skips don't count).
       bonusPts:
-        remaining <= 1 && !activities.some((a) => a.status === "skipped")
+        remaining <= 1 && !activities.some((a) => a.status === "skipped" && !a.optional)
           ? POINTS_PER_SESSION
           : 0,
     });
@@ -1231,7 +1232,7 @@ export default function SessionDetailPage() {
               ) : !finished ? (
                 <SessionUnfinished activities={activities} onResume={(id) => goToIndex(activities.findIndex((a) => a.id === id))} onLeave={() => router.push(`/workspace/${workspaceId}`)} />
               ) : (
-                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} quickStart={session.quickStart} sessionBonus={activities.length > 0 && activities.every((a) => a.status === "completed") ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
+                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
               )}
             </div>
           </div>
@@ -1563,7 +1564,7 @@ export default function SessionDetailPage() {
                 workspaceId={workspaceId}
                 subjectTitle={workspace.title}
                 quickStart={session.quickStart}
-                sessionBonus={activities.length > 0 && activities.every((a) => a.status === "completed") ? POINTS_PER_SESSION : 0}
+                sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0}
                 streakLitDays={streakLitDays}
                 onAskCopilot={askCopilot}
                 onBack={() => router.push(`/workspace/${workspaceId}`)}

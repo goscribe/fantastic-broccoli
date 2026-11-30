@@ -316,6 +316,16 @@ export interface MetricUsers {
   users: Array<{ id: string; email: string | null; name: string | null; createdAt: Date }>;
 }
 
+/** admin.getMetricsDeletions: the delete dialog's optional answers, by reason (anonymous). */
+export interface DeletionReasons {
+  days: number;
+  total: { current: number; previous: number };
+  byReason: Array<{ reason: string; current: number; previous: number }>;
+  /** Deletion requests in the range still in their 30-day grace (purged ones are gone). */
+  requestsInGrace: number;
+  otherTexts: Array<{ text: string; createdAt: Date }>;
+}
+
 const q = <T,>(path: string, days: MetricDays) => rpc<T>(`admin.${path}`, "query", { days });
 
 export const adminMetricsApi = {
@@ -330,6 +340,7 @@ export const adminMetricsApi = {
   aiCost: (days: MetricDays) => q<AiCost>("getMetricsAiCost", days),
   study: (days: MetricDays) => q<StudyMix>("getMetricsStudy", days),
   firstScores: (days: MetricDays) => q<FirstScores>("getMetricsFirstScores", days),
+  deletions: (days: MetricDays) => q<DeletionReasons>("getMetricsDeletions", days),
   users: (input: { list: MetricUserList; key: string; days: MetricDays; missed?: boolean }) =>
     rpc<MetricUsers>("admin.getMetricUsers", "query", input),
 };

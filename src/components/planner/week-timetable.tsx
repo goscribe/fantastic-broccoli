@@ -213,10 +213,11 @@ export function WeekTimetable() {
           <div className="life-card p-[18px]">
             <div className="text-[15px] font-bold">{DAY[(new Date(data.nudge.date + "T00:00:00Z").getUTCDay() + 6) % 7]} has no slot</div>
             <div className="mt-1 text-[13px] text-muted-foreground">
-              {data.dueCards > 0 ? `A ${data.nudge.minutes}-min review keeps your streak.` : `Nothing fits your ${plan?.windowStart}–${plan?.windowEnd} window that day — widen it or make it a rest day.`}
+              {/* Never "review your due cards": flashcard reviews are optional. */}
+              {`Nothing fits your ${plan?.windowStart}–${plan?.windowEnd} window that day — widen it or make it a rest day.`}
             </div>
-            <button type="button" onClick={() => (data.dueCards > 0 ? router.push("/flashcards/review") : setEditing(true))} className={buttonClass({ className: "mt-3 w-full" })}>
-              {data.dueCards > 0 ? "Review now" : "Edit plan"}
+            <button type="button" onClick={() => setEditing(true)} className={buttonClass({ className: "mt-3 w-full" })}>
+              Edit plan
             </button>
           </div>
         )}

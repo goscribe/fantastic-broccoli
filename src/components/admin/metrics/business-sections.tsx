@@ -578,3 +578,72 @@ export function AiCostSection({ days }: { days: MetricDays }) {
     </Section>
   );
 }
+
+// ── Why students left ─────────────────────────────────────────────────
+
+const DELETION_REASON_LABELS: Record<string, string> = {
+  signed_up_by_mistake: "I signed up by mistake",
+  too_many_emails: "Too many emails",
+  billing_worry: "Worried about billing",
+  not_useful: "It wasn't useful for my studying",
+  using_something_else: "I'm using something else",
+  other: "Other",
+};
+
+export function DeletionsSection({ days, n }: { days: MetricDays; n: number }) {
+  const { data, error, isLoading } = useQuery({ queryKey: ["admin", "metrics", "deletions", days], queryFn: () => adminMetricsApi.deletions(days), ...opts });
+  const widths = barWidths(data ? data.byReason.map((r) => r.current) : []);
+  return (
+    <Section
+      id="deletions"
+      n={n}
+      title="Why students deleted their account"
+      description="The delete dialog's optional one-tap answer, by reason, against the period before. Stored without a name, email or user id, so it outlives the 30-day purge."
+      error={error}
+      loading={isLoading}
+    >
+      {data && (
+        <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+          <Card title={`${data.total.current} answers`} note={`${data.total.previous} the period before · ${data.requestsInGrace} deletion requests still in their grace period`}>
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className={TH}>Reason</th>
+                  <th className={`${TH} w-1/3`} />
+                  <th className={`${TH} text-right`}>Answers</th>
+                  <th className={`${TH} text-right`}>Before</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.byReason.map((r, i) => (
+                  <tr key={r.reason} className="hover:bg-muted/40" data-reason={r.reason}>
+                    <td className={TD}>{DELETION_REASON_LABELS[r.reason] ?? r.reason}</td>
+                    <td className={TD}>
+                      <Bar width={widths[i] ?? 0} />
+                    </td>
+                    <td className={`${TD} text-right tabular-nums`}>{r.current}</td>
+                    <td className={`${TD} text-right tabular-nums text-faint`}>{r.previous}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <Card title="“Other”, in their words" note="Latest 20">
+            {data.otherTexts.length === 0 ? (
+              <p className="px-3 py-3 text-[13px] text-muted-foreground">None in this period.</p>
+            ) : (
+              <ul className="divide-y divide-border text-[13px]">
+                {data.otherTexts.map((o, i) => (
+                  <li key={i} className="px-3 py-2">
+                    <p>{o.text}</p>
+                    <p className="text-[11px] text-faint">{shortDate(o.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+    </Section>
+  );
+}
