@@ -65,6 +65,38 @@ export interface ApiPartMarking {
   summary?: string;
   /** A figure in the answer could not be seen, so it was marked on the text. */
   figureNote?: string;
+  /** Timed writing: a few specific corrections. */
+  corrections?: Array<{ original: string; corrected: string; note: string }>;
+  /** Conjugation tables: the mark for each cell. */
+  cells?: Array<{ pronoun: string; given: string; expected: string; verdict: "exact" | "accent" | "wrong" | "skipped"; note: string }>;
+  /** Language answers right but for an accent. */
+  note?: string;
+}
+
+/** How a timed piece went against its timer (studySession.markWorksheetAnswer `timing`). */
+export interface ApiWritingTiming {
+  limitSeconds?: number;
+  elapsedSeconds?: number;
+  finishedOnTime?: boolean;
+}
+
+/** A marked piece of writing kept as a deliverable (studySession.writtenPieces). */
+export interface ApiWrittenPiece {
+  activityId: string;
+  sessionId: string;
+  title: string;
+  kind: "writing" | "long_answer";
+  language?: string;
+  prompt: string;
+  answer: string;
+  achieved: number;
+  total: number;
+  summary: string;
+  corrections: Array<{ original: string; corrected: string; note: string }>;
+  points: Array<{ requirements: string; point: number; achievedPoints: number; feedback?: string }>;
+  timing?: ApiWritingTiming;
+  submittedAt: string;
+  wordCount: number;
 }
 
 export interface ApiSessionActivity {
@@ -379,8 +411,14 @@ export const studySessionApi = {
     answerImage?: string;
     /** Answers to the question's earlier parts: a later part is marked error carried forward. */
     earlier?: { partIndex: number; answer: string }[];
+    /** Timed writing: how it went against the timer. */
+    timing?: ApiWritingTiming;
   }) =>
     rpc<ApiPartMarking>("studySession.markWorksheetAnswer", "mutation", input),
+
+  /** "Your writing": marked timed writing and long answers in a subject, newest first. */
+  writtenPieces: (workspaceId: string) =>
+    rpc<ApiWrittenPiece[]>("studySession.writtenPieces", "query", { workspaceId }),
 
   markClozeAnswers: (input: {
     activityId: string;

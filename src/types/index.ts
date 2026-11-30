@@ -276,13 +276,69 @@ export interface PartMarking {
   summary?: string;
   /** A figure in the answer could not be seen by the marker, so it was marked on the writing. */
   figureNote?: string;
+  /** Timed writing: a few specific corrections ("Yo vivir" → "Yo vivo", and why). */
+  corrections?: WritingCorrection[];
+  /** Conjugation tables: the mark for each cell. */
+  cells?: CellMark[];
+  /** Language answers right but for an accent: "Watch the accent: está". */
+  note?: string;
+}
+
+export interface WritingCorrection {
+  original: string;
+  corrected: string;
+  note: string;
+}
+
+/** One cell of a marked conjugation table. */
+export interface CellMark {
+  pronoun: string;
+  given: string;
+  expected: string;
+  /** "accent": right but for an accent (accepted, flagged); "skipped": an optional cell left empty. */
+  verdict: "exact" | "accent" | "wrong" | "skipped";
+  note: string;
+}
+
+/** A conjugation table: a verb, a tense and the pronoun grid (some cells given). */
+export interface ConjugationTable {
+  verb: string;
+  meaning?: string;
+  tense?: string;
+  /** ISO 639-1 code ("es"). */
+  language?: string;
+  rows: ConjugationRow[];
+}
+
+export interface ConjugationRow {
+  pronoun: string;
+  answer: string;
+  /** Shown filled in. */
+  given?: boolean;
+  /** Not required (vosotros where the course says so). */
+  optional?: boolean;
+  /** Other correct written forms. */
+  alternatives?: string[];
+}
+
+/** A timed piece of writing: how long, how much, in which language. */
+export interface WritingBrief {
+  language?: string;
+  languageName?: string;
+  level?: string;
+  minWords?: number;
+  maxWords?: number;
 }
 
 export interface WorksheetPart {
   label: string;
   prompt: string;
   /** mcq and essay come from practice papers. */
-  type: "text" | "numeric" | "true_false" | "mcq" | "essay";
+  type: "text" | "numeric" | "true_false" | "mcq" | "essay" | "conjugation";
+  /** "conjugation" parts: the verb table to fill in. */
+  table?: ConjugationTable;
+  /** Language parts: other correct written forms. */
+  alternatives?: string[];
   /** mcq: the four options (the answer is the letter A-D). */
   options?: string[];
   /** The command term the part opens with (practice papers). */
@@ -336,8 +392,20 @@ export interface PaperInfo {
 
 export interface WorksheetContent {
   type: "worksheet";
-  /** "long_answer": one exam-style extended response, shown by LongAnswerActivity. */
-  format?: "long_answer";
+  /**
+   * "long_answer": one exam-style extended response, shown by LongAnswerActivity.
+   * "timed_writing": a piece of writing against a timer (same activity, with the timer and corrections).
+   * "conjugation": verb tables, shown by ConjugationActivity.
+   */
+  format?: "long_answer" | "timed_writing" | "conjugation";
+  /** Timed writing (and timed essay practice): the timer the student starts, in minutes. */
+  timeLimitMinutes?: number;
+  /** Timed writing: suggested length and language. */
+  writing?: WritingBrief;
+  /** Language content: the language being learnt ("es"). */
+  targetLanguage?: string;
+  /** The accent helper row for that language ("á é í ó ú ñ ü"). */
+  accents?: string;
   source?: { file: string; generatedByAi?: boolean };
   /** Set when this worksheet is a whole practice paper. */
   paper?: PaperInfo;

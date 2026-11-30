@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowUp, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
+import { ArrowUp, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
 import { SubjectBand } from "@/components/learn/subject-tile";
 import { SubjectProgress } from "@/components/learn/subject-progress";
 import { SpeakingHistory } from "@/components/learn/speaking-history";
@@ -46,6 +46,8 @@ import { prepareStart } from "@/lib/start-step-client";
 import { PaperPicker } from "@/components/session/paper-picker";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/practice-paper";
+import "@/lib/i18n/language";
+import { SubjectWriting } from "@/components/learn/subject-writing";
 
 const ACTIVITY_LABEL: Record<string, string> = {
   mcq: "Quick 5",
@@ -294,6 +296,17 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   };
   const nextBusy = busy === "next" || busy === "review" || !!planStarter.startingId || !!startCourseTopic.busyTopicId;
 
+  /** "Just study the topic": a notes-only session (readings, no questions), always one tap away. */
+  const studyTopic = () =>
+    run(
+      "study",
+      async () => {
+        const s = scope(materials.filter((m) => selected.has(m.id)).map((m) => m.title));
+        openSession(await createStudySession({ workspaceId, title: s.title, depth: "moderate" as const, durationMinutes: 20, topics: s.topics, mode: "study" }));
+      },
+      "Couldn't start that",
+    );
+
   // ----- composer -----
   const ask = (q: string) => {
     const text = q.trim();
@@ -423,10 +436,24 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
               {copy ? (
                 <>
                   <p className="mt-3 max-w-[66%] text-ui font-semibold text-white sm:max-w-[60%]">{copy.sentence}</p>
-                  <button type="button" onClick={startNext} disabled={nextBusy} className="subject-pill mt-3 h-10 max-w-full disabled:opacity-80">
-                    <span className="truncate">{copy.cta}</span>
-                    {nextBusy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <ChevronRight className="size-4 shrink-0" strokeWidth={2.6} />}
-                  </button>
+                  <div className="mt-3 flex max-w-[72%] flex-wrap items-center gap-2 sm:max-w-[66%]">
+                    <button type="button" onClick={startNext} disabled={nextBusy} className="subject-pill h-10 max-w-full disabled:opacity-80">
+                      <span className="truncate">{copy.cta}</span>
+                      {nextBusy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <ChevronRight className="size-4 shrink-0" strokeWidth={2.6} />}
+                    </button>
+                    {/* Always here, beside the usual start: notes only, no questions. */}
+                    <button
+                      type="button"
+                      onClick={() => void studyTopic()}
+                      disabled={!!busy}
+                      title={t("studyTopic.sub")}
+                      data-testid="study-topic"
+                      className="inline-flex h-10 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-white/85 px-4 text-[14px] font-extrabold text-white hover:bg-white/15 disabled:opacity-80"
+                    >
+                      {busy === "study" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <BookOpen className="size-4 shrink-0" strokeWidth={2.4} />}
+                      <span className="truncate">{t("studyTopic.cta")}</span>
+                    </button>
+                  </div>
                 </>
               ) : (
                 <div className="mt-4 h-10 w-40 animate-pulse rounded-full bg-white/30" />
@@ -570,6 +597,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
         <SubjectTopics key={`topics-${workspaceId}`} workspaceId={workspaceId} course={course} notes={notes} materials={workspace?.materials ?? []} />
         <SubjectProgress key={`progress-${workspaceId}`} workspaceId={workspaceId} />
         <SpeakingHistory key={`speaking-${workspaceId}`} workspaceId={workspaceId} />
+        <SubjectWriting key={`writing-${workspaceId}`} workspaceId={workspaceId} />
 
         <SessionList
           sessions={[...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())}

@@ -41,6 +41,7 @@ import "@/lib/i18n/written-work";
 import { cn } from "@/lib/utils";
 import { ItemDots, PlayPrimary, playField, playLink } from "@/components/session/play-ui";
 import { LongAnswerActivity } from "@/components/session/long-answer-activity";
+import { ConjugationActivity } from "@/components/session/conjugation-activity";
 import { isLongAnswer } from "@/lib/long-answer";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Loader2, PenLine, SkipForward, Undo2, X } from "lucide-react";
 
@@ -78,6 +79,7 @@ interface WorksheetDraft {
 
 /** A worksheet, or a long-answer question (one extended response) stored as one. */
 export function WorksheetActivity(props: WorksheetActivityProps) {
+  if (props.content.format === "conjugation") return <ConjugationActivity {...props} />;
   return isLongAnswer(props.content) ? <LongAnswerActivity {...props} /> : <WorksheetQuestions {...props} />;
 }
 

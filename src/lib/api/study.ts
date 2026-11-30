@@ -5,6 +5,7 @@ import {
   statusToApi,
   depthToApi,
   type ApiArtifactKind,
+  type ApiWritingTiming,
   type StartCheckAnswers,
 } from "./study-session";
 import { normalizeActivityContent } from "./activity-content";
@@ -84,6 +85,8 @@ export async function markWorksheetAnswer(input: {
   answer: string;
   answerImage?: string;
   earlier?: { partIndex: number; answer: string }[];
+  /** Timed writing: how it went against the timer (kept with the piece). */
+  timing?: ApiWritingTiming;
 }): Promise<PartMarking> {
   const result = await studySessionApi.markWorksheetAnswer(input);
   const summary = result.summary ?? result.marking.summary;
@@ -94,6 +97,9 @@ export async function markWorksheetAnswer(input: {
     correct: result.correct,
     ...(summary ? { summary } : {}),
     ...(result.figureNote ? { figureNote: result.figureNote } : {}),
+    ...(result.corrections?.length ? { corrections: result.corrections } : {}),
+    ...(result.cells?.length ? { cells: result.cells } : {}),
+    ...(result.note ? { note: result.note } : {}),
   };
 }
 
