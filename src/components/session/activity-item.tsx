@@ -17,6 +17,7 @@ export const ACTIVITY_TYPE_LABELS: Record<string, string> = {
   vocab_recall: "session.typeRecall",
   cloze: "session.typeCloze",
   explain_aloud: "session.typeExplainAloud",
+  speaking: "session.typeSpeaking",
 };
 
 interface ActivityItemProps {

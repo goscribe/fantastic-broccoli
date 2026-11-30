@@ -358,5 +358,7 @@ export function normalizeActivityContent(
       return normalizeExplainAloud(raw);
     case "interactive":
       return normalizeInteractive(raw);
+    case "speaking":
+      return { ...raw, type: "speaking" } as ActivityContent;
   }
 }

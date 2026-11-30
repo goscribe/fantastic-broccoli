@@ -57,6 +57,7 @@ import { FlashcardActivity } from "@/components/session/flashcard-activity";
 import { VocabRecallActivity } from "@/components/session/vocab-recall-activity";
 import { ClozeActivity } from "@/components/session/cloze-activity";
 import { ExplainAloudActivity } from "@/components/session/explain-aloud-activity";
+import { SpeakingActivity, type SpeakingContent } from "@/components/session/speaking-activity";
 import { InteractiveActivity } from "@/components/session/interactive-activity";
 import { WorksheetActivity } from "@/components/session/worksheet-activity";
 import { SessionDebrief, SessionUnfinished } from "@/components/session/session-debrief";
@@ -126,6 +127,7 @@ const ACTIVITY_ICON: Record<SessionActivity["type"], string> = {
   vocab_recall: "/illustrations/icons/act-vocab.png",
   cloze: "/illustrations/icons/act-cloze.png",
   explain_aloud: "/illustrations/icons/act-explain.png",
+  speaking: "/illustrations/icons/act-explain.png",
 };
 
 const NEW_ACTIVITY_ICON: Record<SessionActivity["type"], string> = {
@@ -138,12 +140,13 @@ const NEW_ACTIVITY_ICON: Record<SessionActivity["type"], string> = {
   vocab_recall: "/design/props/cards.png",
   cloze: "/design/props/notes.png",
   explain_aloud: "/design/props/flag.png",
+  speaking: "/design/props/flag.png",
 };
 
 const phaseOf = (t: SessionActivity["type"]) =>
   t === "reading" || t === "comprehension_check" || t === "interactive"
     ? "Learn"
-    : t === "mcq" || t === "worksheet" || t === "cloze"
+    : t === "mcq" || t === "worksheet" || t === "cloze" || t === "speaking"
       ? "Practice"
       : "Recall";
 
@@ -921,6 +924,16 @@ export default function SessionDetailPage() {
         return (
           <ExplainAloudActivity
             content={activity.content as ExplainAloudContent}
+            onComplete={() => goToNext()}
+          />
+        );
+      case "speaking":
+        return (
+          <SpeakingActivity
+            key={activity.id}
+            activityId={activity.id}
+            workspaceId={workspaceId}
+            content={activity.content as SpeakingContent}
             onComplete={() => goToNext()}
           />
         );

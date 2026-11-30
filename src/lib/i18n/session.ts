@@ -66,6 +66,7 @@ const en = {
   "session.typeActiveRecall": "Active recall",
   "session.typeCloze": "Fill the gaps",
   "session.typeExplainAloud": "Explain aloud",
+  "session.typeSpeaking": "Speaking",
   "session.typeActivity": "Activity",
   // Shared
   "session.continue": "Continue",

@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { ArrowUp, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
 import { SubjectBand } from "@/components/learn/subject-tile";
 import { SubjectProgress } from "@/components/learn/subject-progress";
+import { SpeakingHistory } from "@/components/learn/speaking-history";
 import { SubjectTopics, courseNextOf, useNotesOutline, useSubjectCourse } from "@/components/learn/subject-topics";
 import { UpNextCard } from "@/components/learn/up-next-card";
 import { AddMaterialMenu, NoteMaterialCard, useAttachedNotes } from "@/components/notes-app/subject-notes";
@@ -56,6 +57,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   vocab_recall: "Vocab recall",
   cloze: "Cloze",
   explain_aloud: "Explain aloud",
+  speaking: "Speaking",
 };
 const activityLabel = (type: string) => ACTIVITY_LABEL[type.toLowerCase()] ?? type;
 
@@ -567,6 +569,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
 
         <SubjectTopics key={`topics-${workspaceId}`} workspaceId={workspaceId} course={course} notes={notes} materials={workspace?.materials ?? []} />
         <SubjectProgress key={`progress-${workspaceId}`} workspaceId={workspaceId} />
+        <SpeakingHistory key={`speaking-${workspaceId}`} workspaceId={workspaceId} />
 
         <SessionList
           sessions={[...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())}
