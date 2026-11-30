@@ -202,10 +202,29 @@ export interface ReadingHtmlFigure {
   html: string;
 }
 
+/**
+ * A model-written 3D or interactive visual, run in a locked-down sandbox
+ * (lib/visual-sandbox.ts) with a static fallback and alt text.
+ */
+export interface ReadingVisualFigure {
+  id: string;
+  type: "visual";
+  kind: "3d" | "interactive";
+  title: string;
+  alt: string;
+  libs: string[];
+  code: string;
+  fallbackSvg: string;
+  fallbackPng?: string;
+  /** Past the per-reading cap: only the fallback is shown. */
+  staticOnly?: boolean;
+}
+
 export type ReadingFigure =
   | ReadingGraphFigure
   | ReadingImageFigure
-  | ReadingHtmlFigure;
+  | ReadingHtmlFigure
+  | ReadingVisualFigure;
 
 /** Where a source-first reading's text comes from (the student's own notes). */
 export interface ReadingSource {

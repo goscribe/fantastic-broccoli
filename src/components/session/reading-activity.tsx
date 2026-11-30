@@ -19,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { InteractiveWidget, WidgetId, widgetRegistry } from "@/components/interactive";
 import { ExpressionGraph } from "@/components/interactive/desmos";
 import { HtmlWidget } from "@/components/interactive/html-widget";
+import { SandboxedVisual } from "@/components/interactive/sandboxed-visual";
 import {
   CodeBlock,
   MarkdownTable,
@@ -236,6 +237,9 @@ export function FigureView({ figure, bare = false }: { figure: ReadingFigure; ba
         expressions={figure.expressions}
       />
     );
+  }
+  if (figure.type === "visual") {
+    return <SandboxedVisual figure={figure} staticOnly={figure.staticOnly} />;
   }
   if (figure.type === "html") {
     return (

@@ -1,3 +1,4 @@
+import { MAX_LIVE_VISUALS_PER_READING } from "../visual-sandbox";
 import type {
   ActivityContent,
   ActivityType,
@@ -144,6 +145,22 @@ function normalizeFigure(raw: Raw): ReadingFigure | null {
       caption: str(raw.caption),
     };
   }
+  if (type === "visual") {
+    const fallbackSvg = str(raw.fallbackSvg);
+    const alt = str(raw.alt);
+    if (!fallbackSvg && !alt) return null;
+    return {
+      id: str(raw.id),
+      type: "visual",
+      kind: str(raw.kind) === "interactive" ? "interactive" : "3d",
+      title: str(raw.title),
+      alt,
+      libs: arr(raw.libs).filter((l): l is string => typeof l === "string"),
+      code: str(raw.code),
+      fallbackSvg,
+      fallbackPng: str(raw.fallbackPng) || undefined,
+    };
+  }
   if (type === "html") {
     const html = str(raw.html);
     if (!html) return null;
@@ -157,10 +174,18 @@ function normalizeFigure(raw: Raw): ReadingFigure | null {
   return null;
 }
 
+/** Past MAX_LIVE_VISUALS_PER_READING, a reading's visuals show their static fallback. */
+export function capLiveVisuals(figures: ReadingFigure[]): ReadingFigure[] {
+  let live = 0;
+  return figures.map((f) => (f.type === "visual" && ++live > MAX_LIVE_VISUALS_PER_READING ? { ...f, staticOnly: true } : f));
+}
+
 function normalizeReading(raw: Raw): ReadingContent {
-  const figures = arr(raw.figures)
-    .map((f) => normalizeFigure(obj(f)))
-    .filter((f): f is ReadingFigure => f !== null);
+  const figures = capLiveVisuals(
+    arr(raw.figures)
+      .map((f) => normalizeFigure(obj(f)))
+      .filter((f): f is ReadingFigure => f !== null),
+  );
   return {
     type: "reading",
     text: str(raw.text),
