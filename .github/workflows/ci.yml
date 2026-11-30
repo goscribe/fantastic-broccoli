@@ -1,0 +1,52 @@
+# Typecheck, lint and tests on every PR. CI never deploys: Render still
+# deploys from main. `next build` is left out because it prerenders pages
+# from the live API (NEXT_PUBLIC_API_URL), which CI should not call.
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0" # matches NODE_VERSION in server/render.yaml
+          cache: npm
+
+      - run: npm ci
+
+      - name: Tests are all wired up
+        # `npm test` lists test files by name; a new *.test.ts that is not
+        # added to package.json would never run.
+        run: |
+          missing=0
+          for f in $(git ls-files 'src/**/*.test.ts' 'src/**/*.test.tsx'); do
+            if ! grep -qF "$f" package.json; then
+              echo "::error file=$f::$f is not listed in the npm test script in package.json"
+              missing=1
+            fi
+          done
+          exit $missing
+
+      - name: Typecheck
+        run: npx tsc --noEmit -p .
+
+      - name: Lint
+        run: npx eslint .
+
+      - name: Tests
+        run: npm test
