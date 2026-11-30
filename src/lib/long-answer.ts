@@ -6,8 +6,9 @@ import type { MarkedPoint, PartMarking, WorksheetContent, WorksheetPart } from "
  * `format: "long_answer"`. Pure helpers for LongAnswerActivity.
  */
 
+/** A long answer, or a timed piece of writing (the same activity with a timer and corrections). */
 export function isLongAnswer(content: WorksheetContent | undefined): boolean {
-  return content?.format === "long_answer" && !!content.steps[0]?.parts[0];
+  return (content?.format === "long_answer" || content?.format === "timed_writing") && !!content.steps[0]?.parts[0];
 }
 
 /** "[6]", "(6 marks)", "[6 marks]", "(6 points)" at the end of a prompt. */

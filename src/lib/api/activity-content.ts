@@ -2,6 +2,7 @@ import type {
   ActivityContent,
   ActivityType,
   ClozeContent,
+  ConjugationTable,
   ComprehensionContent,
   ComprehensionEvaluation,
   ExplainAloudContent,
@@ -16,6 +17,7 @@ import type {
   WorksheetContent,
   WorksheetPart,
   WorksheetStep,
+  WritingBrief,
 } from "@/types";
 
 /**
@@ -222,12 +224,38 @@ function markScheme(raw: unknown): MarkScheme | undefined {
   };
 }
 
+/** A conjugation part's verb table; undefined when it has no usable rows. */
+function conjugationTable(raw: unknown): ConjugationTable | undefined {
+  const t = obj(raw);
+  const rows = arr(t.rows)
+    .map((r) => obj(r))
+    .filter((r) => str(r.pronoun) && str(r.answer))
+    .map((r) => ({
+      pronoun: str(r.pronoun),
+      answer: str(r.answer),
+      ...(r.given === true ? { given: true } : {}),
+      ...(r.optional === true ? { optional: true } : {}),
+      ...(arr(r.alternatives).length ? { alternatives: arr(r.alternatives).map(str).filter(Boolean) } : {}),
+    }));
+  if (rows.length === 0) return undefined;
+  return {
+    verb: str(t.verb),
+    ...(str(t.meaning) ? { meaning: str(t.meaning) } : {}),
+    ...(str(t.tense) ? { tense: str(t.tense) } : {}),
+    ...(str(t.language) ? { language: str(t.language) } : {}),
+    rows,
+  };
+}
+
 function worksheetPart(raw: Raw): WorksheetPart {
   const type = str(raw.type);
+  const table = type === "conjugation" ? conjugationTable(raw.table) : undefined;
   return {
     label: str(raw.label),
     prompt: str(raw.prompt ?? raw.question),
-    type: type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
+    type: table ? "conjugation" : type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
+    ...(table ? { table } : {}),
+    ...(arr(raw.alternatives).length ? { alternatives: arr(raw.alternatives).map(str).filter(Boolean) } : {}),
     ...(str(raw.commandTerm) ? { commandTerm: str(raw.commandTerm) } : {}),
     answer: typeof raw.answer === "string" ? raw.answer : undefined,
     userAnswer: typeof raw.userAnswer === "string" ? raw.userAnswer : undefined,
@@ -256,7 +284,13 @@ function normalizeWorksheet(raw: Raw): WorksheetContent {
   });
   return {
     type: "worksheet",
-    ...(raw.format === "long_answer" ? { format: "long_answer" as const } : {}),
+    ...(raw.format === "long_answer" || raw.format === "timed_writing" || raw.format === "conjugation"
+      ? { format: raw.format }
+      : {}),
+    ...(typeof raw.timeLimitMinutes === "number" && raw.timeLimitMinutes > 0 ? { timeLimitMinutes: raw.timeLimitMinutes } : {}),
+    ...(raw.writing && typeof raw.writing === "object" ? { writing: raw.writing as WritingBrief } : {}),
+    ...(str(raw.targetLanguage) ? { targetLanguage: str(raw.targetLanguage) } : {}),
+    ...(str(raw.accents) ? { accents: str(raw.accents) } : {}),
     source: raw.source as WorksheetContent["source"],
     steps,
   };
