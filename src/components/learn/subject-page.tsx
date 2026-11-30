@@ -610,17 +610,20 @@ function ReviewLine({
   className?: string;
 }) {
   if (!summary) return <Skeleton className={cn("h-[92px] rounded-2xl", className)} />;
+  // Due flashcards are not counted here: reviews are optional and live on
+  // the Flashcards page. Mistakes and due questions only.
+  const total = summary.mistakes + summary.dueItems;
   // Nothing due: no line at all (it comes back the moment something is).
-  if (summary.total === 0) return null;
+  if (total === 0) return null;
   return (
     <div className={cn("life-card flex items-center gap-4 p-[18px]", className)}>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
           <span className="text-[16px] font-extrabold">Review</span>
-          <span className="text-[16px] font-extrabold tabular-nums text-faint">{summary.total}</span>
+          <span className="text-[16px] font-extrabold tabular-nums text-faint">{total}</span>
         </div>
         <p className="mt-0.5 text-small text-muted-foreground">
-          {reviewBreakdown(summary)}
+          {reviewBreakdown({ ...summary, dueCards: 0 })}
         </p>
         {summary.mistakes > 0 && (
           <Link href={`/mistakes?workspace=${encodeURIComponent(workspaceId)}`} className="mt-1 inline-block text-caption font-semibold text-accent hover:underline">
@@ -628,7 +631,7 @@ function ReviewLine({
           </Link>
         )}
       </div>
-      {!isPrimary && summary.nextAction.kind !== "none" && (
+      {!isPrimary && summary.nextAction.kind !== "none" && summary.nextAction.kind !== "cards" && (
         <button type="button" onClick={() => onStart(summary.nextAction)} disabled={busy} className={buttonClass({ variant: "secondary", size: "sm", className: "shrink-0 gap-1.5" })}>
           {busy && <Loader2 className="size-3.5 animate-spin" />}
           {summary.nextAction.label}

@@ -11,7 +11,6 @@ import { UpNextCard } from "@/components/learn/up-next-card";
 import { homeSubjects, toSessionInput } from "@/lib/home-action";
 import { fetchWorkspaceTree } from "@/lib/api/workspace";
 import { fetchStudySessions } from "@/lib/api/study";
-import { fetchDueReview } from "@/lib/api/study-session";
 import { onTreeChanged } from "@/lib/tree-events";
 import { cn } from "@/lib/utils";
 import type { Folder, StudySession, Workspace } from "@/types";
@@ -70,7 +69,6 @@ export function LearnHome({ folderId }: { folderId: string }) {
   const [workspaces, setWorkspaces] = useState<Workspace[]>([]);
   const [scopeTitle, setScopeTitle] = useState<string | null>(null);
   const [sessions, setSessions] = useState<StudySession[]>([]);
-  const [due, setDue] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [loadError, setLoadError] = useState(false);
 
@@ -97,7 +95,6 @@ export function LearnHome({ folderId }: { folderId: string }) {
 
   useEffect(() => {
     void load();
-    fetchDueReview().then((r) => setDue(r.total)).catch(() => setDue(0));
     return onTreeChanged(() => void load());
   }, [load]);
 
@@ -190,28 +187,13 @@ export function LearnHome({ folderId }: { folderId: string }) {
               </div>
             );
           })()}
-        <div className="life-card p-[18px]">
-          <div className="flex items-baseline justify-between">
-            <span className="text-[16px] font-extrabold">Due for review</span>
-          </div>
-          {due === null ? (
-            <div className="mt-3 flex items-center gap-4">
-              <Skeleton className="h-10 w-12 shrink-0" />
-              <div className="flex flex-1 flex-col gap-2">
-                <Skeleton className="h-3.5 w-full" />
-                <Skeleton className="h-3.5 w-2/3" />
-              </div>
-            </div>
-          ) : (
-            <div className="mt-2 flex items-baseline gap-3">
-              <span className="text-[40px] font-extrabold leading-none tabular-nums">{due}</span>
-              <div className="text-small text-muted-foreground">{due ? `flashcards due today across all your subjects, about ${Math.max(1, Math.round(due / 3))} min` : "Nothing due right now"}</div>
-            </div>
-          )}
-          <Link href="/flashcards/review" className={cn("mt-3.5 inline-flex h-10 w-full items-center justify-center rounded-full text-[14px] font-semibold", due && !suggested ? "bg-accent text-white hover:bg-accent-dim" : "bg-muted hover:bg-accent-soft")}>
-            {due ? "Review now" : "Browse flashcards"}
-          </Link>
-        </div>
+        {/* Flashcards: a quiet way in, never a count of cards due (reviews are optional). */}
+        <Link href="/flashcards" className="life-card life-press flex items-center gap-3 p-3.5">
+          <span className="min-w-0 flex-1">
+            <span className="block text-ui font-bold">Flashcards</span>
+            <span className="block text-caption leading-snug text-muted-foreground">Review your cards whenever you like.</span>
+          </span>
+        </Link>
         <PlanTodayCard fallback={<UpNextCard />} />
       </div>
     </div>

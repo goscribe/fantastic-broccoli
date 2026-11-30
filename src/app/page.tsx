@@ -35,14 +35,12 @@ import { FirstRun } from "@/components/onboarding/first-run";
 import { FIRST_RUN_MAX_SUBJECTS, shouldShowFirstRun } from "@/lib/first-run";
 import { LoadError } from "@/components/ui/load-error";
 import { onTreeChanged } from "@/lib/tree-events";
-import { Search, ArrowRight, Plus, RotateCcw } from "lucide-react";
-import Link from "next/link";
+import { Search, ArrowRight, Plus } from "lucide-react";
 import Image from "next/image";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchHomeSummary, HOME_SUMMARY_KEY } from "@/lib/api/home";
 import type { HomeSummary } from "@/lib/home-action";
 import { HomeError, HomeView } from "@/components/learn/home-view";
-import { fetchDueReview } from "@/lib/api/study-session";
 import { CardGridSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { HeroScene, ConfettiDots, Sticker } from "@/components/graphics/floating-decor";
 import { Banner } from "@/components/ui/banner";
@@ -153,12 +151,7 @@ function LegacyHome() {
   >(new Map());
   const [creating, setCreating] = useState<"folder" | "workspace" | null>(null);
 
-  const { data: dueReview } = useQuery({
-    queryKey: ["due-review-count"],
-    queryFn: fetchDueReview,
-    staleTime: 60_000,
-  });
-
+  // No "N cards due" banner here: flashcard reviews are optional (Flashcards page).
   const openWorkspaceCreate = (choice: "workspace" | "bot") => {
     if (choice === "bot") {
       router.push("/study-bot");
@@ -479,33 +472,6 @@ function LegacyHome() {
             />
           </div>
         </section>
-
-        {dueReview && dueReview.total > 0 && (
-          <Link
-            href="/flashcards/review"
-            className="group flex flex-col items-start gap-3 rounded-2xl border border-border bg-card px-4 py-3.5 transition-colors animate-fade-up hover:border-accent/40 sm:flex-row sm:items-center sm:justify-between sm:gap-4 sm:px-5 sm:py-4"
-          >
-            <div className="flex items-center gap-3.5">
-              <span className="flex h-9 w-9 items-center justify-center rounded-full bg-accent-soft text-accent">
-                <RotateCcw className="h-4 w-4" />
-              </span>
-              <div>
-                <p className="text-sm font-semibold">
-                  {t(
-                    dueReview.total === 1 ? "misc.cardDue" : "misc.cardsDue",
-                  ).replace("{count}", String(dueReview.total))}
-                </p>
-                <p className="text-[13px] text-muted-foreground">
-                  {t("misc.quickReviewBlurb")}
-                </p>
-              </div>
-            </div>
-            <span className="inline-flex items-center gap-1.5 text-[13px] font-semibold text-accent">
-              {t("home.reviewNow")}
-              <ArrowRight className="h-3.5 w-3.5 group-hover:translate-x-0.5 transition-transform" />
-            </span>
-          </Link>
-        )}
 
         {/* Stats + upload. Week bars stay on tablet/desktop so they never
             overlay a figure; phones skip the extra chart. */}

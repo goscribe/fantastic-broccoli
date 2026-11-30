@@ -87,6 +87,8 @@ export interface SessionActivity {
   meta?: Record<string, unknown>;
   /** Autosaved in-progress state (answers, position) for resuming. */
   draft?: Record<string, unknown>;
+  /** Scribe's optional end-of-session review: skipping it never leaves the session unfinished. */
+  optional?: boolean;
 }
 
 /** A persisted reading highlight (studySession.addHighlight). */

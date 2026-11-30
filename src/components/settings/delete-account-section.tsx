@@ -7,22 +7,32 @@ import { api } from "@/lib/api/trpc-client";
 import {
   DELETE_CONFIRM_WORD,
   DELETION_GRACE_DAYS,
+  DELETION_REASONS,
+  DELETION_REASON_TEXT_MAX,
   deletionDate,
+  deletionReasonInput,
   isDeletionConfirmed,
+  type DeletionReason,
 } from "@/lib/account-deletion";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/delete-account";
 import { cn } from "@/lib/utils";
 
 const FOCUSABLE =
-  'button:not([disabled]), input:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+  'button:not([disabled]), input:not([disabled]), textarea:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])';
+
+type DeletionReasonPayload = ReturnType<typeof deletionReasonInput>;
+/** The published server types predate the optional reason input. */
+const requestDeletion = (input: DeletionReasonPayload) =>
+  (api.auth.requestAccountDeletion.mutate as (input?: DeletionReasonPayload) => Promise<unknown>)(input);
 
 /**
  * "Delete account" at the bottom of Settings. The server
  * (`auth.requestAccountDeletion`) soft-deletes the account, clears the
  * session cookie and emails a restore link; the account is purged after
  * DELETION_GRACE_DAYS. Billing is not cancelled by the server, so the
- * dialog says so.
+ * dialog says so. An optional one-tap "why?" goes with the request; it never
+ * gates the button and is dropped if the server won't take it.
  */
 export function DeleteAccountSection({ email }: { email?: string | null }) {
   const { t, locale } = useI18n();
@@ -90,6 +100,8 @@ function DeleteAccountDialog({
 }) {
   const { t } = useI18n();
   const [typed, setTyped] = useState("");
+  const [reason, setReason] = useState<DeletionReason | null>(null);
+  const [otherText, setOtherText] = useState("");
   const [working, setWorking] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const panelRef = useRef<HTMLDivElement>(null);
@@ -98,6 +110,8 @@ function DeleteAccountDialog({
   const descId = useId();
   const inputId = useId();
   const errorId = useId();
+  const reasonTitleId = useId();
+  const otherId = useId();
 
   const confirmed = isDeletionConfirmed(typed, email);
   const date = longDate(deletionDate(), locale);
@@ -142,7 +156,15 @@ function DeleteAccountDialog({
       const requestedAt = new Date();
       // The server clears the auth cookie in this response: the user is
       // signed out once it returns, so no separate logout call.
-      await api.auth.requestAccountDeletion.mutate();
+      const why = deletionReasonInput(reason, otherText);
+      try {
+        await requestDeletion(why);
+      } catch (err) {
+        // The answer is optional: if the server refuses it, delete without it.
+        const code = (err as { data?: { code?: string } | null }).data?.code;
+        if (!why || code !== "BAD_REQUEST") throw err;
+        await requestDeletion(undefined);
+      }
       onDeleted(deletionDate(requestedAt));
     } catch (err) {
       const code = (err as { data?: { code?: string } | null }).data?.code;
@@ -177,6 +199,52 @@ function DeleteAccountDialog({
           <li>{t("del.billing")}</li>
         </ul>
         <form onSubmit={submit} className="mt-5">
+          <fieldset aria-labelledby={reasonTitleId} disabled={working} className="mb-5">
+            <p id={reasonTitleId} className="text-small font-semibold">
+              {t("del.reasonTitle")}
+            </p>
+            <p className="mt-0.5 text-caption text-muted-foreground">{t("del.reasonHint")}</p>
+            <div role="radiogroup" aria-labelledby={reasonTitleId} className="mt-2 flex flex-wrap gap-1.5">
+              {DELETION_REASONS.map((id) => {
+                const on = reason === id;
+                return (
+                  <button
+                    key={id}
+                    type="button"
+                    role="radio"
+                    aria-checked={on}
+                    data-reason={id}
+                    // Tapping the chosen one again clears it: the answer stays optional.
+                    onClick={() => setReason(on ? null : id)}
+                    className={cn(
+                      "min-h-9 rounded-full border px-3 py-1.5 text-left text-small font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-accent/50",
+                      on ? "border-accent bg-accent-soft text-foreground" : "border-border bg-card text-muted-foreground hover:border-accent/40 hover:text-foreground",
+                    )}
+                  >
+                    {t(`del.reason.${id}`)}
+                  </button>
+                );
+              })}
+            </div>
+            {reason === "other" && (
+              <div className="mt-3">
+                <label htmlFor={otherId} className="block text-caption font-semibold text-muted-foreground">
+                  {t("del.reasonOtherLabel")}
+                </label>
+                <textarea
+                  id={otherId}
+                  value={otherText}
+                  onChange={(e) => setOtherText(e.target.value.slice(0, DELETION_REASON_TEXT_MAX))}
+                  maxLength={DELETION_REASON_TEXT_MAX}
+                  rows={2}
+                  className={cn(inputClass, "mt-1 min-h-[64px] resize-none py-2")}
+                />
+                <p className="mt-0.5 text-right text-caption tabular-nums text-faint" aria-hidden>
+                  {otherText.length}/{DELETION_REASON_TEXT_MAX}
+                </p>
+              </div>
+            )}
+          </fieldset>
           <label htmlFor={inputId} className="block text-small font-semibold">
             {t("del.typeLabel").replace("{word}", DELETE_CONFIRM_WORD)}
           </label>

@@ -9,6 +9,8 @@
  *   question. Skipping an activity is a deliberate choice in an overflow menu.
  * - The end screen is only for finished work; leaving early shows that it
  *   isn't finished, without a cheer, points or a streak day.
+ * - The optional review Scribe may add at the end (`optional`, from the
+ *   server's `meta.optional`) never holds a session open or costs the bonus.
  */
 
 export type ActivityStatus = "pending" | "in_progress" | "completed" | "skipped" | (string & {});
@@ -38,16 +40,28 @@ export function footerBackStep(input: { canItemBack: boolean; activeIndex: numbe
   return input.activeIndex > 0 ? "activity" : "none";
 }
 
-/** Every activity completed or deliberately skipped: the end screen may celebrate. */
-export function sessionFinished(activities: Array<{ status: ActivityStatus }>): boolean {
-  return activities.length > 0 && activities.every((a) => isDone(a.status));
+/** The activities a session needs done: everything but the optional end-of-session review. */
+export function requiredActivities<A extends { optional?: boolean }>(activities: A[]): A[] {
+  return activities.filter((a) => !a.optional);
+}
+
+/** Every required activity completed or deliberately skipped: the end screen may celebrate. */
+export function sessionFinished(activities: Array<{ status: ActivityStatus; optional?: boolean }>): boolean {
+  const required = requiredActivities(activities);
+  return required.length > 0 && required.every((a) => isDone(a.status));
+}
+
+/** The session bonus: every required activity completed (skips don't count; the optional review never matters). */
+export function sessionBonusEarned(activities: Array<{ status: ActivityStatus; optional?: boolean }>): boolean {
+  const required = requiredActivities(activities);
+  return required.length > 0 && required.every((a) => a.status === "completed");
 }
 
 /** For the "not finished yet" screen: how much is left, and where to pick it up. */
-export function unfinishedSummary<A extends { id: string; status: ActivityStatus; estimatedMinutes?: number }>(
+export function unfinishedSummary<A extends { id: string; status: ActivityStatus; estimatedMinutes?: number; optional?: boolean }>(
   activities: A[],
 ): { left: number; minutes: number; resumeId: string | null } {
-  const open = activities.filter((a) => !isDone(a.status));
+  const open = requiredActivities(activities).filter((a) => !isDone(a.status));
   const resume = open.find((a) => a.status === "in_progress") ?? open[0] ?? null;
   const minutes = open.reduce((sum, a) => sum + (a.estimatedMinutes || 0), 0);
   return { left: open.length, minutes: open.length ? Math.max(1, Math.round(minutes)) : 0, resumeId: resume?.id ?? null };

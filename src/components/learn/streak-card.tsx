@@ -1,9 +1,10 @@
 "use client";
 
 import "@/lib/i18n/today";
+import "@/lib/i18n/flashcards";
 import "@/app/design/design.css";
 import Link from "next/link";
-import { Check, ChevronRight, Flame, Snowflake } from "lucide-react";
+import { Check, ChevronRight, Flame, Layers, Snowflake } from "lucide-react";
 import { Mascot } from "@/components/rewards/mascot";
 import type { StreakSummary } from "@/lib/api/streak";
 import { weekdayNames } from "@/lib/exam-planner-view";
@@ -17,19 +18,18 @@ import { cn } from "@/lib/utils";
  * frozen, or today still open). A streak day is one finished activity, so
  * that is what the card asks for; minutes studied today are shown only as
  * information (there is no minutes goal to meet). Orange is the mascot's,
- * used for the flame and ticks only. `tiles` adds the cards-due and points
- * tiles under it (phones; desktop keeps those in the rail).
+ * used for the flame and ticks only. `tiles` adds the flashcards and points
+ * tiles under it (phones; desktop keeps those in the rail). The flashcards
+ * tile is a quiet way in, never a count of cards due: reviews are optional.
  */
 export function StreakCard({
   streak,
-  due,
   points,
   canAfford = false,
   tiles = false,
   className,
 }: {
   streak: StreakSummary | null | undefined;
-  due?: number | null;
   points?: number | null;
   canAfford?: boolean;
   tiles?: boolean;
@@ -100,24 +100,24 @@ export function StreakCard({
           </ol>
         )}
       </section>
-      {tiles && <StatTiles due={due ?? 0} points={points ?? 0} canAfford={canAfford} />}
+      {tiles && <StatTiles points={points ?? 0} canAfford={canAfford} />}
     </div>
   );
 }
 
-function StatTiles({ due, points, canAfford }: { due: number; points: number; canAfford: boolean }) {
+function StatTiles({ points, canAfford }: { points: number; canAfford: boolean }) {
   const { t } = useI18n();
-  const shownDue = useCountUp(due);
   const shownPts = useCountUp(points);
-  // One card, two figures split by a hairline: a number, its label, nothing else.
+  // One card, two cells split by a hairline. Flashcards has no number: due
+  // reviews are there when wanted, never a count to clear.
   const cell = "life-press relative flex min-h-[72px] flex-col justify-center px-5 py-3 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-accent/50";
   const label = "mt-1.5 flex items-center gap-1 truncate text-[13px] font-bold text-muted-foreground";
   return (
     <div className="life-card grid grid-cols-2 divide-x divide-border overflow-hidden">
-      <Link href="/flashcards/review" className={cell}>
-        <span className="block text-[22px] font-extrabold leading-none tabular-nums">{shownDue}</span>
+      <Link href="/flashcards" className={cell} data-testid="home-flashcards-tile">
+        <Layers className="size-[22px] text-muted-foreground" strokeWidth={2.25} aria-hidden />
         <span className={label}>
-          {t("today.statCards")}
+          {t("fc.title")}
           <ChevronRight className="size-3.5 shrink-0 text-faint" strokeWidth={2.5} />
         </span>
       </Link>

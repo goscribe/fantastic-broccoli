@@ -111,8 +111,8 @@ export function pickSubjectNext(input: {
 
   const dueItems = input.review?.dueItems ?? 0;
   if (dueItems > 0) return { kind: "review", review: "review_items", count: dueItems, minutes: Math.max(2, Math.ceil(dueItems / 2)) };
-  const dueCards = input.review?.dueCards ?? 0;
-  if (dueCards > 0) return { kind: "review", review: "cards", count: dueCards, minutes: Math.max(1, Math.round(dueCards / 3)) };
+  // Due flashcards are never the subject's next thing: reviews are optional
+  // and live on the Flashcards page for whoever wants them.
 
   if (input.courseNext) return { kind: "topic", ...input.courseNext };
   return { kind: "quick5", fromFiles: input.materialCount > 0 };

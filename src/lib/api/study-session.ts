@@ -77,7 +77,8 @@ export interface ApiSessionActivity {
   status: ApiActivityStatus;
   estimatedMinutes: number;
   timeSpentSeconds: number | null;
-  meta?: { draft?: Record<string, unknown> } | null;
+  /** `optional`: the server's end-of-session review, never required. */
+  meta?: { draft?: Record<string, unknown>; optional?: boolean } | null;
   highlights?: ApiReadingHighlight[];
   createdAt: Date;
   updatedAt: Date;
@@ -766,6 +767,7 @@ export function mapActivity(a: ApiSessionActivity): SessionActivity {
     estimatedMinutes: a.estimatedMinutes,
     timeSpentSeconds: a.timeSpentSeconds ?? undefined,
     draft: a.meta?.draft,
+    ...(a.meta?.optional === true ? { optional: true } : {}),
     highlights: (a.highlights ?? []).map((h) => ({
       id: h.id,
       activityId: h.activityId,
