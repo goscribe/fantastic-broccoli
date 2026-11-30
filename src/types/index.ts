@@ -9,7 +9,8 @@ export type ActivityType =
   | "interactive"
   | "vocab_recall"
   | "cloze"
-  | "explain_aloud";
+  | "explain_aloud"
+  | "speaking";
 
 export type ActivityStatus = "pending" | "in_progress" | "completed" | "skipped";
 
@@ -113,7 +114,8 @@ export type ActivityContent =
   | InteractiveContent
   | VocabRecallContent
   | ClozeContent
-  | ExplainAloudContent;
+  | ExplainAloudContent
+  | SpeakingActivityContent;
 
 export interface McqQuestion {
   question: string;
@@ -369,6 +371,14 @@ export interface ClozeContent {
     /** Backing relational `Flashcard` rows (one per blank) for SRS tracking. */
     flashcardIds?: string[];
   }[];
+}
+
+/** Speaking practice (the turns live on the server's SpeakingConversation). */
+export interface SpeakingActivityContent {
+  type: "speaking";
+  language?: string | null;
+  level?: string;
+  topic?: string;
 }
 
 export interface ExplainAloudContent {

@@ -41,7 +41,8 @@ export type ApiActivityType =
   | "INTERACTIVE"
   | "VOCAB_RECALL"
   | "CLOZE"
-  | "EXPLAIN_ALOUD";
+  | "EXPLAIN_ALOUD"
+  | "SPEAKING";
 
 export interface ApiPartMarking {
   marking: {
@@ -727,6 +728,7 @@ const typeFromApi: Record<ApiActivityType, ActivityType> = {
   VOCAB_RECALL: "vocab_recall",
   CLOZE: "cloze",
   EXPLAIN_ALOUD: "explain_aloud",
+  SPEAKING: "speaking",
 };
 
 export const typeToApi = Object.fromEntries(

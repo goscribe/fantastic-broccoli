@@ -31,6 +31,7 @@ const ACTIVITY_LABEL: Record<string, string> = {
   vocab_recall: "Vocab recall",
   cloze: "Cloze",
   explain_aloud: "Explain aloud",
+  speaking: "Speaking",
 };
 const activityLabel = (type: string) => ACTIVITY_LABEL[type.toLowerCase()] ?? type;
 

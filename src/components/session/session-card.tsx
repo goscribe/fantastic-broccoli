@@ -27,6 +27,7 @@ const activityLabels: Record<string, string> = {
   flashcard_review: "session.typeFlashcards",
   vocab_recall: "session.typeActiveRecall",
   explain_aloud: "session.typeExplainAloud",
+  speaking: "session.typeSpeaking",
 };
 
 const depthVariants = {
