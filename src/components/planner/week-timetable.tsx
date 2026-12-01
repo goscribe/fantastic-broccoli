@@ -17,6 +17,7 @@ import { toastError } from "@/lib/toast";
 import { calendarDisconnectNotice, calendarReturnNotice } from "@/lib/calendar-messages";
 import { cn } from "@/lib/utils";
 import { PlannerChat } from "@/components/planner/planner-chat";
+import { canConnectCalendar, refreshPollInterval } from "@/lib/deferred-load";
 import { PlanSetupWizard } from "@/components/learn/plan-setup-wizard";
 import { inputClass } from "@/components/ui/input";
 
@@ -41,7 +42,12 @@ export function WeekTimetable() {
   const [weekStart, setWeekStart] = useState<string | undefined>();
   const [editing, setEditing] = useState(false);
   const [replanning, setReplanning] = useState(false);
-  const { data, isLoading } = useQuery({ queryKey: ["planner", weekStart], queryFn: () => fetchPlannerWeek(weekStart) });
+  const { data, isLoading } = useQuery({
+    queryKey: ["planner", weekStart],
+    queryFn: () => fetchPlannerWeek(weekStart),
+    // The server is building a newer plan in the background: read again a few times to show it.
+    refetchInterval: (q) => refreshPollInterval(q.state.data?.refreshing, q.state.dataUpdateCount),
+  });
   const params = useSearchParams();
   useEffect(() => {
     const r = params.get("calendar");
@@ -153,6 +159,8 @@ export function WeekTimetable() {
       </div>
 
       <div className="flex w-full shrink-0 flex-col gap-3.5 lg:w-[300px]">
+        {/* Shown to a connected learner (to disconnect), or once connecting is switched on (GOOGLE_CALENDAR_ENABLED). */}
+        {data && (data.calendar.connected || canConnectCalendar(data.calendar)) && (
         <div className="flex items-center gap-3 rounded-2xl border border-border p-4">
           <Image src="/design/gcal.svg" alt="" width={36} height={36} className="size-9 shrink-0" />
           <div className="min-w-0 flex-1">
@@ -184,8 +192,9 @@ export function WeekTimetable() {
             <a href={`${apiUrl}/calendar/google/connect`} className={buttonClass({ variant: "secondary", size: "sm", className: "shrink-0" })}>Connect</a>
           ))}
         </div>
+        )}
 
-        {data && !data.calendar.connected && (
+        {canConnectCalendar(data?.calendar) && (
           <p className="px-1 text-[12px] leading-relaxed text-faint">
             Connecting lets Scribe read titles and times from your primary calendar
             and send them to its AI provider to plan your study sessions. You can

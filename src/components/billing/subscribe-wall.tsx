@@ -15,7 +15,7 @@ import {
   type PlanOption,
   type SessionCompletedDetail,
 } from "@/lib/api/account";
-import { fetchPlanToday } from "@/lib/api/exam-planner";
+import { fetchPlanToday, type PlanToday } from "@/lib/api/exam-planner";
 import { api } from "@/lib/api/trpc-client";
 import { fetchStudySessions } from "@/lib/api/study";
 import { hasPlanAccess } from "@/lib/plan-access";
@@ -93,11 +93,12 @@ async function completedFullSessions(current: { id: string; quickStart: boolean 
 }
 
 /** The cheapest pass that covers the student's exam date, with its pitch, when there is one. */
-async function loadExamPitch(plans: PlanOption[]): Promise<{ pitch: ExamPitch; passId: string } | null> {
+async function loadExamPitch(plans: PlanOption[], todayPlan: Promise<PlanToday | null>): Promise<{ pitch: ExamPitch; passId: string } | null> {
   const passes = plans.filter((p) => planBilling(p) === "once").sort((a, b) => a.priceDollars - b.priceDollars);
   if (passes.length === 0) return null;
   try {
-    const today = await fetchPlanToday();
+    const today = await todayPlan;
+    if (!today) return null;
     const locale = typeof navigator !== "undefined" ? navigator.language : "en-GB";
     for (const pass of passes) {
       const pitch = examPassPitch(today.exams, pass, today.today, locale);
@@ -153,6 +154,8 @@ export function SubscribeWall() {
         if (kind === "post-session" && (!opts.session || opts.session.quickStart || postSessionShown(user.id))) return false;
         const [nextCaps, nextPlans] = await Promise.all([fetchPlanCaps(), fetchPlanOptions()]);
         if (cancelled || hasPlanAccess(nextCaps)) return false;
+        // The exam plan (for the exam-pass pitch) only for someone the wall is for, alongside the session count.
+        const todayPlan = fetchPlanToday().catch(() => null);
         if (kind === "post-session") {
           // Cheap first check (Quick 5s included), then the real count of full sessions.
           const full = nextCaps.completedSessions >= 2 ? await completedFullSessions(opts.session!) : 0;
@@ -165,7 +168,7 @@ export function SubscribeWall() {
           if (!due || cancelled) return false;
         }
         const paidPlans = nextPlans.filter((p) => p.priceDollars > 0);
-        const nextPitch = await loadExamPitch(paidPlans);
+        const nextPitch = await loadExamPitch(paidPlans, todayPlan);
         if (cancelled) return false;
         const reason: WallReason = kind === "post-session" ? "post_session" : wallReason(opts.message);
         const variant: WallVariant = nextPitch?.pitch

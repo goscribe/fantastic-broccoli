@@ -8,6 +8,7 @@ import Image from "next/image";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { refreshPollInterval } from "@/lib/deferred-load";
 import { Mascot } from "@/components/rewards/mascot";
 import { CalendarClock, ChevronLeft, ChevronRight, Clock, Pencil, Plus, Trash2, X } from "lucide-react";
 import { accentForId } from "@/lib/accent-palette";
@@ -60,7 +61,12 @@ export function ExamPlanner() {
     return p && TABS.includes(p) ? p : "today";
   });
   const [setup, setSetup] = useState<SetupMode | null>(null);
-  const { data, isLoading } = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday });
+  const { data, isLoading } = useQuery({
+    queryKey: [...PLAN_KEY, "today"],
+    queryFn: fetchPlanToday,
+    // A new day's plan is being rebuilt in the background: read again a few times to show it.
+    refetchInterval: (q) => refreshPollInterval(q.state.data?.refreshing, q.state.dataUpdateCount),
+  });
   const starter = useStartTask();
 
   // One tap from the email / notification: ?start=<taskId> opens that task's session.
