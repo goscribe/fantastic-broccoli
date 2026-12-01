@@ -44,7 +44,10 @@ export interface PlannerWeek {
   /** How the week was arranged around the agenda (empty when nothing to plan). */
   summary: string;
   source: "ai" | "fallback";
-  calendar: { connected: false } | { connected: true; email: string | null; error: string | null };
+  /** A newer plan is being built in the background; reading again in a few seconds shows it. */
+  refreshing?: boolean;
+  /** `canConnect`: "Connect Google Calendar" is offered (off until Google verifies the app; absent = off). */
+  calendar: { connected: false; canConnect?: boolean } | { connected: true; email: string | null; error: string | null; canConnect?: boolean };
 }
 
 export const fetchPlannerWeek = (weekStart?: string) =>

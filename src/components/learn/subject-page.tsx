@@ -18,6 +18,7 @@ import { OwnNoteCard } from "@/components/my-notes/note-card";
 import { useNewNote, useOwnNotes } from "@/components/my-notes/use-my-notes";
 import { PlanTodayCard } from "@/components/planner/plan-today-card";
 import { PLAN_KEY, useStartTask } from "@/components/planner/plan-task";
+import { useWaitedLongerThan } from "@/lib/use-after-paint";
 import { useStartCourseTopic } from "@/components/courses/use-start-topic";
 import { SyllabusMatchCard } from "@/components/courses/syllabus-match-card";
 import { Ring } from "@/components/design/charts";
@@ -48,6 +49,9 @@ import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/practice-paper";
 import "@/lib/i18n/language";
 import { SubjectWriting } from "@/components/learn/subject-writing";
+
+/** How long the subject page's "next thing" waits for today's exam plan before deciding without it. */
+const PLAN_WAIT_MS = 1200;
 
 const ACTIVITY_LABEL: Record<string, string> = {
   mcq: "Quick 5",
@@ -155,6 +159,8 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
 
   const review = useQuery({ queryKey: ["review-summary", workspaceId], queryFn: () => subjectReview(workspaceId), retry: 1 });
   const plan = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday, retry: false });
+  // The plan's task for this subject can be the next thing, but the page never waits long for the planner.
+  const planWaitOver = useWaitedLongerThan(PLAN_WAIT_MS);
 
   const title = workspace?.title ?? "";
   const ownByFile = useMemo(() => new Map(own.notes.flatMap((n) => (n.fileId ? [[n.fileId, n] as const] : []))), [own.notes]);
@@ -202,7 +208,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   // ----- the one next thing -----
   const courseNext = courseNextOf(course);
   const next: SubjectNext = pickSubjectNext({
-    loading: loading || review.isLoading || course.state === "loading" || plan.isLoading,
+    loading: loading || review.isLoading || course.state === "loading" || (plan.isLoading && !planWaitOver),
     sessions: sessions.map((s) => ({
       id: s.id,
       title: s.title,

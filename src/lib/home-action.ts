@@ -44,6 +44,11 @@ export interface HomeSummary {
   /** From `review.summary`: open mistakes, due review questions, due flashcards. */
   due: { mistakes: number; questions: number; cards: number; questionsWorkspaceId: string | null };
   streak: { current: number; todayDone: boolean } | null;
+  /**
+   * The nearest exam ahead in the exam planner, for home's countdown (so home
+   * does not load `planner.today`). Absent from servers older than the field.
+   */
+  nextExam?: { id: string; title: string; subject: string; date: string; daysLeft: number } | null;
 }
 
 /**

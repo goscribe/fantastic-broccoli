@@ -58,6 +58,8 @@ export interface PlanToday {
   missedYesterday: number;
   /** The next planned task when today is a rest day. */
   next: PlanTask | null;
+  /** A new day's plan is being rebuilt in the background; reading again in a few seconds shows it. */
+  refreshing?: boolean;
 }
 
 export interface PlanRange {

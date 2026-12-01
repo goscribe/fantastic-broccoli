@@ -131,31 +131,26 @@ export default function PricingPage() {
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [pickedFor, setPickedFor] = useState<string | null>(null);
   useEffect(() => {
-    Promise.all([
-      fetchAccountSummary(),
-      fetchPlanOptions(),
-      fetchPlanCaps().catch(() => null),
-      fetchPlanToday().catch(() => null),
-    ])
-      .then(([acct, nextPlans, nextCaps, today]) => {
+    // The exam-pass pitch needs the exam plan; it is asked for at the same time but never holds the page back.
+    const today = fetchPlanToday().catch(() => null);
+    Promise.all([fetchAccountSummary(), fetchPlanOptions(), fetchPlanCaps().catch(() => null)])
+      .then(([acct, nextPlans, nextCaps]) => {
         setSummary(acct);
         setCaps(nextCaps);
-        // The cheapest pass that covers the student's exam date gets the pitch.
-        const locale = typeof navigator !== "undefined" ? navigator.language : "en-GB";
-        const passes = nextPlans.filter((p) => p.priceDollars > 0 && planBilling(p) === "once").sort((a, b) => a.priceDollars - b.priceDollars);
-        let nextPitched: PitchedPass | null = null;
-        for (const pass of today ? passes : []) {
-          const pitch = examPassPitch(today!.exams, pass, today!.today, locale);
-          if (pitch) {
-            nextPitched = { planId: pass.id, pitch };
-            break;
-          }
-        }
-        setPitched(nextPitched);
         const query = parsePricingQuery(window.location.search);
         setPickedId(pricingPick(nextPlans, query));
         setPickedFor(query.for);
         setPlans(nextPlans);
+        // The cheapest pass that covers the student's exam date gets the pitch.
+        void today.then((plan) => {
+          if (!plan) return;
+          const locale = typeof navigator !== "undefined" ? navigator.language : "en-GB";
+          const passes = nextPlans.filter((p) => p.priceDollars > 0 && planBilling(p) === "once").sort((a, b) => a.priceDollars - b.priceDollars);
+          for (const pass of passes) {
+            const pitch = examPassPitch(plan.exams, pass, plan.today, locale);
+            if (pitch) return setPitched({ planId: pass.id, pitch });
+          }
+        });
       })
       .finally(() => setLoading(false));
   }, []);

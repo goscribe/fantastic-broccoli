@@ -21,6 +21,8 @@ import { createStudySession, createStudySessionQuietly } from "@/lib/api/study";
 import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { accentForId } from "@/lib/accent-palette";
+import { useAfterFirstPaint } from "@/lib/use-after-paint";
+import { canConnectCalendar } from "@/lib/deferred-load";
 import { toast } from "sonner";
 import { toastError } from "@/lib/toast";
 
@@ -34,7 +36,9 @@ type Subject = { id: string; title: string };
 export function WeekStrip({ subjects }: { subjects: Subject[] }) {
   const qc = useQueryClient();
   const router = useRouter();
-  const { data, isLoading } = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek() });
+  // Asked for once the page has painted, so the subjects never wait on the planner.
+  const afterPaint = useAfterFirstPaint();
+  const { data, isError } = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek(), enabled: afterPaint });
   const { data: notes } = useQuery({ queryKey: ["planner-messages"], queryFn: fetchPlannerMessages, enabled: !!data?.calendar.connected });
   const lastNote = [...(notes?.messages ?? [])].reverse().find((m) => m.role === "AGENT");
   const [dragId, setDragId] = useState<string | null>(null);
@@ -187,9 +191,9 @@ export function WeekStrip({ subjects }: { subjects: Subject[] }) {
         </div>
       </div>
 
-      {isLoading && !data && <Skeleton className="mt-3 h-[150px] rounded-2xl" />}
+      {!data && !isError && <Skeleton className="mt-3 h-[150px] rounded-2xl" />}
 
-      {data && !data.calendar.connected && (
+      {canConnectCalendar(data?.calendar) && (
         <div className="mt-3 flex items-center gap-4 rounded-2xl border border-dashed border-border px-5 py-4">
           <Image src="/design/gcal.svg" alt="" width={36} height={36} className="size-9" />
           <div className="min-w-0 flex-1">

@@ -11,11 +11,14 @@ import { fill, fmtDuration, taskTitle } from "@/lib/exam-planner-view";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { PLAN_KEY, useStartTask } from "@/components/planner/plan-task";
+import { useAfterFirstPaint } from "@/lib/use-after-paint";
 
 /** Home: today's exam-plan tasks (one tap each) and the nearest exam's countdown; `fallback` when there's no exam plan. */
 export function PlanTodayCard({ fallback }: { fallback: ReactNode }) {
   const { t } = useI18n();
-  const { data, isError } = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday });
+  // A rail card: asked for once the page's main content has painted.
+  const afterPaint = useAfterFirstPaint();
+  const { data, isError } = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday, enabled: afterPaint });
   const starter = useStartTask();
   const next = data?.exams.find((e) => e.daysLeft > 0);
   if (isError || (data && !next)) return <>{fallback}</>;

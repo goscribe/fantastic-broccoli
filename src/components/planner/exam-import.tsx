@@ -241,6 +241,8 @@ export function ExamImportSheet({
                 </p>
               )}
 
+              {/* Google Calendar: for a learner already connected, or once connecting is switched on (GOOGLE_CALENDAR_ENABLED). */}
+              {(status.connected || status.canConnect === true) && (
               <section className="mt-5 border-t border-border pt-4">
                 <h3 className="text-ui font-bold">{t("ei.google.heading")}</h3>
                 {needsReconnect ? (
@@ -266,6 +268,7 @@ export function ExamImportSheet({
                   </>
                 )}
               </section>
+              )}
 
               <section className="mt-5 border-t border-border pt-4">
                 <h3 className="text-ui font-bold">{t("ei.file.heading")}</h3>

@@ -59,6 +59,8 @@ export interface ExamImportStatus {
   lastSyncedAt: string | Date | null;
   imported: number;
   maxFileBytes: number;
+  /** "Connect Google Calendar" is offered (off until Google verifies the app; absent = off). Files and .ics always are. */
+  canConnect?: boolean;
 }
 
 export interface CalendarEventRow {

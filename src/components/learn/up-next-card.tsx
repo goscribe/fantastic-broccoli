@@ -1,23 +1,25 @@
 "use client";
 
 import Link from "next/link";
-import { useEffect, useState } from "react";
+import { useQuery } from "@tanstack/react-query";
 import { fetchPlannerWeek, type PlannerSlot } from "@/lib/api/planner";
+import { useAfterFirstPaint } from "@/lib/use-after-paint";
 
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
 
 /** The rail's next few planned slots this week (shown when there is no exam plan). */
 export function UpNextCard() {
-  const [upNext, setUpNext] = useState<(PlannerSlot & { date: string })[] | null>(null);
-  useEffect(() => {
-    fetchPlannerWeek()
-      .then((w) => {
-        const today = new Date().toISOString().slice(0, 10);
-        setUpNext(w.days.filter((d) => d.date >= today).flatMap((d) => d.slots.map((s) => ({ ...s, date: d.date }))).slice(0, 3));
-      })
-      .catch(() => setUpNext([]));
-  }, []);
+  // A rail card: the week is asked for once the page's main content has painted, and shared
+  // (same query) with the week strip instead of a second request.
+  const afterPaint = useAfterFirstPaint();
+  const week = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek(), enabled: afterPaint });
+  const today = new Date().toISOString().slice(0, 10);
+  const upNext: (PlannerSlot & { date: string })[] | null = week.data
+    ? week.data.days.filter((d) => d.date >= today).flatMap((d) => d.slots.map((s) => ({ ...s, date: d.date }))).slice(0, 3)
+    : week.isError
+      ? []
+      : null;
   return (
     <div className="life-card p-[18px]">
       <div className="flex items-baseline justify-between">

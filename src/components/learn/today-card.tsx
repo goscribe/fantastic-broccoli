@@ -11,9 +11,8 @@ import { CalendarDays, Check, Loader2, Play, Settings2 } from "lucide-react";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
 import { createStudySession } from "@/lib/api/study";
 import { fetchPlannerWeek } from "@/lib/api/planner";
-import { fetchPlanToday } from "@/lib/api/exam-planner";
 import { mistakesApi } from "@/lib/api/mistakes";
-import { PLAN_KEY, useStartTask } from "@/components/planner/plan-task";
+import { useStartTask } from "@/components/planner/plan-task";
 import { PlanSetupWizard } from "@/components/learn/plan-setup-wizard";
 import { actionCopy, funnelKind, type HomeAction, type HomeSubject, type HomeSummary } from "@/lib/home-action";
 import { dayState, isEmptyWeek, localYmd, plannedLabel, streakDoneDates, weekCells, type DayState, type WeekCell, type WeekItem } from "@/lib/home-week";
@@ -25,6 +24,8 @@ import { track } from "@/lib/funnel";
 import { toastError } from "@/lib/toast";
 import { useI18n } from "@/lib/i18n";
 import { useDaypart } from "@/lib/use-daypart";
+import { useAfterFirstPaint } from "@/lib/use-after-paint";
+import { canConnectCalendar, examCountdown } from "@/lib/deferred-load";
 import { cn } from "@/lib/utils";
 import { prepareStart } from "@/lib/start-step-client";
 
@@ -112,9 +113,10 @@ export function HomeBannerError({ greeting, onRetry, retrying }: { greeting: str
 /**
  * Home's banner: the greeting, the week's study plan as seven days, and
  * today's one action (what to do, where, how long, one button) sitting on
- * today's day. The action comes from `home.summary` and renders at once;
- * the week (`planner.getWeek`) fills the other days when it arrives and
- * never holds the action back. Due counts, the streak and points live in
+ * today's day. The action and the next exam come from `home.summary` and
+ * render at once; the week (`planner.getWeek`) is asked for only after the
+ * page has painted, fills the other days when it arrives, and never holds
+ * the action back. Due counts, the streak and points live in
  * the rail, not here.
  */
 export function HomeBanner({
@@ -176,7 +178,7 @@ export function HomeBanner({
     <section className={shell} aria-labelledby="today-title">
       <HeroScene pose={pose} motion="cat-peek" />
       <Greeting greeting={greeting} />
-      <WeekPlan action={action} subjects={summary.subjects} />
+      <WeekPlan action={action} subjects={summary.subjects} nextExam={summary.nextExam} />
     </section>
   );
 }
@@ -277,12 +279,21 @@ function useSubjectColours(subjects: HomeSubject[]): Map<string, string> {
  * them, and the day you tap listed below. No plan yet: one calm card to set
  * the week up instead of an empty grid.
  */
-function WeekPlan({ action, subjects }: { action: Exclude<HomeAction, { kind: "upload" }>; subjects: HomeSubject[] }) {
+function WeekPlan({
+  action,
+  subjects,
+  nextExam,
+}: {
+  action: Exclude<HomeAction, { kind: "upload" }>;
+  subjects: HomeSubject[];
+  nextExam: HomeSummary["nextExam"];
+}) {
   const { t, locale } = useI18n();
   const qc = useQueryClient();
   const router = useRouter();
-  const week = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek(), retry: 1 });
-  const plan = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday, retry: 1 });
+  // The week waits for the banner to paint: home's first paint never waits on, or competes with, the planner.
+  const afterPaint = useAfterFirstPaint();
+  const week = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek(), retry: 1, enabled: afterPaint });
   // The rail's own streak request (same key): which days counted. The strip never waits for it.
   const { data: streak } = useStreak();
   const colours = useSubjectColours(subjects);
@@ -295,7 +306,8 @@ function WeekPlan({ action, subjects }: { action: Exclude<HomeAction, { kind: "u
   const empty = isEmptyWeek(week.data?.days);
   const names = weekdayNames(locale, "short");
   const narrow = weekdayNames(locale, "narrow");
-  const exam = plan.data?.exams.find((e) => e.daysLeft > 0);
+  // The countdown comes with home.summary; home no longer loads the exam planner for it.
+  const countdown = examCountdown(nextExam, t);
   const closeSetup = () => {
     setSetupOpen(false);
     if (new URLSearchParams(window.location.search).get("setup")) router.replace("/");
@@ -304,7 +316,7 @@ function WeekPlan({ action, subjects }: { action: Exclude<HomeAction, { kind: "u
   const summaryRest = [
     // An empty week says so in its own card below, not here as well.
     week.data && week.data.plannedMinutes > 0 ? t("week.planned").replace("{h}", plannedLabel(week.data.plannedMinutes)) : null,
-    exam ? (exam.daysLeft === 1 ? t("ep.home.countdownTomorrow").replace("{exam}", exam.title) : t("ep.home.countdown").replace("{exam}", exam.title).replace("{n}", String(exam.daysLeft))) : null,
+    countdown,
   ]
     .filter(Boolean)
     .join(" · ");
@@ -313,7 +325,7 @@ function WeekPlan({ action, subjects }: { action: Exclude<HomeAction, { kind: "u
   const controls = (
     <div className="flex shrink-0 items-center">
       {/* The calendar's own icon; an empty week offers it in words in its card instead. */}
-      {week.data && !week.data.calendar.connected && !empty && (
+      {canConnectCalendar(week.data?.calendar) && !empty && (
         <Link
           href="/planner?connect=1"
           title={t("week.connect")}
@@ -370,7 +382,7 @@ function WeekPlan({ action, subjects }: { action: Exclude<HomeAction, { kind: "u
                   <button type="button" onClick={() => setSetupOpen(true)} className="min-h-8 text-[13px] font-extrabold text-foreground underline decoration-foreground/30 underline-offset-[3px] hover:decoration-foreground">
                     {t("week.setup")} →
                   </button>
-                  {week.data && !week.data.calendar.connected && (
+                  {canConnectCalendar(week.data?.calendar) && (
                     <Link href="/planner?connect=1" className="inline-flex min-h-8 items-center gap-1.5 text-small font-bold text-foreground/80 hover:underline">
                       <Image src="/design/gcal.svg" alt="" width={16} height={16} className="size-4" />
                       {t("week.connect")}

@@ -99,6 +99,10 @@ export async function legacyHomeSummary(): Promise<HomeSummary> {
     subjects: homeSubjects(inputs),
     due: { mistakes: mistakes?.open ?? 0, questions: 0, cards: due?.total ?? 0, questionsWorkspaceId: null },
     streak: streak ? { current: streak.current, todayDone: streak.todayDone } : null,
+    nextExam: (() => {
+      const e = plan?.exams.find((x) => x.daysLeft > 0);
+      return e ? { id: e.id, title: e.title, subject: e.subject, date: e.date, daysLeft: e.daysLeft } : null;
+    })(),
   };
 }
 
