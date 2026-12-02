@@ -26,7 +26,7 @@ test("credits: never negative; the line is plural-aware and absent at zero", () 
 
 const FREE: PickablePlan = { id: "plan_free", name: "free", priceDollars: 0, isActive: true, courseworkReviewsPerMonth: 1 };
 const STARTER: PickablePlan = { id: "plan_starter", name: "starter", priceDollars: 5, isActive: false, courseworkReviewsPerMonth: 3 };
-const PRO: PickablePlan = { id: "plan_pro", name: "pro", priceDollars: 19, isActive: false, courseworkReviewsPerMonth: 10 };
+const PRO: PickablePlan = { id: "plan_pro", name: "pro", priceDollars: 19, isActive: false, courseworkReviewsPerMonth: 60 };
 const ULTRA: PickablePlan = { id: "plan_ultra_202611", name: "ultra", priceDollars: 39, isActive: false, courseworkReviewsPerMonth: null };
 const PASS: PickablePlan = { id: "plan_pass", name: "exam_pass", priceDollars: 29, isActive: false, courseworkReviewsPerMonth: 3 };
 
@@ -42,7 +42,7 @@ test("pricing pick: Ultra when it is on sale; otherwise the plan the server list
   // Ultra's price not configured: the server does not list it. Pro, not a dead page.
   assert.equal(pricingPick([FREE, STARTER, PRO, PASS], q), PRO.id);
   // Decided from the caps the server returns, not plan names: a plan with more reviews wins whatever it is called.
-  assert.equal(pricingPick([FREE, PRO, { ...STARTER, courseworkReviewsPerMonth: 50 }], q), STARTER.id);
+  assert.equal(pricingPick([FREE, PRO, { ...STARTER, courseworkReviewsPerMonth: 100 }], q), STARTER.id);
   // Never a plan the student already has, never the free plan.
   assert.equal(pricingPick([FREE, STARTER, { ...PRO, isActive: true }, ULTRA], q), ULTRA.id);
   // On Pro without Ultra on sale: nothing with more reviews, so no pick (never Starter's 3).

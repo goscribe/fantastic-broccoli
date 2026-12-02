@@ -109,9 +109,9 @@ test("a used-up month of coursework reviews opens the grader wall and reads in p
   const free = "Free plan limit reached: you've used this month's free coursework review — it resets on 1 January. Upgrade for more reviews.";
   assert.equal(wallReason(free), "grader");
   assert.equal(limitSentence(free), "You've used this month's free coursework review — it resets on 1 January. Upgrade for more reviews.");
-  const starter = "Free plan limit reached: you've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 10 a month.";
+  const starter = "Free plan limit reached: you've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 60 a month.";
   assert.equal(wallReason(starter), "grader");
-  assert.equal(limitSentence(starter), "You've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 10 a month.");
+  assert.equal(limitSentence(starter), "You've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 60 a month.");
   // Not to be confused with the other monthly caps.
   assert.equal(wallReason(cap(6, "study sessions")), "plan_limit_sessions");
 });
