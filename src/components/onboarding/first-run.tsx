@@ -1,8 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Camera, ClipboardPaste, PenLine, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, ChevronRight, Clock, ClipboardPaste, Gift, ListChecks, PenLine, Upload } from "lucide-react";
+import { Mascot } from "@/components/rewards/mascot";
+import "./first-run.css";
 import { createWorkspace, deleteWorkspace } from "@/lib/api/workspace";
 import { addPastedText, analyzeFiles } from "@/lib/api/materials";
 import { UploadStage, useReliableUpload } from "@/components/upload/reliable-upload";
@@ -41,6 +43,12 @@ import { quietFirstSession } from "@/lib/start-check-client";
 import { FIRST_SESSION_DEFAULTS } from "@/lib/course-first";
 import { earlyInput, settleWithin, wantsEarlyStart } from "@/lib/start-early";
 import { depthToApi, studySessionApi } from "@/lib/api/study-session";
+
+/** What the wait names while a session is made: its title (the topic) and, under it, the course. */
+interface Making {
+  title: string;
+  sub?: string;
+}
 
 /** "start" is the screen itself ("Pick your course", or "Add a subject"); the others open from its secondary options. */
 type Mode = "start" | "course" | "upload" | "paste";
@@ -119,7 +127,7 @@ export function FirstRun({
   /** The course tile whose Quick 5 is being started. */
   const [busyCourseId, setBusyCourseId] = useState<string | null>(null);
   /** What the wait screen names: the course and topic being started. */
-  const [making, setMaking] = useState<string | null>(null);
+  const [making, setMaking] = useState<Making | null>(null);
   /** Courses the app knows something about, shown first among the tiles. */
   const [lead, setLead] = useState<string[]>([]);
   /** The known course's Quick 5 is being started without asking. */
@@ -270,7 +278,7 @@ export function FirstRun({
       "topic",
       async () => {
         setBusy("building");
-        setMaking(start.title);
+        setMaking({ title: start.title });
         const workspaceId = await subjectFor(start.title);
         await openSession(workspaceId, start.title, "topic", {
           topics: start.topics,
@@ -345,7 +353,7 @@ export function FirstRun({
       "curriculum",
       async () => {
         setBusy("building");
-        setMaking(`${course.title} · ${topic.name}`);
+        setMaking({ title: topic.name, sub: course.title });
         const { workspaceId, sessionId } = await coursesApi.startTopic({
           courseId: course.id,
           topicId: topic.id,
@@ -379,7 +387,7 @@ export function FirstRun({
         const first = firstTopic(course);
         if (!first) throw new Error(t("course.errorStart"));
         setBusy("building");
-        setMaking(`${course.title} · ${first.topic.name}`);
+        setMaking({ title: first.topic.name, sub: course.title });
         // A course they already have a subject for: its Quick 5 can be pregenerated and claimed by the start
         // (lib/start-early.ts). A brand-new course has no subject yet, so the start itself writes it.
         if (quiet && hasSubject) await settleWithin(coursesApi.pregenerateTopic({ courseId: course.id, topicId: first.topic.id }));
@@ -423,7 +431,7 @@ export function FirstRun({
     markAutoStarted();
     setAuto(true);
     setBusy("building");
-    setMaking(summary.title);
+    setMaking({ title: summary.title });
     const work = run(
       "curriculum",
       async () => {
@@ -433,7 +441,7 @@ export function FirstRun({
         const topic = named ?? firstTopic(course)?.topic;
         if (!topic) throw new Error(t("course.errorStart"));
         if (autoCancelled.current) return reset();
-        setMaking(`${course.title} · ${topic.name}`);
+        setMaking({ title: topic.name, sub: course.title });
         const level = course.levels?.length && topic.hlOnly ? ("HL" as const) : undefined;
         const { workspaceId, sessionId } = await coursesApi.startTopic({ courseId: course.id, topicId: topic.id, ...(level ? { level } : {}) });
         if (autoCancelled.current) {
@@ -500,10 +508,6 @@ export function FirstRun({
     );
   };
 
-  /** "Or use your own notes": secondary, so outlined; icon over a short label so three fit a phone's width. */
-  const ownButton =
-    "flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[var(--r-button)] border border-border-strong bg-card px-1.5 py-2 text-center text-small font-bold leading-tight text-foreground transition-colors hover:border-foreground lg:min-h-12 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3.5 lg:text-left";
-
   const primaryButton =
     "btn-chunky inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-accent px-5 text-[16px] font-extrabold text-white hover:bg-accent-dim disabled:opacity-50";
 
@@ -512,7 +516,7 @@ export function FirstRun({
 
   return (
     <div className="flex min-h-full w-full shrink-0 flex-col items-center bg-white px-4 pb-10 pt-2 sm:px-6 sm:pt-4">
-      <div className={cn("w-full animate-fade-up", mode === "start" && !waiting ? (firstRun ? "max-w-[720px] lg:max-w-[1040px]" : "max-w-[1080px]") : "max-w-[720px]")}>
+      <div className={cn("w-full", !(firstRun && mode === "start" && !waiting) && "animate-fade-up", mode === "start" && !waiting ? (firstRun ? "max-w-[720px] lg:max-w-[1040px]" : "max-w-[1080px]") : "max-w-[720px]")}>
         {resolving && !waiting && <div className="min-h-[50dvh]" aria-busy="true" />}
         {busy === "uploading" && (
           <UploadStage
@@ -524,9 +528,13 @@ export function FirstRun({
           />
         )}
         {waiting && busy !== "uploading" && (
+          // The same wait the session page shows next (its first stage: the cat with the book, the session's own title),
+          // so the hand-off from this screen to the session's wait is one screen that carries on, not a second one.
           <WaitScreen
-            title={t("firstRun.waitTitle")}
-            status={busy === "building" && making ? making : t(busy === "saving" ? "firstRun.saving" : "firstRun.building")}
+            className="!pt-4 sm:!pt-6"
+            pose="book"
+            title={busy === "building" && making ? making.title : t("firstRun.waitTitle")}
+            status={busy === "building" && making ? (making.sub ?? t("firstRun.building")) : t(busy === "saving" ? "firstRun.saving" : "firstRun.building")}
             time={t("firstRun.busyHint")}
           >
             {auto && (
@@ -556,52 +564,46 @@ export function FirstRun({
               </div>
             </>
           ) : mode === "start" ? (
-            // From a laptop up, their own notes sit beside the courses; on a phone, under them.
-            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-8">
-              <div className="min-w-0">
-                {firstName && <p className="mt-3 text-small font-semibold text-muted-foreground sm:mt-5">{t("firstRun.hi").replace("{name}", firstName)}</p>}
-                <h1 className={cn("text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]", firstName ? "mt-0.5" : "mt-3 sm:mt-5")}>
-                  {t("firstRun.courseTitle")}
-                </h1>
-                <p className="mt-1 text-ui text-muted-foreground">{t("firstRun.courseLead")}</p>
-                <div className="mt-4">
-                  <CourseFirst ref={searchRef} lead={lead} busyCourseId={busyCourseId} onStartCourse={startLikely} onStartTopic={startCourse} onFreeTopic={startTopic} />
+            <div className="fr-start">
+              {/* The welcome: home's illustrated scene for their time of day, the cat waving, and what one tap does. */}
+              <section className="hero-card fr-hero fr-rise" aria-labelledby="first-run-title" style={{ "--i": 0 } as CSSProperties}>
+                <div aria-hidden className="hero-field pointer-events-none absolute inset-0 -z-10" />
+                <div aria-hidden className="fr-hero__cat">
+                  <span className="hero-field__ground" />
+                  <Mascot pose="wave" className="cat-peek h-full" priority />
                 </div>
-                <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-1 hidden text-small lg:flex")}>
-                  {t("firstRun.pickByHand")}
-                </button>
-              </div>
-              {/* The second way in, plainly there beside or under the courses: their own notes. */}
-              <section aria-labelledby="first-run-own" className="mt-5 rounded-[var(--r-panel)] border border-border p-3.5 sm:p-4 lg:sticky lg:top-4 lg:mt-[124px]">
-                <h2 id="first-run-own" className="text-ui font-extrabold">
-                  {t("firstRun.ownNotes")}
-                </h2>
-                <div className="mt-2.5 grid grid-cols-3 gap-2 lg:grid-cols-1">
-                  <button type="button" onClick={() => pickMode("upload")} className={ownButton}>
-                    <Upload className="size-[18px]" aria-hidden />
-                    {t("firstRun.optUpload")}
-                  </button>
-                  <button type="button" onClick={() => pickMode("paste")} className={ownButton}>
-                    <ClipboardPaste className="size-[18px]" aria-hidden />
-                    {t("firstRun.optPaste")}
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => {
-                      const el = searchRef.current;
-                      el?.scrollIntoView({ block: "center", behavior: "smooth" });
-                      el?.focus({ preventScroll: true });
-                    }}
-                    className={ownButton}
-                  >
-                    <PenLine className="size-[18px]" aria-hidden />
-                    {t("firstRun.optTopic")}
-                  </button>
+                <div className="fr-hero__head">
+                  {firstName && <p className="hero-eyebrow text-small font-extrabold">{t("firstRun.hi").replace("{name}", firstName)}</p>}
+                  <h1 id="first-run-title" className="fr-hero__title">
+                    {t("firstRun.courseTitle")}
+                  </h1>
+                </div>
+                <div className="hero-copy fr-hero__copy">
+                  <p className="text-ui font-semibold text-foreground/80">{t("firstRun.courseLead")}</p>
+                  <TrustRow text={t("firstRun.footnote")} className="mt-2.5" />
                 </div>
               </section>
-              <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-2 text-small lg:hidden")}>
-                {t("firstRun.pickByHand")}
-              </button>
+              {/* From a laptop up, their own notes sit beside the courses; on a phone, under them. */}
+              <div className="mt-4 lg:mt-5 lg:grid lg:grid-cols-[minmax(0,1fr)_272px] lg:items-start lg:gap-6">
+                <div className="min-w-0 fr-rise" style={{ "--i": 1 } as CSSProperties}>
+                  <CourseFirst ref={searchRef} lead={lead} busyCourseId={busyCourseId} onStartCourse={startLikely} onStartTopic={startCourse} onFreeTopic={startTopic} />
+                  <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-1 text-small")}>
+                    {t("firstRun.pickByHand")}
+                  </button>
+                </div>
+                {/* The second way in, plainly there beside or under the courses: their own notes. */}
+                <OwnNotesCard
+                  className="fr-rise mt-4 lg:sticky lg:top-4 lg:mt-0"
+                  style={{ "--i": 2 } as CSSProperties}
+                  onUpload={() => pickMode("upload")}
+                  onPaste={() => pickMode("paste")}
+                  onTopic={() => {
+                    const el = searchRef.current;
+                    el?.scrollIntoView({ block: "center", behavior: "smooth" });
+                    el?.focus({ preventScroll: true });
+                  }}
+                />
+              </div>
             </div>
           ) : (
             <div className="mx-auto w-full max-w-[560px]">
@@ -613,7 +615,10 @@ export function FirstRun({
                 <ArrowLeft className="size-4" />
                 {t("firstRun.back")}
               </button>
-              <h1 className="mt-1 text-[24px] font-extrabold leading-tight tracking-tight sm:text-[26px]">{subTitle}</h1>
+              <div className="mt-1 flex items-center gap-3">
+                {mode !== "course" && <OwnIcon kind={mode === "upload" ? "upload" : "paste"} />}
+                <h1 className="text-[24px] font-extrabold leading-tight tracking-tight sm:text-[26px]">{subTitle}</h1>
+              </div>
               <div className="mt-4">
                 {mode === "upload" && (
                   <>
@@ -739,7 +744,7 @@ export function FirstRun({
               </p>
             )}
             {/* "Add a subject" adds a course without starting anything: the line about 5 questions is not true of it. */}
-            {(firstRun || mode !== "start") && <p className="mt-3 text-caption text-muted-foreground">{t("firstRun.footnote")}</p>}
+            {mode !== "start" && <TrustRow text={t("firstRun.footnote")} className="mt-4" />}
             {onSkip && (
               <button
                 type="button"
@@ -756,5 +761,75 @@ export function FirstRun({
         </div>
       </div>
     </div>
+  );
+}
+
+/** "Free · 5 questions · about 2 minutes" as three small chips (the line splits on its dots; another shape stays one line). */
+export function TrustRow({ text, className }: { text: string; className?: string }) {
+  const parts = text.split("·").map((x) => x.trim()).filter(Boolean);
+  const icons = [Gift, ListChecks, Clock];
+  if (parts.length !== 3) return <p className={cn("text-caption text-muted-foreground", className)}>{text}</p>;
+  return (
+    <ul className={cn("fr-trust", className)} aria-label={text}>
+      {parts.map((p, i) => {
+        const Icon = icons[i];
+        return (
+          <li key={p} className="fr-trust__chip">
+            <Icon className="size-3.5" aria-hidden strokeWidth={2.4} />
+            {p}
+          </li>
+        );
+      })}
+    </ul>
+  );
+}
+
+type OwnKind = "upload" | "paste" | "topic";
+const OWN_ICON = { upload: Upload, paste: ClipboardPaste, topic: PenLine } as const;
+
+/** A way in with your own notes, as a small coloured chip (the same one heads the upload and paste views). */
+function OwnIcon({ kind }: { kind: OwnKind }) {
+  const Icon = OWN_ICON[kind];
+  return (
+    <span className={cn("fr-own__icon", `fr-own__icon--${kind}`)} aria-hidden>
+      <Icon className="size-[18px]" strokeWidth={2.4} />
+    </span>
+  );
+}
+
+/** "Or use your own notes": a friendly second way in, under the courses on a phone, beside them on a laptop. */
+function OwnNotesCard({ onUpload, onPaste, onTopic, className, style }: { onUpload: () => void; onPaste: () => void; onTopic: () => void; className?: string; style?: CSSProperties }) {
+  const { t } = useI18n();
+  const rows: { kind: OwnKind; label: string; hint: string; onClick: () => void }[] = [
+    { kind: "upload", label: t("firstRun.optUpload"), hint: t("firstRun.optUploadHint"), onClick: onUpload },
+    { kind: "paste", label: t("firstRun.optPaste"), hint: t("firstRun.optPasteHint"), onClick: onPaste },
+    { kind: "topic", label: t("firstRun.optTopic"), hint: t("firstRun.optTopicHint"), onClick: onTopic },
+  ];
+  return (
+    <section aria-labelledby="first-run-own" className={cn("fr-own", className)} style={style}>
+      <div className="fr-own__head">
+        <div className="min-w-0">
+          <h2 id="first-run-own" className="text-[17px] font-extrabold leading-tight">
+            {t("firstRun.ownNotes")}
+          </h2>
+          <p className="mt-0.5 text-small text-muted-foreground">{t("firstRun.ownNotesLead")}</p>
+        </div>
+        <Mascot pose="pencil" className="fr-own__cat" />
+      </div>
+      <ul className="fr-own__list">
+        {rows.map((r) => (
+          <li key={r.kind}>
+            <button type="button" onClick={r.onClick} data-own-notes={r.kind} className="fr-own__row">
+              <OwnIcon kind={r.kind} />
+              <span className="min-w-0 flex-1">
+                <span className="block text-ui font-extrabold leading-tight">{r.label}</span>
+                <span className="block truncate text-small text-muted-foreground">{r.hint}</span>
+              </span>
+              <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
+            </button>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }

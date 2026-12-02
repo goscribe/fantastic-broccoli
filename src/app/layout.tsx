@@ -8,6 +8,7 @@ import { themeInitScript } from "@/lib/theme";
 import { legacyBodyScript, newUiInitScript } from "@/lib/new-ui-init";
 import { accentInitScript } from "@/lib/accent-theme";
 import { daypartInitScript } from "@/lib/daypart";
+import { previewInitScript } from "@/lib/preview/config";
 import {
   defaultDescription,
   defaultTitle,
@@ -92,6 +93,8 @@ export default function RootLayout({
       className={`${nunito.variable} ${geistMono.variable} ${inter.variable} h-full antialiased`}
     >
       <head>
+        {/* First: inside an admin onboarding preview frame only, it takes over storage and fetch before anything else runs (lib/preview/config.ts). */}
+        <script dangerouslySetInnerHTML={{ __html: previewInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: newUiInitScript }} />
         <script dangerouslySetInnerHTML={{ __html: accentInitScript }} />
