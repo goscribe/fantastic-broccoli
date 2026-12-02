@@ -74,3 +74,23 @@ test("the app frame is Home only until something is finished", () => {
   assert.equal(isFreshStudent(undefined), false);
   assert.equal(isFreshStudent(null), false);
 });
+
+test("a board with only a few courses is filled out with its companion's, so the grid is never two lonely tiles", async () => {
+  const { companionBoard, firstScreenTiles, FILL_BELOW } = await import("./course-first");
+  const tabs = boardTabs(CATALOGUE, boardOrder("en-GB", "Europe/London"));
+  assert.equal(companionBoard("GCSE", tabs), "A_LEVEL");
+  assert.equal(companionBoard("A_LEVEL", tabs), "GCSE");
+  assert.equal(companionBoard("IB", ["IB", "AP"]), "AP");
+  assert.equal(companionBoard("AP", ["IB", "AP"]), "IB");
+  assert.equal(companionBoard("AP", ["AP"]), null);
+  const gcse = firstScreenTiles(CATALOGUE, "GCSE", tabs);
+  assert.equal(gcse.own, 1);
+  assert.deepEqual(gcse.tiles.map((x) => x.id), ["aqa-gcse-bio", "aqa-alevel-bio"]);
+  // A full board stays itself.
+  const many = Array.from({ length: FILL_BELOW }, (_, i) => c(`ap-${i}`, "AP", `S${i}`));
+  const ap = firstScreenTiles([...many, ...CATALOGUE], "AP", ["AP", "IB"]);
+  assert.ok(ap.tiles.every((x) => x.board === "AP"));
+  assert.equal(ap.own, ap.tiles.length);
+  // Never more than the limit.
+  assert.ok(firstScreenTiles(CATALOGUE, "GCSE", tabs, [], 1).tiles.length <= 1);
+});

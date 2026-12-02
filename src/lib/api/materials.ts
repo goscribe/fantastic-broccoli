@@ -1,3 +1,4 @@
+import { previewConfig } from "@/lib/preview/config";
 import { api } from "./trpc-client";
 import { rpc } from "./study-session";
 import { track } from "../funnel";
@@ -155,7 +156,8 @@ export function subscribeAnalysisProgress(
 ): () => void {
   const key = process.env.NEXT_PUBLIC_PUSHER_KEY;
   const cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-  if (!key || !cluster) return () => {};
+  // No realtime connection from the admin onboarding preview (its progress is polled from mocks).
+  if (!key || !cluster || previewConfig()) return () => {};
 
   let cleanup: (() => void) | undefined;
   let cancelled = false;

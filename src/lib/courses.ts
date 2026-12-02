@@ -3,6 +3,7 @@
  * kept free of framework imports so they can be tested.
  */
 import type { CatalogBoard, CatalogTopic, CatalogUnit, Course, CourseSummary, TopicProgress } from "./api/courses";
+import { previewConfig, REGION_ENV } from "./preview/config";
 
 /** Picker order when nothing says where the student is: international first, then US, then UK. */
 export const BOARD_ORDER: CatalogBoard[] = ["IB", "AP", "GCSE", "A_LEVEL"];
@@ -36,6 +37,13 @@ export function boardOrder(locale: string | undefined, timeZone: string | undefi
 /** This browser's board order (IB first on the server, where there is no browser). */
 export function localBoardOrder(): CatalogBoard[] {
   if (typeof window === "undefined") return BOARD_ORDER;
+  // The admin onboarding preview: the region (or board) the admin picked, not this browser's.
+  const preview = previewConfig();
+  if (preview) {
+    if (preview.board) return [preview.board, ...BOARD_ORDER.filter((b) => b !== preview.board)];
+    const env = REGION_ENV[preview.region];
+    return boardOrder(env.locale, env.timeZone);
+  }
   let tz: string | undefined;
   try {
     tz = Intl.DateTimeFormat().resolvedOptions().timeZone;

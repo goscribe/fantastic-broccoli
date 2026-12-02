@@ -17,9 +17,11 @@ export const BOARD_TAB_LABEL: Record<CatalogBoard, string> = {
   GCSE: "GCSE",
 };
 
-/** Big tiles shown before "Show all": three rows of two from a tablet up, four on a phone. */
+/** Tiles shown before "Show all": three rows of two on a phone or tablet, three rows of three from a laptop up. */
 export const TILE_LIMIT = 6;
-export const PHONE_TILE_LIMIT = 4;
+export const WIDE_TILE_LIMIT = 9;
+/** A board with fewer courses than this is filled out with its neighbour's (two GCSE tiles alone looked like an empty page). */
+export const FILL_BELOW = 4;
 
 /**
  * The tabs, in the student's order (their region's boards first, see
@@ -75,6 +77,39 @@ export function boardTiles<T extends Pick<CourseSummary, "id" | "board" | "subje
   }
   for (const c of mine) add(c);
   return out.slice(0, limit);
+}
+
+/**
+ * The board whose courses fill out a short board: GCSE and A-level stand in
+ * for each other (a UK student sits one, then the other); anything else takes
+ * the next tab.
+ */
+export function companionBoard(board: CatalogBoard, tabs: CatalogBoard[]): CatalogBoard | null {
+  const pair: Partial<Record<CatalogBoard, CatalogBoard>> = { GCSE: "A_LEVEL", A_LEVEL: "GCSE" };
+  const sibling = pair[board];
+  if (sibling && tabs.includes(sibling)) return sibling;
+  const rest = tabs.filter((b) => b !== board);
+  const at = tabs.indexOf(board);
+  return rest.find((b) => tabs.indexOf(b) > at) ?? rest[0] ?? null;
+}
+
+/**
+ * The tiles for the first screen: the board's own, then (only when it has
+ * fewer than FILL_BELOW courses) its companion board's, up to `limit` in all.
+ * `own` is how many of them are the board's own.
+ */
+export function firstScreenTiles<T extends Pick<CourseSummary, "id" | "board" | "subject">>(
+  courses: T[],
+  board: CatalogBoard,
+  tabs: CatalogBoard[],
+  lead: string[] = [],
+  limit = WIDE_TILE_LIMIT,
+): { tiles: T[]; own: number } {
+  const own = boardTiles(courses, board, lead);
+  if (own.length >= FILL_BELOW) return { tiles: own, own: own.length };
+  const other = companionBoard(board, tabs);
+  const extra = other ? boardTiles(courses, other, lead).slice(0, Math.max(0, limit - own.length)) : [];
+  return { tiles: [...own, ...extra], own: own.length };
 }
 
 /**

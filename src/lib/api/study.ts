@@ -1,3 +1,4 @@
+import { previewConfig } from "@/lib/preview/config";
 import { handOff } from "@/lib/start-handoff";
 import {
   studySessionApi,
@@ -243,7 +244,8 @@ export function subscribePlanProgress(
 ): () => void {
   const key = process.env.NEXT_PUBLIC_PUSHER_KEY;
   const cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-  if (!key || !cluster) return () => {};
+  // No realtime connection from the admin onboarding preview (its progress is polled from mocks).
+  if (!key || !cluster || previewConfig()) return () => {};
 
   let cleanup: (() => void) | undefined;
   let cancelled = false;
@@ -279,7 +281,8 @@ export function subscribePlanGeneration(
 ): () => void {
   const key = process.env.NEXT_PUBLIC_PUSHER_KEY;
   const cluster = process.env.NEXT_PUBLIC_PUSHER_CLUSTER;
-  if (!key || !cluster) return () => {};
+  // No realtime connection from the admin onboarding preview (its progress is polled from mocks).
+  if (!key || !cluster || previewConfig()) return () => {};
 
   let cleanup: (() => void) | undefined;
   let cancelled = false;

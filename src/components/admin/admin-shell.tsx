@@ -15,6 +15,7 @@ import {
   Library,
   MessageSquareText,
   ScrollText,
+  Smartphone,
   Sparkles,
   Star,
   Trophy,
@@ -24,6 +25,7 @@ import { ScribeLogo } from "@/components/graphics/logo";
 import { FullScreenLoader } from "@/components/layout/full-screen-loader";
 import { useAuthUser } from "@/lib/api/auth";
 import { cn } from "@/lib/utils";
+import { adminGate } from "@/lib/admin-gate";
 
 const NAV = [
   { href: "/admin", label: "Overview", icon: LayoutDashboard },
@@ -35,6 +37,7 @@ const NAV = [
   { href: "/admin/frustration", label: "Frustration", icon: Flame },
   { href: "/admin/ratings", label: "Ratings", icon: Star },
   { href: "/admin/feedback", label: "Feedback", icon: MessageSquareText },
+  { href: "/admin/onboarding", label: "Onboarding preview", icon: Smartphone },
   { href: "/admin/logs", label: "Activity logs", icon: ScrollText },
   { href: "/admin/invoices", label: "Invoices", icon: FileText },
   { href: "/admin/plans", label: "Plans", icon: CreditCard },
@@ -51,14 +54,14 @@ export function AdminShell({ children }: { children: React.ReactNode }) {
   const pathname = usePathname();
   const router = useRouter();
   const { user, loading } = useAuthUser();
-  const allowed = user?.isAdmin === true;
+  const gate = adminGate(user, loading);
 
   useEffect(() => {
-    if (!loading && user && !allowed) router.replace("/");
-  }, [loading, user, allowed, router]);
+    if (gate === "denied" && user) router.replace("/");
+  }, [gate, user, router]);
 
-  if (loading) return <FullScreenLoader />;
-  if (!allowed) return null;
+  if (gate === "loading") return <FullScreenLoader />;
+  if (gate !== "allowed") return null;
 
   return (
     <div className="flex h-screen overflow-hidden">

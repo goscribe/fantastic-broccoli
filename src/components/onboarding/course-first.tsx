@@ -1,13 +1,15 @@
 "use client";
 
 import { forwardRef, useEffect, useMemo, useState } from "react";
-import { Check, ChevronDown, Loader2 } from "lucide-react";
+import type { CSSProperties } from "react";
+import { Check, ChevronDown, Loader2, Play, Search } from "lucide-react";
 import { coursesApi, type CatalogBoard, type CatalogTopic, type Course, type CourseLevel, type CourseSummary } from "@/lib/api/courses";
 import { BOARD_ORDER, firstTopic, localBoardOrder, searchCatalog } from "@/lib/courses";
-import { BOARD_TAB_LABEL, PHONE_TILE_LIMIT, TILE_LIMIT, boardTabs, boardTiles, guessBoard } from "@/lib/course-first";
+import { BOARD_TAB_LABEL, TILE_LIMIT, WIDE_TILE_LIMIT, boardTabs, firstScreenTiles, guessBoard } from "@/lib/course-first";
+import { familyVars, resolveSubjectFamily } from "@/lib/subject-family";
 import { cleanTopic } from "@/lib/first-run";
 import { cn } from "@/lib/utils";
-import { SubjectTile } from "@/components/learn/subject-tile";
+import { SubjectArt } from "@/components/learn/subject-tile";
 import { TopicRow, loadAllCourses, loadCourse, loadCourses } from "@/components/courses/course-picker";
 import { buttonClass } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
@@ -73,8 +75,12 @@ export const CourseFirst = forwardRef<
 
   const tabs = useMemo(() => (courses ? boardTabs(courses, order) : []), [courses, order]);
   const board = picked ?? (courses ? guessBoard({ courses, order, lead }) : null);
-  const all = useMemo(() => (courses && board ? boardTiles(courses, board, lead) : []), [courses, board, lead]);
-  const shown = useMemo(() => (expanded ? all : all.slice(0, TILE_LIMIT)), [all, expanded]);
+  // The board's own courses, filled out with its neighbour's when it has only a few (GCSE's two, with A-level's).
+  const picked_ = useMemo(() => (courses && board ? firstScreenTiles(courses, board, tabs, lead) : { tiles: [], own: 0 }), [courses, board, tabs, lead]);
+  const all = picked_.tiles;
+  const ownCount = picked_.own;
+  const shown = useMemo(() => (expanded ? all : all.slice(0, WIDE_TILE_LIMIT)), [all, expanded]);
+  const counts = useMemo(() => Object.fromEntries(tabs.map((b) => [b, courses?.filter((c) => c.board === b).length ?? 0])), [tabs, courses]);
 
   // The shown tiles' outlines are fetched ahead: the tile says where it starts, and the tap does not wait for them.
   useEffect(() => {
@@ -103,34 +109,28 @@ export const CourseFirst = forwardRef<
   const nothing = !!results && results.courses.length === 0 && results.topics.length === 0;
   const busy = busyCourseId !== null;
 
+  const subFor = (c: CourseSummary) =>
+    added[c.id] ? (
+      <span className="inline-flex items-center gap-1 font-extrabold">
+        <Check className="size-3" strokeWidth={3.5} aria-hidden />
+        {t("addSubject.added")}
+      </span>
+    ) : starts[c.id] ? (
+      t("firstRun.tileSub").replace("{topic}", starts[c.id])
+    ) : (
+      t("firstRun.tileSubPlain")
+    );
+
   const tile = (c: CourseSummary, eager: boolean) => (
-    <SubjectTile
-      row
+    <CourseTile
+      course={c}
       eager={eager}
-      match={c.subject || c.title}
-      title={c.title}
-      sub={
-        added[c.id] ? (
-          <span className="inline-flex items-center gap-1 font-extrabold">
-            <Check className="size-3" strokeWidth={3.5} aria-hidden />
-            {t("addSubject.added")}
-          </span>
-        ) : starts[c.id] ? (
-          t("firstRun.tileSub").replace("{topic}", starts[c.id])
-        ) : (
-          t("firstRun.tileSubPlain")
-        )
-      }
-      onClick={() => onStartCourse(c, !!added[c.id])}
+      sub={subFor(c)}
+      added={!!added[c.id]}
+      busy={busyCourseId === c.id}
+      dim={busy && busyCourseId !== c.id}
       disabled={busy}
-      className={cn("h-full min-h-[88px]", busy && busyCourseId !== c.id && "opacity-60")}
-      trailing={
-        busyCourseId === c.id ? (
-          <span className="absolute right-3 top-3 grid size-7 place-items-center rounded-full bg-white">
-            <Loader2 className="size-4 animate-spin text-[var(--tile-a)]" />
-          </span>
-        ) : undefined
-      }
+      onClick={() => onStartCourse(c, !!added[c.id])}
     />
   );
 
@@ -139,6 +139,8 @@ export const CourseFirst = forwardRef<
       <label htmlFor="first-run-search" className="sr-only">
         {t("course.searchLabel")}
       </label>
+      <div className="fr-search">
+      <Search className="fr-search__icon" aria-hidden />
       <input
         ref={searchRef}
         id="first-run-search"
@@ -156,8 +158,9 @@ export const CourseFirst = forwardRef<
         autoComplete="off"
         enterKeyHint="search"
         placeholder={t("firstRun.courseSearch")}
-        className="h-[52px] w-full rounded-[var(--r-button)] border border-border-strong bg-card px-4 text-[16px] text-foreground placeholder:text-muted-foreground focus:border-foreground focus:outline-none"
+        className="fr-search__input"
       />
+      </div>
 
       {failed && (
         <p role="alert" className="mt-3 text-small text-rose">
@@ -171,7 +174,7 @@ export const CourseFirst = forwardRef<
       {results ? (
         <div className="mt-4 flex flex-col gap-5" aria-live="polite">
           {results.courses.length > 0 && (
-            <ul className="grid gap-2.5 sm:grid-cols-2" aria-label={t("course.searchCourses")}>
+            <ul className="fr-grid" aria-label={t("course.searchCourses")}>
               {results.courses.slice(0, 6).map((c) => (
                 <li key={c.id}>{tile(c, false)}</li>
               ))}
@@ -219,7 +222,8 @@ export const CourseFirst = forwardRef<
       ) : (
         <>
           {tabs.length > 1 && (
-            <div className="mt-3 grid grid-cols-4 gap-1 rounded-[var(--r-button)] bg-muted p-1" role="group" aria-label={t("addSubject.boards")}>
+            // A segmented control: one board at a time, each with how many courses it has.
+            <div className="fr-segment mt-3" role="group" aria-label={t("addSubject.boards")}>
               {tabs.map((b) => (
                 <button
                   key={b}
@@ -230,44 +234,42 @@ export const CourseFirst = forwardRef<
                     setPicked(b);
                     setExpanded(false);
                   }}
-                  className={cn(
-                    "inline-flex h-10 items-center justify-center rounded-[calc(var(--r-button)-4px)] text-ui font-extrabold transition-colors",
-                    board === b ? "bg-white text-foreground shadow-[0_1px_2px_rgba(22,22,26,0.12)]" : "text-muted-foreground hover:text-foreground",
-                  )}
+                  className="fr-segment__item"
                 >
                   {BOARD_TAB_LABEL[b]}
+                  {counts[b] > 0 && <span className="fr-segment__count" aria-hidden>{counts[b]}</span>}
                 </button>
               ))}
             </div>
           )}
           {!courses && !failed && (
-            <div className="mt-3 grid gap-2.5 sm:grid-cols-2" aria-busy="true">
-              {Array.from({ length: TILE_LIMIT }, (_, i) => (
-                <div key={i} className={cn("h-[88px] animate-pulse rounded-[var(--r-card)] bg-muted", i >= PHONE_TILE_LIMIT && "hidden sm:block")} />
+            <div className="fr-grid mt-3" aria-busy="true">
+              {Array.from({ length: WIDE_TILE_LIMIT }, (_, i) => (
+                <div key={i} className={cn("fr-tile-skeleton animate-pulse rounded-[var(--r-card)] bg-muted", i >= TILE_LIMIT && "hidden lg:block", i >= 4 && "max-sm:hidden")} />
               ))}
             </div>
           )}
           {courses && board && (
             <>
-              <ul className="mt-3 grid gap-2.5 sm:grid-cols-2" aria-label={t("firstRun.tilesLabel")}>
+              <ul key={board} className="fr-grid mt-3" aria-label={t("firstRun.tilesLabel")}>
                 {shown.map((c, i) => (
-                  // A phone shows four before "Show all"; a tablet and up six.
-                  <li key={c.id} data-course-tile={c.id} className={cn(!expanded && i >= PHONE_TILE_LIMIT && "hidden sm:block")}>
-                    {tile(c, i < PHONE_TILE_LIMIT)}
+                  // A phone and a tablet show six before "Show all"; a laptop nine.
+                  <li key={c.id} data-course-tile={c.id} data-companion={i >= ownCount ? "" : undefined} className={cn("fr-rise", !expanded && i >= TILE_LIMIT && "hidden lg:block")} style={{ "--i": Math.min(i, 9) + 3 } as CSSProperties}>
+                    {tile(c, i < TILE_LIMIT)}
                   </li>
                 ))}
               </ul>
-              {!expanded && all.length > PHONE_TILE_LIMIT && (
+              {!expanded && all.length > TILE_LIMIT && (
                 <button
                   type="button"
                   onClick={() => setExpanded(true)}
                   className={cn(
-                    "mt-2 inline-flex min-h-11 items-center gap-1 text-ui font-bold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground",
-                    // From a tablet up six are already shown: the button is there only when more are left.
-                    all.length <= TILE_LIMIT && "sm:hidden",
+                    "fr-showall mt-3",
+                    // From a laptop up nine are already shown: the button is there only when more are left.
+                    all.length <= WIDE_TILE_LIMIT && "lg:hidden",
                   )}
                 >
-                  {t("firstRun.showAll").replace("{count}", String(all.length)).replace("{board}", BOARD_TAB_LABEL[board])}
+                  {t("firstRun.showAll").replace("{count}", String(ownCount > TILE_LIMIT ? ownCount : all.length)).replace("{board}", BOARD_TAB_LABEL[board])}
                   <ChevronDown className="size-4" aria-hidden />
                 </button>
               )}
@@ -278,3 +280,27 @@ export const CourseFirst = forwardRef<
     </div>
   );
 });
+
+/**
+ * A course on the first screen: its family's colour and art (the subject
+ * tiles' language), the name over up to three lines, and where one tap
+ * starts. A short row on a phone, a card from a tablet up.
+ */
+function CourseTile({ course, sub, added, eager, busy, dim, disabled, onClick }: { course: CourseSummary; sub: React.ReactNode; added: boolean; eager: boolean; busy: boolean; dim: boolean; disabled: boolean; onClick: () => void }) {
+  const fam = resolveSubjectFamily(null, course.subject || course.title);
+  return (
+    <button type="button" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} className={cn("subject-tile fr-tile", dim && "opacity-60")} style={familyVars(fam) as CSSProperties}>
+      <SubjectArt family={fam} eager={eager} />
+      <span className="fr-tile__title">{course.title}</span>
+      <span className="fr-tile__sub">
+        {!added && <Play className="fr-tile__play" aria-hidden />}
+        <span className="fr-tile__subtext">{sub}</span>
+      </span>
+      {busy && (
+        <span className="absolute right-3 top-3 grid size-7 place-items-center rounded-full bg-white">
+          <Loader2 className="size-4 animate-spin text-[var(--tile-a)]" />
+        </span>
+      )}
+    </button>
+  );
+}
