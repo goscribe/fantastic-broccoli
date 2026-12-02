@@ -1,11 +1,12 @@
 import { useId } from "react";
 
 /*
- * Art for "Or use your own notes" on the first screen, drawn like the subject
- * tiles' art (public/design/subjects/*.svg): a 360 box, a faint white disc
- * behind, white and pale-tint shapes in the tile's own hue, one warm yellow
- * accent. They sit on a .subject-tile in that hue, as `.subject-tile__art`.
- * Decorative: the tile's title is the label.
+ * Art for "Start from your notes" on the first screen, drawn like the subject
+ * tiles' art (public/design/subjects/*.svg): a 360 box, a faint disc behind
+ * in `currentColor` (the card sets its hue), white and pale-tint shapes in the
+ * card's own hue, one warm yellow accent. They sit on a light tint of that
+ * hue, with a soft drop shadow so the white shapes stand off it.
+ * Decorative: the card's title is the label.
  */
 
 type ArtProps = { className?: string };
@@ -27,7 +28,7 @@ export function UploadNotesArt({ className }: ArtProps) {
           <stop offset="1" stopColor="#ffb347" />
         </linearGradient>
       </defs>
-      <circle cx="180" cy="180" r="178" fill="#ffffff" opacity=".1" />
+      <circle cx="180" cy="180" r="178" fill="currentColor" opacity=".08" />
       <g transform="translate(14 14) scale(.84)">
         {/* A photo of a page, behind. */}
         <g transform="rotate(-12 120 210)">
@@ -73,7 +74,7 @@ export function PasteTextArt({ className }: ArtProps) {
           <stop offset="1" stopColor="#ffb347" />
         </linearGradient>
       </defs>
-      <circle cx="180" cy="180" r="178" fill="#ffffff" opacity=".1" />
+      <circle cx="180" cy="180" r="178" fill="currentColor" opacity=".08" />
       <g transform="translate(14 14) scale(.84)">
         {/* The board. */}
         <rect x="70" y="64" width="208" height="270" rx="26" fill="#0b5e58" />
@@ -116,7 +117,7 @@ export function TypeTopicArt({ className }: ArtProps) {
           <stop offset="1" stopColor="#ffb347" />
         </linearGradient>
       </defs>
-      <circle cx="180" cy="180" r="178" fill="#ffffff" opacity=".1" />
+      <circle cx="180" cy="180" r="178" fill="currentColor" opacity=".08" />
       <g transform="translate(14 14) scale(.84)">
         {/* A smaller bubble behind: the question that comes back. */}
         <path d="M222 40h82a26 26 0 0 1 26 26v40a26 26 0 0 1-26 26h-10l4 26-30-26h-46a26 26 0 0 1-26-26V66a26 26 0 0 1 26-26Z" fill="#fbbf6a" />

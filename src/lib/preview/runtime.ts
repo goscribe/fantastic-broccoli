@@ -30,7 +30,7 @@ const post = (data: Record<string, unknown>) => {
 function clickWhenShown(selector: string, timeoutMs = 20_000) {
   const started = Date.now();
   const tick = () => {
-    // The first one on screen: some are drawn twice, one for a phone and one for a laptop, with one hidden.
+    // The first one on screen (a course tile hidden behind "Show all" is skipped).
     const el = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((x) => x.offsetParent !== null);
     if (el) {
       el.click();
