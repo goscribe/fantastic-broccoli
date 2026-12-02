@@ -1,3 +1,4 @@
+import { handOff } from "@/lib/start-handoff";
 import { rpc, type StartCheckAnswers, type StartCheckOptions } from "./study-session";
 import type { ExamBoard } from "@/types";
 
@@ -133,10 +134,25 @@ export const coursesApi = {
   /** Before a start on these topics: which still need a confidence, and the course's papers. */
   startCheck: (courseId: string, topicIds: string[]) => rpc<StartCheckOptions>("course.startCheck", "query", { courseId, topicIds }),
   startTopic: (input: { courseId: string; topicId: string; level?: CourseLevel; mode?: "quick5" | "session" | "study"; startCheck?: StartCheckAnswers }) =>
-    rpc<{ workspaceId: string; sessionId: string }>("course.startTopic", "mutation", input),
+    rpc<{ workspaceId: string; sessionId: string }>("course.startTopic", "mutation", input).then((out) => {
+      // The session page opens straight on its wait screen (no skeleton in between).
+      handOff(out.sessionId, { quickStart: !input.mode || input.mode === "quick5", studyOnly: input.mode === "study" });
+      return out;
+    }),
   /** One session over several topics of a course, its questions mixed across them (one topic is a Quick 5). */
   startTopics: (input: { courseId: string; topicIds: string[]; level?: CourseLevel; durationMinutes?: number; mode?: "study"; startCheck?: StartCheckAnswers }) =>
-    rpc<{ workspaceId: string; sessionId: string }>("course.startTopics", "mutation", input),
+    rpc<{ workspaceId: string; sessionId: string }>("course.startTopics", "mutation", input).then((out) => {
+      handOff(out.sessionId, { studyOnly: input.mode === "study" });
+      return out;
+    }),
+  /**
+   * A topic was picked and its start step is open: its Quick 5 is written
+   * meanwhile, and `startTopic` claims it (server session-pregen.ts). Only in
+   * a subject that already follows the course. Null when nothing was
+   * pregenerated (or an older server).
+   */
+  pregenerateTopic: (input: { courseId: string; topicId: string }) =>
+    rpc<{ workspaceId: string; sessionId: string } | null>("course.pregenerateTopic", "mutation", input),
 };
 
 /** Syllabus match of the subject's own material (server `course.syllabusMatch` / `course.resolveSyllabusMatch`). */

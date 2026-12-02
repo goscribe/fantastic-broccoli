@@ -341,6 +341,15 @@ export const studySessionApi = {
   create: (input: CreateStudySessionInput) =>
     rpc<ApiStudySession>("studySession.create", "mutation", input),
 
+  /**
+   * Pregenerate (server session-pregen.ts): a Quick 5 written at the start
+   * step's defaults while it is answered; the start's `create` claims it.
+   * Null when nothing was pregenerated. Older servers: the call fails, and
+   * callers treat that as null.
+   */
+  pregenerate: (input: Omit<CreateStudySessionInput, "startCheck">) =>
+    rpc<{ sessionId: string; reused: boolean } | null>("studySession.pregenerate", "mutation", input),
+
   getStats: (id: string) =>
     rpc<ApiSessionStats>("studySession.getStats", "query", { id }),
 

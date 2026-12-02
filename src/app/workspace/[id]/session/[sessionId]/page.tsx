@@ -2,6 +2,8 @@
 
 import { SyllabusMatchCard } from "@/components/courses/syllabus-match-card";
 import { SessionBuildWait } from "@/components/session/build-wait";
+import { HandoffWait } from "@/components/session/handoff-wait";
+import { startHandoff } from "@/lib/start-handoff";
 import { WaitConfidenceCard, useWaitConfidence, type WaitConfidenceState } from "@/components/session/wait-confidence";
 import { useNewUi } from "@/lib/new-ui";
 import { initialCopilotOpen, rememberCopilotOpen } from "@/lib/copilot-pref";
@@ -535,6 +537,11 @@ export default function SessionDetailPage() {
   };
 
   if (!session || !workspace) {
+    // Just started from a start in this tab: its wait screen, not a skeleton (one wait from the last tap).
+    const handoff = (isLoading || workspaceLoading) && newUi ? startHandoff(sessionId) : null;
+    if (handoff) {
+      return <HandoffWait handoff={handoff} title={session?.title} onClose={() => router.push(`/workspace/${workspaceId}`)} />;
+    }
     if ((isLoading || workspaceLoading) && newUi) {
       return (
         <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background" aria-busy="true">

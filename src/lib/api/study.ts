@@ -1,3 +1,4 @@
+import { handOff } from "@/lib/start-handoff";
 import {
   studySessionApi,
   mapSession,
@@ -67,7 +68,10 @@ export async function createStudySession(
     depth: depthToApi[input.depth],
   });
   if (!row) return undefined;
-  return mapSession(row);
+  const session = mapSession(row);
+  // The session page opens straight on its wait screen (no skeleton in between).
+  handOff(session.id, { title: session.title, quickStart: session.quickStart, studyOnly: input.mode === "study" });
+  return session;
 }
 
 export async function retryStudySession(id: string): Promise<StudySession> {
