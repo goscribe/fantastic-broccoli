@@ -2,7 +2,7 @@
 
 import { forwardRef, useEffect, useMemo, useState } from "react";
 import type { CSSProperties } from "react";
-import { Check, ChevronDown, Loader2, Play, Search } from "lucide-react";
+import { Check, ChevronDown, Loader2, Search } from "lucide-react";
 import { coursesApi, type CatalogBoard, type CatalogTopic, type Course, type CourseLevel, type CourseSummary } from "@/lib/api/courses";
 import { BOARD_ORDER, firstTopic, localBoardOrder, searchCatalog } from "@/lib/courses";
 import { BOARD_TAB_LABEL, TILE_LIMIT, WIDE_TILE_LIMIT, boardTabs, firstScreenTiles, guessBoard } from "@/lib/course-first";
@@ -52,7 +52,7 @@ export const CourseFirst = forwardRef<
   const [picked, setPicked] = useState<CatalogBoard | null>(null);
   const [expanded, setExpanded] = useState(false);
   /** First topics of the shown courses, as their outlines arrive. */
-  const [starts, setStarts] = useState<Record<string, string>>({});
+  const [, setStarts] = useState<Record<string, string>>({});
   /** Course id → the subject that already follows it ("Added"). */
   const [added, setAdded] = useState<Record<string, string>>({});
 
@@ -115,11 +115,7 @@ export const CourseFirst = forwardRef<
         <Check className="size-3" strokeWidth={3.5} aria-hidden />
         {t("addSubject.added")}
       </span>
-    ) : starts[c.id] ? (
-      t("firstRun.tileSub").replace("{topic}", starts[c.id])
-    ) : (
-      t("firstRun.tileSubPlain")
-    );
+    ) : null;
 
   const tile = (c: CourseSummary, eager: boolean) => (
     <CourseTile
@@ -286,16 +282,17 @@ export const CourseFirst = forwardRef<
  * tiles' language), the name over up to three lines, and where one tap
  * starts. A short row on a phone, a card from a tablet up.
  */
-function CourseTile({ course, sub, added, eager, busy, dim, disabled, onClick }: { course: CourseSummary; sub: React.ReactNode; added: boolean; eager: boolean; busy: boolean; dim: boolean; disabled: boolean; onClick: () => void }) {
+function CourseTile({ course, sub, eager, busy, dim, disabled, onClick }: { course: CourseSummary; sub: React.ReactNode; added: boolean; eager: boolean; busy: boolean; dim: boolean; disabled: boolean; onClick: () => void }) {
   const fam = resolveSubjectFamily(null, course.subject || course.title);
   return (
     <button type="button" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} className={cn("subject-tile fr-tile", dim && "opacity-60")} style={familyVars(fam) as CSSProperties}>
       <SubjectArt family={fam} eager={eager} />
       <span className="fr-tile__title">{course.title}</span>
-      <span className="fr-tile__sub">
-        {!added && <Play className="fr-tile__play" aria-hidden />}
-        <span className="fr-tile__subtext">{sub}</span>
-      </span>
+      {sub && (
+        <span className="fr-tile__sub">
+          <span className="fr-tile__subtext">{sub}</span>
+        </span>
+      )}
       {busy && (
         <span className="absolute right-3 top-3 grid size-7 place-items-center rounded-full bg-white">
           <Loader2 className="size-4 animate-spin text-[var(--tile-a)]" />
