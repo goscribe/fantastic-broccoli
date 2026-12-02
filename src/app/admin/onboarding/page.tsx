@@ -47,7 +47,7 @@ const segment = (on: boolean) =>
 function Field({ label, children }: { label: string; children: React.ReactNode }) {
   return (
     <div>
-      <p className="mb-1.5 text-[12px] font-bold uppercase tracking-wide text-faint">{label}</p>
+      <p className="mb-1.5 text-[12px] font-bold text-faint">{label}</p>
       {children}
     </div>
   );
