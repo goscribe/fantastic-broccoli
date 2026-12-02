@@ -9,15 +9,11 @@ import { buttonClass } from "@/components/ui/button";
 import { PageHeader, PageShell, SectionTitle } from "@/components/ui/page-header";
 import { courseworkApi, isMissingEndpoint, type DocumentSummary, type GraderStatus, type RubricSummary } from "@/lib/api/coursework";
 import { componentTitle, familyText, likelyLabel, prediction, predictionSpoken } from "@/lib/coursework";
-import { SAMPLE_CITATIONS, SAMPLE_RESULT, SAMPLE_RUBRIC } from "@/lib/coursework-sample";
 import { track } from "@/lib/funnel";
-import { COURSEWORK_UPGRADE_HREF } from "@/lib/coursework-access";
 import { familyVars, resolveSubjectFamily } from "@/lib/subject-family";
 import { cn, formatRelativeDate } from "@/lib/utils";
 import { PredictionTrack } from "./band-track";
-import { CitationsCard, CriterionCard, TopFixes } from "./feedback";
 import { AllowanceGate } from "./grade-panel";
-import { ResultSummary } from "./summary";
 import { useCw } from "./use-cw";
 import { loadRubrics, ultraOffer } from "./use-grader";
 import "@/app/coursework/coursework.css";
@@ -93,57 +89,6 @@ function PieceCard({ doc, rubric }: { doc: DocumentSummary; rubric: RubricSummar
   );
 }
 
-/**
- * Free: what a review is, shown with a real-looking (made-up, marked
- * "Example") result, and one upgrade action.
- */
-function Locked({ ultra }: { ultra: boolean }) {
-  const { t } = useCw();
-  useEffect(() => {
-    track("wall.shown", { reason: "grader", variant: "locked" });
-  }, []);
-  const family = resolveSubjectFamily(null, "Biology");
-  const host = { text: null };
-  return (
-    <PageShell max="max-w-none" className="cw-scope">
-      <div className="lg:grid lg:grid-cols-[minmax(0,400px)_minmax(0,1fr)] lg:gap-14" style={familyVars(family) as CSSProperties}>
-        <div className="lg:sticky lg:top-[calc(var(--app-top)+16px)] lg:self-start">
-          <p className="text-small font-extrabold text-muted-foreground">{t("cw.locked.eyebrow")}</p>
-          <h1 className="mt-1.5 text-balance text-[30px] font-extrabold leading-[1.1] tracking-tight sm:text-[36px]">{t("cw.locked.title")}</h1>
-          <p className="mt-3 text-read text-foreground/80">{t("cw.locked.sub")}</p>
-          <Link href={COURSEWORK_UPGRADE_HREF} className={buttonClass({ size: "lg", className: "mt-6 w-full sm:w-auto sm:min-w-[280px]" })}>
-            {t("cw.locked.cta")}
-          </Link>
-          <p className="mt-3 text-small font-bold text-muted-foreground">
-            {t("cw.locked.ctaSub")}
-            {ultra && <> · {t("cw.locked.ultra")}</>}
-          </p>
-        </div>
-
-        <section className="mt-10 lg:mt-0" aria-labelledby="cw-example">
-          <h2 id="cw-example" className="sr-only">
-            {t("cw.locked.exampleTitle")}
-          </h2>
-          <p className="mb-3 text-small font-extrabold text-muted-foreground">{componentTitle(SAMPLE_RUBRIC)} · {t("cw.draftN", { n: 2 })}</p>
-          <ResultSummary result={SAMPLE_RESULT} hideMarks={false} fresh={false} example={t("cw.locked.example")} />
-          <p className="mt-4 text-ui text-foreground">{SAMPLE_RESULT.overall.summary}</p>
-          <div className="mt-8 flex flex-col gap-8">
-            <TopFixes result={SAMPLE_RESULT} />
-            <div className="grid items-start gap-3 xl:grid-cols-2">
-              <CriterionCard criterion={SAMPLE_RESULT.criteria[2]} marked host={host} defaultOpen collapsible={false} />
-              <div className="flex flex-col gap-3">
-                <CriterionCard criterion={SAMPLE_RESULT.criteria[1]} marked host={host} defaultOpen={false} collapsible={false} />
-                <CitationsCard citations={SAMPLE_CITATIONS} host={host} />
-              </div>
-            </div>
-            <p className="text-ui text-muted-foreground">{t("cw.locked.more")}</p>
-          </div>
-        </section>
-      </div>
-    </PageShell>
-  );
-}
-
 type Loaded = { status: GraderStatus; rubrics: RubricSummary[]; docs: DocumentSummary[] };
 
 /** Coursework: the student's pieces (each with its latest draft's result), a way to start a new one, and the guides. */
@@ -162,8 +107,7 @@ export function CourseworkHub() {
       .status()
       .then(async (status) => {
         const rubrics = await loadRubrics();
-        // A free account has no documents to list (the server refuses to make one).
-        const docs = status.reason === "locked" ? [] : await courseworkApi.documents();
+        const docs = await courseworkApi.documents();
         if (!cancelled) setData({ status, rubrics, docs });
       })
       .catch((err) => !cancelled && setFailed(isMissingEndpoint(err) ? "unavailable" : "error"));
@@ -201,7 +145,6 @@ export function CourseworkHub() {
   }
 
   const { status, rubrics, docs } = data;
-  if (status.reason === "locked") return <Locked ultra={status.ultraAvailable} />;
 
   const byId = new Map(rubrics.map((r) => [r.id, r]));
   // The guides for the student's own subjects, then the core everyone writes.

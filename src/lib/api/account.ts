@@ -166,15 +166,15 @@ export interface PlanOption {
   kind: "pass" | "recurring";
   /** When a pass's access ends (ISO); null for a monthly plan. */
   accessUntil: string | null;
-  /** Coursework reviews a day (null = unlimited, 0 = not included); undefined on servers without the grader. Labels only. */
-  courseworkReviewsPerDay?: number | null;
+  /** Coursework reviews a calendar month (null = unlimited); undefined on servers that do not say. Labels only. */
+  courseworkReviewsPerMonth?: number | null;
 }
 
 export async function fetchPlanOptions(): Promise<PlanOption[]> {
   const plans = await api.payment.getPlans.query();
   return plans.map((plan) => {
     // Display-only fields; `kind` / `accessUntil` are newer than the published @goscribe/server types.
-    const extra = plan as unknown as { interval?: string | null; kind?: string | null; accessUntil?: string | Date | null; courseworkReviewsPerDay?: number | null };
+    const extra = plan as unknown as { interval?: string | null; kind?: string | null; accessUntil?: string | Date | null; courseworkReviewsPerMonth?: number | null };
     return {
       id: plan.id,
       name: plan.name,
@@ -187,7 +187,7 @@ export async function fetchPlanOptions(): Promise<PlanOption[]> {
       isActive: plan.isActive,
       interval: extra.interval,
       ...passFields(extra),
-      courseworkReviewsPerDay: extra.courseworkReviewsPerDay,
+      courseworkReviewsPerMonth: extra.courseworkReviewsPerMonth,
     };
   });
 }

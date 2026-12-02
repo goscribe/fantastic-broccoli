@@ -7,8 +7,6 @@ import { registerTranslations } from "@/lib/i18n";
 
 const english = {
   "cw.nav": "Coursework",
-  "cw.nav.lockedSr": "(upgrade to use)",
-  "cw.nav.lockedHint": "Coursework reviews come with a plan",
   "cw.title": "Coursework",
   "cw.subtitle": "Feedback on your IA, EE and TOK work against the criteria. Scribe never writes it for you.",
   "cw.back": "Coursework",
@@ -93,7 +91,7 @@ const english = {
   "cw.err.offlineShort": "You're offline",
   "cw.err.upload": "The upload didn't finish. Try again.",
   "cw.err.failedTitle": "That review didn't finish",
-  "cw.err.failed": "It wasn't counted toward today's reviews. Your work is safe.",
+  "cw.err.failed": "It wasn't counted toward this month's reviews. Your work is safe.",
   "cw.err.request": "We couldn't start the review. Try again.",
   "cw.err.conflict": "This document changed in another tab. Reload to keep editing.",
   "cw.err.reload": "Reload",
@@ -101,19 +99,9 @@ const english = {
 
   // Limits and plans
   "cw.limit.seeUltra": "See Ultra",
-  "cw.limit.used": "You've used today's reviews",
-  "cw.limit.tomorrow": "Your next review unlocks at midnight.",
-  "cw.locked.eyebrow": "Included with Pro",
-  "cw.locked.title": "Know what to fix before you hand it in",
-  "cw.locked.sub": "Upload an IA, your EE or a TOK essay. Scribe reads it against each criterion, quotes your own sentences back as evidence, and tells you what would move it up a band. It never writes it for you.",
-  "cw.locked.cta": "Unlock coursework reviews",
-  "cw.locked.ctaSub": "2 reviews a day with Pro",
-  "cw.locked.ultra": "unlimited with Ultra",
-  "cw.locked.example": "Example",
-  "cw.locked.exampleTitle": "What a review looks like",
-  "cw.locked.exampleSub": "An invented Biology IA, reviewed.",
-  "cw.locked.more": "…and the same for every criterion, plus a full citations check.",
-  "cw.locked.panel": "Reviews are part of Pro. You can keep writing here for free.",
+  "cw.limit.seePlans": "See plans",
+  "cw.limit.used": "You've used this month's reviews",
+  "cw.limit.tomorrow": "Your next review unlocks on the 1st.",
 
   // The wait
   "cw.wait.title": "Reading your work",
@@ -168,7 +156,7 @@ const english = {
   "cw.foot.never": "Scribe only gives feedback. It never edits, rewrites or adds to your work.",
   "cw.act.compare": "Compare with draft {n}",
   "cw.act.delete": "Delete this review",
-  "cw.act.deleteConfirm": "Delete this review? It still counts toward today's reviews.",
+  "cw.act.deleteConfirm": "Delete this review? It still counts toward this month's reviews.",
   "cw.act.deleteDoc": "Delete this piece",
   "cw.act.deleteDocConfirm": "Delete this piece and all its reviews? This can't be undone.",
   "cw.act.hideMarks": "Hide marks",
@@ -308,7 +296,7 @@ const english = {
 
   // Pricing and settings
   "cw.plan.ultraPerk": "Unlimited coursework reviews",
-  "cw.plan.proPerk": "{n} coursework reviews a day",
+  "cw.plan.proPerk": "{n} coursework reviews a month",
   "cw.plan.everythingPro": "Everything in Pro",
   "cw.set.row": "Coursework reviews",
 };

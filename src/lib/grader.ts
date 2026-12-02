@@ -7,9 +7,10 @@
  * (goscribe/server lib/coursework/limits.ts); these read its answers.
  */
 import type { GraderStatus, GradeResult, MarkedCriterion, ReviewStatus } from "./api/grader";
+import { PLAN_LIMIT_ERROR_PREFIX } from "./api/plan-limit";
 import { prediction } from "./coursework";
 
-/** Server COURSEWORK_LIMIT_PREFIX: a refused review request starts with it. */
+/** Server COURSEWORK_LIMIT_PREFIX: Ultra's hidden daily cap (a used-up month starts "Free plan limit reached" instead). */
 export const COURSEWORK_LIMIT_PREFIX = "Coursework review limit";
 
 /** The Ultra upsell (founder copy). Only show it when `status.ultraAvailable`. */
@@ -17,8 +18,8 @@ export const ULTRA_UPSELL = "Unlimited reviews with Ultra — +$20/month";
 
 /**
  * hidden: the server has no grader (or it failed to answer);
- * locked: the plan has no reviews (free, Starter);
- * limit: today's reviews are used up;
+ * locked: the plan has no reviews (older servers only: every plan has some now);
+ * limit: this month's reviews (and gift credits) are used up, or Ultra's daily cap;
  * ready: a review can be requested.
  */
 export type GraderGate = "hidden" | "locked" | "limit" | "ready";
@@ -34,25 +35,26 @@ export function graderWallVariant(gate: GraderGate): "locked" | "limit" | null {
   return gate === "locked" ? "locked" : gate === "limit" ? "limit" : null;
 }
 
-/** True for the server's plan-limit refusal of a review request. */
+/** True for the server's refusal of a review request: the month's reviews are used, or Ultra's daily cap. */
 export function isGraderLimitError(message: string | null | undefined): boolean {
-  return (message ?? "").startsWith(COURSEWORK_LIMIT_PREFIX);
+  const m = message ?? "";
+  return m.startsWith(COURSEWORK_LIMIT_PREFIX) || (m.startsWith(PLAN_LIMIT_ERROR_PREFIX) && /coursework review/i.test(m));
 }
 
-/** "2 reviews a day", "Unlimited reviews", or null when the plan has none. */
-export function reviewsPerDayLabel(perDay: number | null | undefined): string | null {
-  if (perDay === undefined) return null;
-  if (perDay === null) return "Unlimited reviews";
-  if (perDay <= 0) return null;
-  return `${perDay} ${perDay === 1 ? "review" : "reviews"} a day`;
+/** "3 reviews a month", "Unlimited reviews", or null when the plan has none. */
+export function reviewsPerMonthLabel(perMonth: number | null | undefined): string | null {
+  if (perMonth === undefined) return null;
+  if (perMonth === null) return "Unlimited reviews";
+  if (perMonth <= 0) return null;
+  return `${perMonth} ${perMonth === 1 ? "review" : "reviews"} a month`;
 }
 
-/** "1 of 2 reviews left today", "Unlimited reviews", "No reviews left today". */
-export function remainingLine(status: Pick<GraderStatus, "limit" | "remainingToday">): string {
+/** "1 of 3 reviews left this month", "Unlimited reviews", "No reviews left this month". */
+export function remainingLine(status: Pick<GraderStatus, "limit" | "remainingToday" | "remainingThisMonth">): string {
   if (status.limit === null) return "Unlimited reviews";
-  const left = Math.max(0, status.remainingToday ?? 0);
-  if (left === 0) return "No reviews left today";
-  return `${left} of ${status.limit} ${status.limit === 1 ? "review" : "reviews"} left today`;
+  const left = Math.max(0, status.remainingThisMonth ?? status.remainingToday ?? 0);
+  if (left === 0) return "No reviews left this month";
+  return `${left} of ${status.limit} ${status.limit === 1 ? "review" : "reviews"} left this month`;
 }
 
 /** "Back at midnight" style reset sentence in the student's own clock. */

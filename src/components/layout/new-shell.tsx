@@ -16,9 +16,6 @@ import "@/lib/i18n/mistakes";
 import "@/lib/i18n/today";
 import "@/lib/i18n/coursework";
 import { useCourseworkNav } from "@/components/coursework/use-grader";
-import { PlanCrown } from "@/components/coursework/plan-crown";
-import { COURSEWORK_UPGRADE_HREF } from "@/lib/coursework-access";
-import { track } from "@/lib/funnel";
 import { onTreeChanged } from "@/lib/tree-events";
 import { cn } from "@/lib/utils";
 import { isFreshStudent } from "@/lib/course-first";
@@ -27,7 +24,7 @@ import { CommandPalette } from "@/components/layout/command-palette";
 import type { Folder, Workspace } from "@/types";
 import "@/app/design/design.css";
 
-type NavItem = { href: string; label: string; labelKey?: string; icon: typeof House; /** Shown muted with a crown; leads to the upgrade page. */ locked?: boolean };
+type NavItem = { href: string; label: string; labelKey?: string; icon: typeof House };
 
 const NAV: NavItem[] = [
   { href: "/", label: "Home", labelKey: "nav.home", icon: House },
@@ -39,12 +36,10 @@ const NAV: NavItem[] = [
 
 /**
  * Coursework (the grader): a fifth place, wherever the server reviews
- * coursework (see useCourseworkNav). Without reviews on the plan and without
- * free credits it is still there, muted with a crown, and leads to the
- * upgrade page with the plan for coursework picked.
+ * coursework (see useCourseworkNav). Every plan has reviews (Free 1 a
+ * month), so it is an ordinary place for everyone: no crown, no lock.
  */
 const COURSEWORK_NAV: NavItem = { href: "/coursework", label: "Coursework", labelKey: "cw.nav", icon: PenLine };
-const COURSEWORK_LOCKED_NAV: NavItem = { ...COURSEWORK_NAV, href: COURSEWORK_UPGRADE_HREF, locked: true };
 
 const RAIL_KEY = "scribe.sidebar.rail";
 const NARROW = "(max-width: 1179px)";
@@ -97,10 +92,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
   // Nothing finished yet: Home is the one place to go (their first question). The planner, notes, mistakes and
   // search arrive with the first finished activity; "How Scribe works" and Settings stay in the sidebar.
   const fresh = isFreshStudent(streak);
-  const nav = fresh ? NAV.slice(0, 1) : coursework.state === "open" ? [...NAV, COURSEWORK_NAV] : coursework.state === "locked" ? [...NAV, COURSEWORK_LOCKED_NAV] : NAV;
-  const onNav = (item: NavItem) => {
-    if (item.locked) track("wall.shown", { reason: "grader", variant: "locked" });
-  };
+  const nav = fresh ? NAV.slice(0, 1) : coursework.state === "open" ? [...NAV, COURSEWORK_NAV] : NAV;
   // Subjects live on home's tiles, not in the sidebar. The tree is only for
   // search, so it loads the first time search opens (not on every page load).
   const treeLoaded = useRef(false);
@@ -163,34 +155,23 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         </div>
         <nav className="flex flex-col gap-1">
           {nav.map((item) => {
-            const { href, label: fallbackLabel, labelKey, icon: Icon, locked } = item;
+            const { href, label: fallbackLabel, labelKey, icon: Icon } = item;
             const label = labelKey ? t(labelKey) : fallbackLabel;
-            const active = !locked && isActive(href);
+            const active = isActive(href);
             return (
             <Link
               key={labelKey ?? href}
               href={href}
-              onClick={() => {
-                onNav(item);
-                setMobileOpen(false);
-              }}
-              title={locked ? t("cw.nav.lockedHint") : rail ? label : undefined}
-              data-locked={locked ? "" : undefined}
+              onClick={() => setMobileOpen(false)}
+              title={rail ? label : undefined}
               className={cn(
                 "flex h-11 items-center gap-3 rounded-[var(--r-control)] px-4 text-[14.5px] font-bold text-foreground/70 transition-colors hover:bg-muted/70",
                 active && "bg-[var(--accent-tint)] text-accent-dim hover:bg-[var(--accent-tint)]",
-                locked && "text-faint hover:text-muted-foreground",
                 rail && "md:relative md:justify-center md:px-0",
               )}
             >
               <Icon className="size-[18px] shrink-0" strokeWidth={active ? 2.2 : 1.8} />
               <span className={cn(rail && "md:hidden")}>{label}</span>
-              {locked && (
-                <>
-                  <span className="sr-only">{t("cw.nav.lockedSr")}</span>
-                  <PlanCrown className={cn("ml-auto", rail && "md:absolute md:right-1.5 md:top-1.5 md:ml-0 md:size-3")} />
-                </>
-              )}
             </Link>
             );
           })}
@@ -314,19 +295,17 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         className={cn("fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden", nav.length === 5 ? "grid-cols-5" : "grid-cols-4")}
       >
         {nav.map((item) => {
-          const { href, label: fallbackLabel, labelKey, icon: Icon, locked } = item;
+          const { href, label: fallbackLabel, labelKey, icon: Icon } = item;
           const label = labelKey ? t(labelKey) : fallbackLabel;
-          const on = !locked && isActive(href);
+          const on = isActive(href);
           return (
             <Link
               key={labelKey ?? href}
               href={href}
-              onClick={() => onNav(item)}
               aria-current={on ? "page" : undefined}
-              data-locked={locked ? "" : undefined}
               className={cn(
                 "group relative flex h-16 flex-col items-center justify-center gap-0.5 text-[11.5px] font-bold",
-                on ? "text-accent-dim" : locked ? "text-faint" : "text-muted-foreground",
+                on ? "text-accent-dim" : "text-muted-foreground",
               )}
             >
               {/* Active tab: a soft pill behind a filled icon. */}
@@ -338,15 +317,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
               >
                 <Icon className="size-[22px]" strokeWidth={on ? 2.4 : 1.9} fill={on ? "currentColor" : "none"} fillOpacity={on ? 0.18 : 0} />
               </span>
-              <span className="flex items-center gap-0.5">
-                {label}
-                {locked && (
-                  <>
-                    <span className="sr-only">{t("cw.nav.lockedSr")}</span>
-                    <PlanCrown className="size-3" />
-                  </>
-                )}
-              </span>
+              <span className="flex items-center gap-0.5">{label}</span>
             </Link>
           );
         })}

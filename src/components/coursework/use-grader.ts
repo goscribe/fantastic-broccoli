@@ -13,8 +13,9 @@ import {
   type RubricSummary,
   type RubricVersions,
 } from "@/lib/api/coursework";
-import { guideVersions, type UltraOffer } from "@/lib/coursework";
-import { courseworkAccess, creditsLeft, type CourseworkAccess } from "@/lib/coursework-access";
+import { afterReview, guideVersions, type UltraOffer } from "@/lib/coursework";
+import { PLAN_LIMIT_ERROR_PREFIX, announcePlanLimit } from "@/lib/api/plan-limit";
+import { COURSEWORK_NAV_KEY as NAV_KEY, courseworkAccess, creditsLeft, readNavEntry as readEntry, type CourseworkEntry } from "@/lib/coursework-access";
 
 /* ---------- Shared, cached reads ---------- */
 
@@ -246,7 +247,7 @@ export function useGrader(input: { documentId: string | null; rubricId: string |
       const out = await courseworkApi.requestReview({ documentId, ...(draftId ? { draftId } : {}), rubricId: rubricId ?? undefined, mode, ...(live.current.declaredWords ? { declaredWords: live.current.declaredWords } : {}) });
       setFresh(false);
       setHideMarks(false);
-      setStatus((s) => (s ? { ...s, usedToday: s.usedToday + 1, remainingToday: out.remainingToday, allowed: out.remainingToday === null || out.remainingToday > 0, reason: out.remainingToday === 0 ? "daily_limit" : s.reason } : s));
+      setStatus((s) => (s ? afterReview(s, out) : s));
       const info = rubrics.find((r) => r.id === rubricId);
       setRows((list) => [
         ...list,
@@ -271,13 +272,15 @@ export function useGrader(input: { documentId: string | null; rubricId: string |
       if (isCourseworkLimit(err)) {
         setRequestError("limit");
         courseworkApi.status().then(setStatus).catch(() => {});
+        // The month's reviews are used: the upgrade dialog (free) says so, with plans; it reports `wall.shown {reason: "grader"}`.
+        if (err instanceof Error && err.message.startsWith(PLAN_LIMIT_ERROR_PREFIX) && status?.tier === "free") announcePlanLimit(err.message);
       } else {
         setRequestError(err instanceof Error && err.message && !/fetch|network/i.test(err.message) ? err.message : "");
       }
     } finally {
       setRequesting(false);
     }
-  }, [documentId, draftId, requesting, docRubricId, mode, rubrics]);
+  }, [documentId, draftId, requesting, docRubricId, mode, rubrics, status?.tier]);
 
   const remove = useCallback(
     async (reviewId: string) => {
@@ -335,38 +338,19 @@ export function useGrader(input: { documentId: string | null; rubricId: string |
   };
 }
 
-/* ---------- Coursework in the navigation: open, or locked with a crown ---------- */
+/* ---------- Coursework in the navigation: open for everyone ---------- */
 
-export interface CourseworkEntry {
-  /** hidden: the server has no grader (or has not answered yet); locked: no plan reviews and no credits; open: everything else. */
-  state: "hidden" | CourseworkAccess;
-  /** Free review credits left. */
-  creditsLeft: number;
-}
+export type { CourseworkEntry };
 
-const NAV_KEY = "scribe.coursework.nav.v2";
 const HIDDEN: CourseworkEntry = { state: "hidden", creditsLeft: 0 };
 let navCheck: Promise<CourseworkEntry> | null = null;
 
-function readEntry(raw: string | null): CourseworkEntry | null {
-  if (!raw) return null;
-  try {
-    const v = JSON.parse(raw) as Partial<CourseworkEntry>;
-    if (v.state !== "hidden" && v.state !== "open" && v.state !== "locked") return null;
-    return { state: v.state, creditsLeft: Math.max(0, Number(v.creditsLeft) || 0) };
-  } catch {
-    return null;
-  }
-}
-
 /**
  * Coursework is in the navigation (and its entry points) for everyone when
- * the server reviews coursework: open when the plan includes reviews or the
- * student has free review credits, otherwise locked (shown muted with a
- * crown, leading to the upgrade page; never hidden). The last answer is
- * remembered for the tab so the first paint does not shift, and checked
- * again once per page load (a plan bought or the last credit spent shows up
- * on the next page).
+ * the server reviews coursework: every plan has reviews, so it is always
+ * open (no crown, no lock; running out of the month's reviews is said inside
+ * the grader). The last answer is remembered for the tab so the first paint
+ * does not shift, and checked again once per page load.
  */
 export function useCourseworkNav(enabled: boolean): CourseworkEntry {
   const [entry, setEntry] = useState<CourseworkEntry>(HIDDEN);
@@ -382,7 +366,7 @@ export function useCourseworkNav(enabled: boolean): CourseworkEntry {
     }
     navCheck ??= courseworkApi
       .status()
-      .then((s): CourseworkEntry => ({ state: courseworkAccess(s), creditsLeft: creditsLeft(s) }))
+      .then((s): CourseworkEntry => ({ state: courseworkAccess(), creditsLeft: creditsLeft(s) }))
       .catch((err): CourseworkEntry => {
         // Not answered (offline, a blip): ask again on the next page.
         if (!isMissingEndpoint(err)) navCheck = null;

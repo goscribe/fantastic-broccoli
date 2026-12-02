@@ -216,36 +216,28 @@ export function ModeChoice({ mode, onChange, compact }: { mode: ReviewMode; onCh
 /* ---------- The one action: review, or why not ---------- */
 
 /**
- * The allowance, before anything else: locked on free (one upgrade action),
- * the daily limit (when reviews come back, and Ultra when it is sold), or the
- * way through with the line to show beside the button ("1 of 2 reviews left today").
+ * The allowance, before anything else: this month's limit (when reviews come
+ * back, and the way to more: plans, or Ultra on Pro when it is sold), or the
+ * way through with the line to show beside the button ("1 free review left
+ * this month", "3 of 3 reviews left this month (Starter) · +2 gift credits").
  */
 export function AllowanceGate({ status, ultra, wide, limitHit, children }: { status: GraderStatus; ultra: UltraOffer | null; wide?: boolean; /** The server just refused for the limit. */ limitHit?: boolean; children: (line: string) => ReactNode }) {
   const { t } = useCw();
   // "in 5 h 12 min" may be a minute old; it only matters at the limit.
   const [now] = useState(() => new Date());
   const copy = allowanceCopy(status, ultra, now);
-  if (copy.state === "locked") {
-    return (
-      <div>
-        <p className="text-ui text-foreground/80">{t("cw.locked.panel")}</p>
-        <Link href={COURSEWORK_UPGRADE_HREF} onClick={() => track("wall.shown", { reason: "grader", variant: "locked" })} className={buttonClass({ size: "md", className: cn("mt-3", wide && "w-full") })}>
-          {t("cw.locked.cta")}
-        </Link>
-      </div>
-    );
-  }
-  if (copy.state === "limit" || limitHit) {
+  if (copy.state === "locked" || copy.state === "limit" || limitHit) {
+    const upgrade = copy.upgrade ?? (copy.state === "limit" ? null : "plans");
     return (
       <div role="status" data-cw-limit>
-        <p className="text-read font-extrabold text-foreground">{copy.state === "limit" ? copy.line : t("cw.limit.used")}</p>
+        <p className="text-read font-extrabold text-foreground">{copy.state === "limit" || copy.state === "locked" ? copy.line : t("cw.limit.used")}</p>
         <p className="mt-1 text-ui text-foreground/80">{copy.resets ?? t("cw.limit.tomorrow")}</p>
-        {copy.upsell && (
+        {upgrade && (
           <div className={cn("mt-4 flex flex-wrap items-center gap-x-4 gap-y-2", wide && "flex-col items-stretch")}>
             <Link href={COURSEWORK_UPGRADE_HREF} onClick={() => track("wall.shown", { reason: "grader", variant: "limit" })} className={buttonClass({ size: "lg", className: wide ? "w-full" : undefined })}>
-              {t("cw.limit.seeUltra")}
+              {t(upgrade === "ultra" ? "cw.limit.seeUltra" : "cw.limit.seePlans")}
             </Link>
-            <p className={cn("text-small font-bold text-muted-foreground", wide && "text-center")}>{copy.upsell}</p>
+            {copy.upsell && <p className={cn("text-small font-bold text-muted-foreground", wide && "text-center")}>{copy.upsell}</p>}
           </div>
         )}
       </div>

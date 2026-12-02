@@ -105,6 +105,17 @@ test("wall.shown reasons come from the server's refusal", () => {
   assert.equal(wallReason(null), "other");
 });
 
+test("a used-up month of coursework reviews opens the grader wall and reads in plain words", () => {
+  const free = "Free plan limit reached: you've used this month's free coursework review — it resets on 1 January. Upgrade for more reviews.";
+  assert.equal(wallReason(free), "grader");
+  assert.equal(limitSentence(free), "You've used this month's free coursework review — it resets on 1 January. Upgrade for more reviews.");
+  const starter = "Free plan limit reached: you've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 60 a month.";
+  assert.equal(wallReason(starter), "grader");
+  assert.equal(limitSentence(starter), "You've used this month's 3 coursework reviews on Starter — they reset on 1 January. Pro has 60 a month.");
+  // Not to be confused with the other monthly caps.
+  assert.equal(wallReason(cap(6, "study sessions")), "plan_limit_sessions");
+});
+
 test("the student reads the limit in plain words: subjects, not workspaces; never tokens", () => {
   assert.equal(
     limitSentence(cap(2, "workspaces"), { caps: CAPS }),
@@ -162,6 +173,9 @@ test("the free list has plurals and no tokens", () => {
     "6 full study sessions and 5 flashcard tests a month, fresh on the 1st",
     "2 Quick 5s every day",
   ]);
+  // The free plan's coursework review, when the server lists it.
+  assert.deepEqual(freePerks(CAPS, undefined, 1).at(-1), "1 coursework review a month");
+  assert.equal(freePerks(CAPS, undefined, undefined).length, 3);
   assert.ok(paidPerks(starter).includes("Quick 5s whenever you want, not 2 a day"));
 });
 
