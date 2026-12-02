@@ -15,7 +15,8 @@ import { isMissingProcedure } from "@/lib/home-action";
 /* ---------------------------------- Types ---------------------------------- */
 
 export type GraderTier = "free" | "starter" | "pro" | "ultra" | "other";
-export type GraderLimitReason = "locked" | "daily_limit" | "abuse_cap";
+/** monthly_limit: this month's reviews are used (no credits left); abuse_cap: Ultra's hidden daily cap; locked/daily_limit: older servers. */
+export type GraderLimitReason = "locked" | "monthly_limit" | "daily_limit" | "abuse_cap";
 export type ReviewMode = "marked" | "feedback";
 export type ReviewStatus = "queued" | "grading" | "completed" | "failed";
 export type ComponentKind = "extended_essay" | "tok_essay" | "tok_exhibition" | "internal_assessment" | "nea" | "coursework";
@@ -26,15 +27,23 @@ export interface GraderStatus {
   tier: GraderTier;
   allowed: boolean;
   reason: GraderLimitReason | null;
-  /** Reviews a day as shown; null = unlimited. */
+  /** Reviews a month on the plan (a day on older servers); null = unlimited. */
   limit: number | null;
+  /** "month": `limit` counts the UTC calendar month (absent on older servers, whose limit was per day). */
+  period?: "month";
+  /** Plan-paid reviews this UTC month (absent on older servers). */
+  usedThisMonth?: number;
+  /** Reviews left this month on the plan; null = unlimited (absent on older servers). */
+  remainingThisMonth?: number | null;
+  /** Older servers: today's count. Newer servers send the month's here too. */
   usedToday: number;
   remainingToday: number | null;
+  /** When the next plan review unlocks: 00:00 UTC on the 1st (Ultra at its hidden cap: local midnight). */
   resetsAt: Date;
   timezone: string;
   /** The grader is open: the plan includes reviews, or free review credits are left (absent on an older server). */
   access?: boolean;
-  /** Free review credits left; they never expire and are spent only after the plan's reviews for the day (absent on an older server). */
+  /** Gift review credits left; they never expire and are spent only after the plan's reviews for the month (absent on an older server). */
   creditsLeft?: number;
   /** The next review spends a credit (absent on an older server). */
   useCredit?: boolean;
@@ -343,7 +352,7 @@ export const graderApi = {
   finishUpload: (documentId: string) => call<{ documentId: string; importStatus: ImportStatus }>("mutation", "finishUpload", { documentId }),
 
   requestReview: (input: RequestReviewInput) =>
-    call<{ reviewId: string; documentId: string; status: "queued"; draftNumber: number; remainingToday: number | null }>("mutation", "requestReview", {
+    call<{ reviewId: string; documentId: string; status: "queued"; draftNumber: number; remainingToday: number | null; remainingThisMonth?: number | null; usedCredit?: boolean; creditsLeft?: number }>("mutation", "requestReview", {
       mode: "marked",
       timezone: browserTimezone(),
       ...input,

@@ -7,6 +7,7 @@ import { ChevronRight } from "lucide-react";
 import { SubjectTile } from "@/components/learn/subject-tile";
 import { Button } from "@/components/ui/button";
 import { PageHeader, PageShell } from "@/components/ui/page-header";
+import { PLAN_LIMIT_ERROR_PREFIX, announcePlanLimit } from "@/lib/api/plan-limit";
 import { UPLOAD_ACCEPT, awaitRead, courseworkApi, importFile, isCourseworkLimit, isMissingEndpoint, readAgain, type DraftDetail, type GraderStatus, type ImportedFile, type RubricSummary } from "@/lib/api/coursework";
 import { parsePendingRead, readPhase, type PendingRead } from "@/lib/coursework-read";
 import { componentTitle, countWords, familyText, guideVersions, rubricLine } from "@/lib/coursework";
@@ -80,7 +81,6 @@ export function CourseworkStart() {
     Promise.all([courseworkApi.status(), loadRubrics()])
       .then(([s, r]) => {
         if (cancelled) return;
-        if (s.reason === "locked") return router.replace("/coursework");
         setStatus(s);
         setRubrics(r);
         if (wanted) setPicked((cur) => cur ?? r.find((x) => x.key === wanted || x.id === wanted)?.id ?? null);
@@ -296,8 +296,12 @@ export function CourseworkStart() {
       if (review) await courseworkApi.requestReview({ documentId, rubricId: rubric.id, mode, ...(mine ? { declaredWords: mine } : {}) });
       router.push(`/coursework/${encodeURIComponent(documentId)}`);
     } catch (err) {
-      if (isCourseworkLimit(err)) setLimitHit(true);
-      else setError(err instanceof Error && err.message && !/fetch|network/i.test(err.message) ? err.message : t("cw.err.request"));
+      if (isCourseworkLimit(err)) {
+        setLimitHit(true);
+        courseworkApi.status().then(setStatus).catch(() => {});
+        // The month's reviews are used: the upgrade dialog (free) says so, with plans; it reports `wall.shown {reason: "grader"}`.
+        if (err instanceof Error && err.message.startsWith(PLAN_LIMIT_ERROR_PREFIX) && status?.tier === "free") announcePlanLimit(err.message);
+      } else setError(err instanceof Error && err.message && !/fetch|network/i.test(err.message) ? err.message : t("cw.err.request"));
       setBusy(false);
     }
   };

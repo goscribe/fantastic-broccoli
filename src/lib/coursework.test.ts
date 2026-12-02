@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import type { CitationsResult, MarkedResult, ReviewAllowance } from "./api/coursework";
 import {
+  afterReview,
   allowanceCopy,
   bandCells,
   bandLabel,
@@ -118,27 +119,48 @@ test("a feedback-only draft has no marks to compare", () => {
 const now = new Date("2026-11-22T18:48:00Z");
 const allowance = (o: Partial<ReviewAllowance>): ReviewAllowance => ({ tier: "pro", allowed: true, limit: 2, usedToday: 1, remainingToday: 1, reason: null, resetsAt: new Date("2026-11-23T00:00:00Z"), ...o });
 const ultra = { priceAboveProDollars: 20 };
+/** A monthly status, as the server sends it now (December, so the next reset is 1 January). */
+const month = (o: Partial<ReviewAllowance>): ReviewAllowance =>
+  allowance({ period: "month", usedThisMonth: 0, resetsAt: new Date("2027-01-01T00:00:00Z"), ...o, remainingToday: o.remainingThisMonth ?? o.remainingToday ?? 0 });
 
-test("the allowance line: reviews left, the limit, Ultra only when it is sold", () => {
-  assert.equal(allowanceCopy(allowance({}), ultra, now).line, "1 of 2 reviews left today");
-  assert.equal(allowanceCopy(allowance({ usedToday: 0, remainingToday: 2 }), ultra, now).line, "2 of 2 reviews left today");
-  const limit = allowanceCopy(allowance({ allowed: false, usedToday: 2, remainingToday: 0, reason: "daily_limit" }), ultra, now);
-  assert.equal(limit.state, "limit");
-  assert.equal(limit.line, "You've used today's 2 reviews");
-  assert.equal(limit.resets, "Your next review unlocks at midnight, in 5 h 12 min.");
-  assert.equal(limit.upsell, "Unlimited reviews with Ultra — +$20/month");
-  // Ultra not configured: the limit only says when reviews come back.
-  assert.equal(allowanceCopy(allowance({ allowed: false, usedToday: 2, remainingToday: 0, reason: "daily_limit" }), null, now).upsell, null);
+test("the allowance line: this month's reviews per plan, the limit with its reset day, Ultra only on Pro when it is sold", () => {
+  // Free: one a month.
+  assert.equal(allowanceCopy(month({ tier: "free", limit: 1, remainingThisMonth: 1 }), ultra, now).line, "1 free review left this month");
+  // Starter and Pro: "3 of 3 reviews left this month (Starter)".
+  assert.equal(allowanceCopy(month({ tier: "starter", limit: 3, remainingThisMonth: 3 }), ultra, now).line, "3 of 3 reviews left this month (Starter)");
+  assert.equal(allowanceCopy(month({ tier: "pro", limit: 10, remainingThisMonth: 7 }), ultra, now).line, "7 of 10 reviews left this month (Pro)");
+  assert.equal(allowanceCopy(month({ tier: "other", limit: 3, remainingThisMonth: 1 }), ultra, now).line, "1 of 3 reviews left this month (Exam Pass)");
+  // Free at the limit: the founder's words, the reset day (UTC), and plans.
+  const free = allowanceCopy(month({ tier: "free", limit: 1, remainingThisMonth: 0, allowed: false, reason: "monthly_limit" }), ultra, now);
+  assert.deepEqual([free.state, free.line, free.resets, free.upsell, free.upgrade], ["limit", "You've used this month's free coursework review", "It resets on 1 January.", "Upgrade for more reviews", "plans"]);
+  const starter = allowanceCopy(month({ tier: "starter", limit: 3, remainingThisMonth: 0, allowed: false, reason: "monthly_limit" }), ultra, now);
+  assert.deepEqual([starter.line, starter.resets, starter.upgrade], ["You've used this month's 3 reviews (Starter)", "They reset on 1 January.", "plans"]);
+  // Pro at the limit: Ultra when it is sold, otherwise only the reset day.
+  const pro = allowanceCopy(month({ tier: "pro", limit: 10, remainingThisMonth: 0, allowed: false, reason: "monthly_limit" }), ultra, now);
+  assert.deepEqual([pro.line, pro.upsell, pro.upgrade], ["You've used this month's 10 reviews (Pro)", "Unlimited reviews with Ultra — +$20/month", "ultra"]);
+  const proNoUltra = allowanceCopy(month({ tier: "pro", limit: 10, remainingThisMonth: 0, allowed: false, reason: "monthly_limit" }), null, now);
+  assert.deepEqual([proNoUltra.upsell, proNoUltra.upgrade], [null, null]);
   assert.equal(ultraPitch(null), null);
 });
 
-test("free is locked, Ultra is unlimited and never sold Ultra", () => {
-  assert.equal(allowanceCopy(allowance({ tier: "free", allowed: false, limit: 0, remainingToday: 0, reason: "locked" }), ultra, now).state, "locked");
-  const u = allowanceCopy(allowance({ tier: "ultra", limit: null, remainingToday: null }), ultra, now);
+test("Ultra is unlimited and never sold Ultra; its hidden daily cap says midnight", () => {
+  const u = allowanceCopy(month({ tier: "ultra", limit: null, remainingThisMonth: null, remainingToday: null }), ultra, now);
   assert.deepEqual([u.state, u.line], ["unlimited", "Unlimited reviews"]);
-  const capped = allowanceCopy(allowance({ tier: "ultra", limit: null, remainingToday: null, allowed: false, reason: "abuse_cap" }), ultra, now);
+  const capped = allowanceCopy(month({ tier: "ultra", limit: null, remainingThisMonth: null, remainingToday: null, allowed: false, reason: "abuse_cap", resetsAt: new Date("2026-11-23T00:00:00Z") }), ultra, now);
   assert.equal(capped.state, "limit");
+  assert.equal(capped.resets, "Your next review unlocks at midnight, in 5 h 12 min.");
   assert.equal(capped.upsell, null);
+  // An older server's locked free plan: a plain sentence and plans, no crown.
+  assert.equal(allowanceCopy(allowance({ tier: "free", allowed: false, limit: 0, remainingToday: 0, reason: "locked" }), ultra, now).state, "locked");
+});
+
+test("after a review: the line counts down without asking the server", () => {
+  const before = month({ tier: "free", limit: 1, remainingThisMonth: 1, usedThisMonth: 0, creditsLeft: 2 });
+  const after = afterReview(before, { remainingToday: 0, remainingThisMonth: 0, usedCredit: false, creditsLeft: 2 });
+  assert.deepEqual([after.usedThisMonth, after.remainingThisMonth, after.allowed, after.useCredit], [1, 0, true, true]);
+  assert.equal(allowanceCopy(after, ultra, now).line, "No free reviews left this month · +2 gift credits");
+  const spent = afterReview(after, { remainingToday: 0, remainingThisMonth: 0, usedCredit: true, creditsLeft: 0 });
+  assert.deepEqual([spent.usedThisMonth, spent.allowed, spent.reason], [1, false, "monthly_limit"]);
 });
 
 test("time until the reset", () => {
@@ -357,18 +379,14 @@ test("an old 13–18 of 20 result reads as 16, likely 15–17, and keeps its ban
   assert.equal(withEstimate(null), null);
 });
 
-test("free review credits: the line says how many are left, and they are used after the plan's reviews", () => {
-  // Free (or Starter) with credits: open, every review spends one.
-  const free = allowanceCopy(allowance({ tier: "free", allowed: true, limit: 0, usedToday: 0, remainingToday: 0, reason: null, creditsLeft: 5, useCredit: true }), ultra, now);
-  assert.deepEqual([free.state, free.line, free.upsell], ["credits", "5 free reviews left", null]);
-  assert.equal(allowanceCopy(allowance({ tier: "free", limit: 0, remainingToday: 0, creditsLeft: 1, useCredit: true }), ultra, now).line, "1 free review left");
-  // Pro with plan reviews left: those first, the credits said beside them.
-  assert.equal(allowanceCopy(allowance({ creditsLeft: 5, useCredit: false }), ultra, now).line, "1 of 2 reviews left today · 5 free reviews left");
-  // Pro after its 2: the next review is a credit, not the limit.
-  const pro = allowanceCopy(allowance({ usedToday: 2, remainingToday: 0, creditsLeft: 3, useCredit: true }), ultra, now);
-  assert.deepEqual([pro.state, pro.line], ["credits", "3 free reviews left"]);
-  // Out of credits on free: locked again.
-  assert.equal(allowanceCopy(allowance({ tier: "free", allowed: false, limit: 0, remainingToday: 0, reason: "locked", creditsLeft: 0, useCredit: false }), ultra, now).state, "locked");
-  // An older server (no credit fields): unchanged.
-  assert.equal(allowanceCopy(allowance({}), ultra, now).line, "1 of 2 reviews left today");
+test("gift credits: shown on top of the month's allowance, and used after it", () => {
+  // Free with gift credits: the month's free review first, the credits beside it.
+  const free = allowanceCopy(month({ tier: "free", limit: 1, remainingThisMonth: 1, creditsLeft: 2, useCredit: false }), ultra, now);
+  assert.deepEqual([free.state, free.line], ["left", "1 free review left this month · +2 gift credits"]);
+  assert.equal(allowanceCopy(month({ tier: "starter", limit: 3, remainingThisMonth: 3, creditsLeft: 1 }), ultra, now).line, "3 of 3 reviews left this month (Starter) · +1 gift credit");
+  // The month used: the next review is a credit, not the limit.
+  const pro = allowanceCopy(month({ tier: "pro", limit: 10, remainingThisMonth: 0, creditsLeft: 3, useCredit: true }), ultra, now);
+  assert.deepEqual([pro.state, pro.line], ["credits", "No reviews left this month (Pro) · +3 gift credits"]);
+  // Out of credits too: the limit.
+  assert.equal(allowanceCopy(month({ tier: "free", limit: 1, remainingThisMonth: 0, allowed: false, reason: "monthly_limit", creditsLeft: 0 }), ultra, now).state, "limit");
 });

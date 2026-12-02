@@ -66,7 +66,7 @@ function PlanCard({
   const pitched = paid && planBilling(plan) === "once" ? pitch : null;
   const storage = plan.storageLimitBytes > 0 ? [`${formatBytes(plan.storageLimitBytes)} for your notes and files`] : [];
   // Outcomes, not tokens: every line is a fact of the plan (see wall.ts paidPerks / freePerks).
-  const perks = paid ? [...paidPerks(plan, { examLine: pitched?.line ?? null }), ...storage] : [...freePerks(freeCaps), ...storage];
+  const perks = paid ? [...paidPerks(plan, { examLine: pitched?.line ?? null }), ...storage] : [...freePerks(freeCaps, undefined, plan.courseworkReviewsPerMonth), ...storage];
   return (
     <div
       id={picked ? "picked-plan" : undefined}
@@ -127,7 +127,7 @@ export default function PricingPage() {
   const [pitched, setPitched] = useState<PitchedPass | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
-  // `?plan=ultra&for=coursework` (a locked Coursework): the plan to pick, from the plans the server lists.
+  // `?plan=ultra&for=coursework` (more coursework reviews): the plan to pick, from the plans the server lists.
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [pickedFor, setPickedFor] = useState<string | null>(null);
   useEffect(() => {

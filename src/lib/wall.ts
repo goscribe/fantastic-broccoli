@@ -103,7 +103,7 @@ export type WallReason =
   | "token_limit"
   | "locked_topic"
   | "upgrade_click"
-  /** Coursework grader: locked on the plan, or its daily review limit reached. */
+  /** Coursework grader: this month's reviews are used (older servers: locked, or a daily limit). */
   | "grader"
   | "other";
 
@@ -117,6 +117,8 @@ export function wallReason(message: string | null | undefined): WallReason {
   if (/^not enough tokens\b/.test(m)) return "token_limit";
   if (/included with a plan or exam pass/.test(m)) return "locked_topic";
   if (/^coursework review limit\b/.test(m)) return "grader";
+  // "Free plan limit reached: you've used this month's free coursework review — it resets on 1 January. …"
+  if (/^free plan limit reached\b/.test(m) && /coursework review/.test(m)) return "grader";
   // "the free plan includes 2 workspaces" (lifetime) or, for the monthly caps,
   // "you've used this month's 6 free study sessions" (older servers: "includes 3 study sessions").
   if (/free plan includes \d+ (workspace|subject)/.test(m)) return "plan_limit_workspaces";
@@ -213,6 +215,13 @@ export function limitSentence(
         ? `You've used this month's ${plural(n, "free flashcard test", "free flashcard tests")} — they reset on ${day}.`
         : `The free plan includes ${plural(n, "flashcard test", "flashcard tests")}.`;
     }
+    case "grader": {
+      // "You've used this month's free coursework review — it resets on 1 January. Upgrade for more reviews."
+      const raw = message.startsWith(PLAN_LIMIT_ERROR_PREFIX) ? message.slice(PLAN_LIMIT_ERROR_PREFIX.length).replace(/^[:\s]+/, "") : message.replace(/^coursework review limit[:\s]*/i, "");
+      const text = raw.trim();
+      if (!text) return null;
+      return text.charAt(0).toUpperCase() + text.slice(1);
+    }
     default: {
       // Anything else: the server's first sentence, without the prefix or its upsell.
       const raw = message.startsWith(PLAN_LIMIT_ERROR_PREFIX)
@@ -236,16 +245,16 @@ export const SESSION_TOKEN_COST = 40;
 
 export interface PerkPlan extends PlanLabelInput {
   monthlyTokens: number;
-  /** Coursework reviews a day from the server (null = unlimited, 0 = not included); undefined on older servers. */
-  courseworkReviewsPerDay?: number | null;
+  /** Coursework reviews a calendar month from the server (null = unlimited, 0 = not included); undefined on older servers. */
+  courseworkReviewsPerMonth?: number | null;
 }
 
-/** "Coursework reviews: 2 a day" / "Unlimited coursework reviews"; null when the plan has none or the server didn't say. */
-export function courseworkPerk(perDay: number | null | undefined): string | null {
-  if (perDay === undefined) return null;
-  if (perDay === null) return "Unlimited coursework reviews";
-  if (perDay <= 0) return null;
-  return `${perDay} coursework ${perDay === 1 ? "review" : "reviews"} a day`;
+/** "3 coursework reviews a month" / "Unlimited coursework reviews"; null when the plan has none or the server didn't say. */
+export function courseworkPerk(perMonth: number | null | undefined): string | null {
+  if (perMonth === undefined) return null;
+  if (perMonth === null) return "Unlimited coursework reviews";
+  if (perMonth <= 0) return null;
+  return `${perMonth} coursework ${perMonth === 1 ? "review" : "reviews"} a month`;
 }
 
 /** "Up to 15 new study sessions a month", from the plan's monthly allowance; null when it would say nothing. */
@@ -265,8 +274,8 @@ export function sessionsPerMonth(monthlyTokens: number, cost = SESSION_TOKEN_COS
  *   by TOKEN_COSTS.GENERATION (an upload's analysis draws on the same allowance).
  * - "Our strongest AI model": InferenceInput.premium routes every activity
  *   through the strong tier for paid plans.
- * - Coursework reviews: the plan's `courseworkReviewsPerDay` from
- *   payment.getPlans (server COURSEWORK_DAILY_REVIEWS).
+ * - Coursework reviews: the plan's `courseworkReviewsPerMonth` from
+ *   payment.getPlans (server COURSEWORK_MONTHLY_REVIEWS).
  * The last line is how the plan is paid, which is what really separates a
  * subscription from the pass.
  */
@@ -280,9 +289,9 @@ export function paidPerks(plan: PerkPlan, opts: { examLine?: string | null } = {
     "Unlimited flashcard tests",
     "Our strongest AI model on every activity",
   ];
-  // Unlimited reviews are what Ultra is for, so that line leads its list; a daily number sits with the rest.
-  const coursework = courseworkPerk(plan.courseworkReviewsPerDay);
-  if (coursework && plan.courseworkReviewsPerDay === null) perks.unshift(coursework);
+  // Unlimited reviews are what Ultra is for, so that line leads its list; a monthly number sits with the rest.
+  const coursework = courseworkPerk(plan.courseworkReviewsPerMonth);
+  if (coursework && plan.courseworkReviewsPerMonth === null) perks.unshift(coursework);
   else if (coursework) perks.push(coursework);
   if (billing === "once") {
     if (opts.examLine) perks.push(opts.examLine);
@@ -293,12 +302,17 @@ export function paidPerks(plan: PerkPlan, opts: { examLine?: string | null } = {
   return perks;
 }
 
-/** The free plan's own list (FREE_TIER_CAPS and the daily Quick 5s). */
-export function freePerks(caps: FreeCaps, quickFivesPerDay = FREE_QUICK_FIVES_PER_DAY): string[] {
+/**
+ * The free plan's own list (FREE_TIER_CAPS, the daily Quick 5s, and the
+ * free plan's coursework reviews from payment.getPlans when the server says).
+ */
+export function freePerks(caps: FreeCaps, quickFivesPerDay = FREE_QUICK_FIVES_PER_DAY, courseworkReviewsPerMonth?: number | null): string[] {
+  const coursework = courseworkReviewsPerMonth ? courseworkPerk(courseworkReviewsPerMonth) : null;
   return [
     plural(caps.workspaces, "subject", "subjects"),
     `${plural(caps.studySessions, "full study session", "full study sessions")} and ${plural(caps.flashcardTests, "flashcard test", "flashcard tests")} a month, fresh on the 1st`,
     `${quickFives(quickFivesPerDay)} every day`,
+    ...(coursework ? [coursework] : []),
   ];
 }
 

@@ -22,6 +22,7 @@ import {
   type ReviewMode,
 } from "./grader";
 import { rpc } from "./study-session";
+import { PLAN_LIMIT_ERROR_PREFIX } from "./plan-limit";
 import { waitForRead, type ReadStatus } from "../coursework-read";
 import { withEstimate } from "../coursework";
 
@@ -44,7 +45,8 @@ export type {
 export type GraderStatus = Status & { chat?: boolean; chatLimit?: number | null; chatUsedToday?: number; chatRemainingToday?: number };
 export type GraderPlanTier = Status["tier"];
 /** The allowance part of the status (server limits.ts ReviewAllowance). */
-export type ReviewAllowance = Pick<Status, "tier" | "allowed" | "limit" | "usedToday" | "remainingToday" | "reason" | "resetsAt"> & Partial<Pick<Status, "creditsLeft" | "useCredit">>;
+export type ReviewAllowance = Pick<Status, "tier" | "allowed" | "limit" | "usedToday" | "remainingToday" | "reason" | "resetsAt"> &
+  Partial<Pick<Status, "creditsLeft" | "useCredit" | "period" | "usedThisMonth" | "remainingThisMonth">>;
 export type RubricSummary = GraderRubric;
 export type RubricCriterion = GraderRubric["criteria"][number];
 /** A rubric without its criteria: what a review carries. */
@@ -117,11 +119,20 @@ export type Review = GraderReview & { stage?: ReviewStage | null; /** The draft 
 /** Ultra costs this much more than Pro a month (server ULTRA_PRICE_ABOVE_PRO_USD). */
 export const ULTRA_PRICE_ABOVE_PRO_USD = 20;
 
-/** The server's refusal when the plan has no reviews left (COURSEWORK_LIMIT_PREFIX). */
+/** The server's refusal that is not an upgrade moment: Ultra's hidden daily cap, or (older servers) no reviews on the plan. */
 export const COURSEWORK_LIMIT_PREFIX = "Coursework review limit";
 
+/**
+ * A review refused by the plan: this month's reviews are used ("Free plan
+ * limit reached: you've used this month's free coursework review — …", the
+ * upgrade moment) or Ultra's hidden daily cap (COURSEWORK_LIMIT_PREFIX).
+ */
 export function isCourseworkLimit(err: unknown): boolean {
-  return err instanceof Error && err.message.startsWith(COURSEWORK_LIMIT_PREFIX);
+  return err instanceof Error && isCourseworkLimitMessage(err.message);
+}
+
+export function isCourseworkLimitMessage(message: string): boolean {
+  return message.startsWith(COURSEWORK_LIMIT_PREFIX) || (message.startsWith(PLAN_LIMIT_ERROR_PREFIX) && /coursework review/i.test(message));
 }
 
 /** The server has no coursework router (an older deploy): the feature stays hidden. */

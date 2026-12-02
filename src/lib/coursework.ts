@@ -1,7 +1,7 @@
 /**
  * The coursework grader's words and sums, kept pure so they can be tested:
  * how a mark band is written and drawn, how two drafts compare, what the
- * daily allowance says, how many words a piece has, which citation issues
+ * monthly allowance says, how many words a piece has, which citation issues
  * there are, and where a quoted passage sits in the student's text.
  *
  * PRESENTATION ONLY. Nothing here decides a mark, an allowance or a price.
@@ -287,48 +287,115 @@ export function timeUntil(target: string | Date, now: Date): string {
   return m === 0 ? `in ${h} h` : `in ${h} h ${m} min`;
 }
 
-/** credits: the plan has no reviews left today (or none at all) and the next review spends a free credit. */
+/** credits: this month's plan reviews are used and the next review spends a gift credit. locked: an older server's plan without reviews. */
 export type AllowanceState = "locked" | "unlimited" | "left" | "credits" | "limit";
 
 export interface AllowanceCopy {
   state: AllowanceState;
-  /** The quiet line beside the button: "1 of 2 reviews left today". */
+  /** The quiet line beside the button: "1 free review left this month", "3 of 3 reviews left this month (Starter)". */
   line: string;
-  /** Limit reached: when the next review unlocks. */
+  /** Limit reached: when the next review unlocks ("It resets on 1 January."). */
   resets: string | null;
-  /** Limit reached and Ultra is sold: "Unlimited reviews with Ultra — +$20/month". */
+  /** Limit reached: why to upgrade ("Upgrade for more reviews", or Ultra's pitch on Pro when it is sold). */
   upsell: string | null;
+  /** Limit reached: where the upgrade goes. "plans": the pricing page; "ultra": Ultra (Pro only, when it is sold). */
+  upgrade: "plans" | "ultra" | null;
 }
 
 export function ultraPitch(ultra: UltraOffer | null | undefined): string | null {
   return ultra ? `Unlimited reviews with Ultra — +$${ultra.priceAboveProDollars}/month` : null;
 }
 
+/** The paid plan named after its numbers: "(Starter)". */
+const PLAN_LABEL: Partial<Record<ReviewAllowance["tier"], string>> = { starter: "Starter", pro: "Pro", other: "Exam Pass" };
+
+/** "1 December": the reset day of a monthly allowance (the server counts UTC months). */
+export function monthResetDay(at: Date | string): string | null {
+  const d = new Date(at);
+  if (Number.isNaN(d.getTime())) return null;
+  return d.toLocaleDateString("en-GB", { day: "numeric", month: "long", timeZone: "UTC" });
+}
+
+/** Plan reviews left this month (older servers: the `remainingToday` field). */
+function leftThisMonth(a: ReviewAllowance): number {
+  return Math.max(0, a.remainingThisMonth ?? a.remainingToday ?? 0);
+}
+
 /**
- * What the student reads about today's reviews. Ultra is mentioned only when
- * it is configured and only at the limit; a limit without Ultra just says when
- * reviews come back.
+ * "1 free review left this month" (Free), "3 of 3 reviews left this month
+ * (Starter)", "No free reviews left this month" once they are used.
+ */
+export function monthLine(a: ReviewAllowance): string {
+  const n = a.limit ?? 0;
+  const left = leftThisMonth(a);
+  if (a.tier === "free") {
+    if (left <= 0) return "No free reviews left this month";
+    return n <= 1 ? `${left} free review left this month` : `${left} of ${n} free reviews left this month`;
+  }
+  const plan = PLAN_LABEL[a.tier];
+  const tail = plan ? ` (${plan})` : "";
+  if (left <= 0) return `No reviews left this month${tail}`;
+  return `${left} of ${n} ${n === 1 ? "review" : "reviews"} left this month${tail}`;
+}
+
+/**
+ * What the student reads about this month's reviews, with gift credits on top
+ * ("1 free review left this month · +2 gift credits"). At the limit: what was
+ * used, the reset day, and the way to more reviews (Ultra only on Pro, and
+ * only when it is sold). Ultra's hidden daily cap says when it comes back.
  */
 export function allowanceCopy(a: ReviewAllowance, ultra: UltraOffer | null | undefined, now: Date): AllowanceCopy {
-  // Free review credits (server limits.ts): spent only after the plan's reviews for the day.
-  const free = creditsLine(creditsLeft(a));
-  if (a.allowed && a.useCredit && free) return { state: "credits", line: free, resets: null, upsell: null };
-  if (a.reason === "locked" || (a.limit !== null && a.limit <= 0)) {
-    return { state: "locked", line: "Coursework reviews are part of Pro", resets: null, upsell: null };
+  const gift = creditsLine(creditsLeft(a));
+  const withGift = (line: string) => (gift ? `${line} · ${gift}` : line);
+  if (a.reason === "locked" || (a.limit !== null && a.limit <= 0 && !a.allowed)) {
+    return { state: "locked", line: "Coursework reviews aren't on your plan", resets: null, upsell: null, upgrade: "plans" };
   }
-  if (a.limit === null && a.allowed) return { state: "unlimited", line: free ? `Unlimited reviews · ${free}` : "Unlimited reviews", resets: null, upsell: null };
-  const left = a.remainingToday ?? 0;
-  if (a.allowed && left > 0) {
-    const today = `${left} of ${a.limit} ${a.limit === 1 ? "review" : "reviews"} left today`;
-    return { state: "left", line: free ? `${today} · ${free}` : today, resets: null, upsell: null };
+  if (a.limit === null) {
+    if (a.allowed) return { state: "unlimited", line: withGift("Unlimited reviews"), resets: null, upsell: null, upgrade: null };
+    // Ultra's hidden cap: never sold anything, back at local midnight.
+    return { state: "limit", line: "That's a lot of reviews for one day", resets: `Your next review unlocks at midnight, ${timeUntil(a.resetsAt, now)}.`, upsell: null, upgrade: null };
   }
-  const resets = `Your next review unlocks at midnight, ${timeUntil(a.resetsAt, now)}.`;
+  if (a.allowed) return { state: a.useCredit ? "credits" : "left", line: withGift(monthLine(a)), resets: null, upsell: null, upgrade: null };
+  const n = a.limit;
+  const plan = PLAN_LABEL[a.tier];
+  const used =
+    a.tier === "free"
+      ? n === 1
+        ? "You've used this month's free coursework review"
+        : `You've used this month's ${n} free coursework reviews`
+      : `You've used this month's ${n} ${n === 1 ? "review" : "reviews"}${plan ? ` (${plan})` : ""}`;
+  const day = monthResetDay(a.resetsAt);
+  const resets = day ? `${n === 1 ? "It resets" : "They reset"} on ${day}.` : null;
+  if (a.tier === "pro") {
+    const pitch = ultraPitch(ultra);
+    return { state: "limit", line: used, resets, upsell: pitch, upgrade: pitch ? "ultra" : null };
+  }
+  return { state: "limit", line: used, resets, upsell: "Upgrade for more reviews", upgrade: "plans" };
+}
+
+/**
+ * The status after a review was accepted (the response says what is left),
+ * so the line beside the button is right without asking the server again.
+ */
+export function afterReview<T extends ReviewAllowance>(
+  s: T,
+  out: { remainingToday: number | null; remainingThisMonth?: number | null; usedCredit?: boolean; creditsLeft?: number },
+): T {
+  const remaining = out.remainingThisMonth !== undefined ? out.remainingThisMonth : out.remainingToday;
+  const credits = out.creditsLeft ?? s.creditsLeft ?? 0;
+  if (s.limit === null || remaining === null) return { ...s, creditsLeft: credits };
+  const allowed = remaining > 0 || credits > 0;
+  const used = (s.usedThisMonth ?? s.usedToday) + (out.usedCredit ? 0 : 1);
   return {
-    state: "limit",
-    line: a.limit === null ? "That's a lot of reviews for one day" : `You've used today's ${a.limit} ${a.limit === 1 ? "review" : "reviews"}`,
-    resets,
-    // Someone already on Ultra (the hidden cap) is never sold Ultra.
-    upsell: a.tier === "ultra" ? null : ultraPitch(ultra),
+    ...s,
+    usedThisMonth: used,
+    usedToday: used,
+    remainingThisMonth: remaining,
+    remainingToday: remaining,
+    creditsLeft: credits,
+    useCredit: remaining <= 0 && credits > 0,
+    allowed,
+    reason: allowed ? null : "monthly_limit",
   };
 }
 
