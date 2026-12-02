@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Camera, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, ClipboardPaste, PenLine, Upload } from "lucide-react";
 import { createWorkspace, deleteWorkspace } from "@/lib/api/workspace";
 import { addPastedText, analyzeFiles } from "@/lib/api/materials";
 import { UploadStage, useReliableUpload } from "@/components/upload/reliable-upload";
@@ -13,13 +13,12 @@ import { toastError } from "@/lib/toast";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
 import { WaitScreen } from "@/components/ui/wait-screen";
-import { Mascot } from "@/components/rewards/mascot";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/first-run";
 import "@/lib/i18n/courses";
 import "@/app/design/design.css";
 import { CoursePicker, loadCourse, loadCourses } from "@/components/courses/course-picker";
-import { QuickCourses } from "@/components/onboarding/quick-courses";
+import { CourseFirst } from "@/components/onboarding/course-first";
 import { AddSubject } from "@/components/onboarding/add-subject";
 import { startPickedTopics } from "@/components/courses/use-start-topic";
 import { coursesApi, type CatalogTopic, type Course, type CourseLevel, type CourseSummary } from "@/lib/api/courses";
@@ -38,28 +37,36 @@ import {
 } from "@/lib/first-run";
 import type { ExamBoard } from "@/types";
 import { prepareStart } from "@/lib/start-step-client";
-import { useDaypart } from "@/lib/use-daypart";
+import { quietFirstSession } from "@/lib/start-check-client";
+import { FIRST_SESSION_DEFAULTS } from "@/lib/course-first";
+import { earlyInput, settleWithin, wantsEarlyStart } from "@/lib/start-early";
+import { depthToApi, studySessionApi } from "@/lib/api/study-session";
 
-/** "start" is the screen itself (the question, the search, the likely courses); the others open from its quiet links. */
+/** "start" is the screen itself ("Pick your course", or "Add a subject"); the others open from its secondary options. */
 type Mode = "start" | "course" | "upload" | "paste";
 type Busy = "uploading" | "saving" | "building" | null;
 
 /** One "viewed" per page load, however often the screen remounts. */
 let viewedTracked = false;
 
-/** The text links under the tiles: the other ways in, kept quiet. */
+/** Quiet text links (the topic picker, "Not your course? Change"). */
 const quietLink =
   "flex min-h-11 items-center text-ui font-bold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground";
 
 /**
  * First screen after signup, home for anyone without a subject, and "New
- * subject" later: "What are you studying?" Its one job is a first question,
- * fast. A search over courses and topics, and under it the few courses this
- * student most likely takes as tiles: tapping one starts 5 questions on that
- * course's first topic, with no level, unit or topic to choose first.
- * Anything typed that matches nothing starts on exactly that. The whole
- * catalog (units and topics picked by hand), upload (one-tap camera on
- * phones) and paste are quiet links under the tiles.
+ * subject" later. Its one job is a first question, fast: "Pick your course".
+ * The catalogue's courses as big tiles, one board at a time (the student's
+ * board guessed), with a search over courses and topics: tapping a tile
+ * starts 5 questions on that course's first topic, with no level, unit or
+ * topic to choose first. Anything typed that matches nothing starts on
+ * exactly that. Under the tiles, the clear second way in: "Or use your own
+ * notes" (upload, with a one-tap camera on phones; paste; type a topic).
+ * Picking units and topics by hand (and IB SL/HL) is a quiet link.
+ *
+ * Nothing is asked before the first question of a brand-new student's first
+ * session: no length, no "practice or just study?", no confidence, no paper
+ * (FIRST_SESSION_DEFAULTS). Those come from the second session on.
  *
  * "Add a subject" later (`context="new_subject"`) is a different first view:
  * the whole catalogue next to "use your own notes" (see AddSubject). A course
@@ -92,8 +99,9 @@ export function FirstRun({
 }) {
   const { t } = useI18n();
   const router = useRouter();
-  const daypart = useDaypart();
   const firstRun = context === "first_run";
+  /** A first run's first session starts without the start step, and its wait screen does not ask the confidence. */
+  const quiet = firstRun;
   /** First-run funnel events only from the first run itself, so adding a subject later doesn't skew them. */
   const track = useCallback<typeof trackFunnel>(
     (event, props, workspaceId) => {
@@ -121,6 +129,7 @@ export function FirstRun({
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
+  const searchRef = useRef<HTMLInputElement>(null);
   const started = useRef(false);
   /** "Change" was tapped while the known course's session was being made. */
   const autoCancelled = useRef(false);
@@ -164,21 +173,28 @@ export function FirstRun({
     throw new Error(t("firstRun.errorStart"));
   };
 
+  /** Where a session was just started: the first session of a first run asks nothing more. */
+  const quietFrom = (workspaceId: string) => {
+    if (quiet) quietFirstSession(`subject:${workspaceId}`);
+  };
+
   const openSession = async (
     workspaceId: string,
     title: string,
     option: FirstRunOption,
     extra: { topics?: string; examBoard?: ExamBoard } = {},
   ) => {
-    // First session: ask how long first (a long answer makes it a full plan).
-    const input = await prepareStart({
-      workspaceId,
-      title,
-      depth: "light" as const,
-      durationMinutes: 15,
-      quickStart: true,
-      ...extra,
-    });
+    const base = { workspaceId, title, ...FIRST_SESSION_DEFAULTS, ...extra };
+    // A first run starts with the defaults; adding a subject later asks how long first (a long answer makes it a full plan).
+    // With no start step to open it, the first run asks for the pregenerated Quick 5 itself, as soon as the material
+    // is in (lib/start-early.ts), and the create below claims it instead of writing a second one.
+    const early =
+      quiet && wantsEarlyStart(base)
+        ? studySessionApi.pregenerate({ ...earlyInput(base), depth: depthToApi[base.depth] } as Parameters<typeof studySessionApi.pregenerate>[0])
+        : null;
+    const input = quiet ? base : await prepareStart(base);
+    await settleWithin(early);
+    quietFrom(workspaceId);
     setBusy("building");
     const session = await createStudySessionQuietly(input);
     track("first_run.session_requested", { option }, workspaceId);
@@ -315,6 +331,7 @@ export function FirstRun({
         const { sessionId } = await coursesApi.startTopic({ courseId: course.id, topicId: first.id, ...(level ? { level } : {}) });
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
         if (attached > 0) track("notes.attached_session_started", { from: "first_run", courseId: course.id, noteCount: attached }, workspaceId);
+        quietFrom(workspaceId);
         router.push(`/workspace/${workspaceId}/session/${sessionId}`);
       },
       t("course.errorStart"),
@@ -336,6 +353,7 @@ export function FirstRun({
         });
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
+        quietFrom(workspaceId);
         router.push(`/workspace/${workspaceId}/session/${sessionId}`);
       },
       t("course.errorStart"),
@@ -348,10 +366,10 @@ export function FirstRun({
    * session's own `quick5.started` then carries the time since this screen
    * was first shown, which is the time to the first question.
    *
-   * Nothing is asked before the start: "How confident are you?" is asked on
-   * the Quick 5's wait screen while its questions are written.
+   * Nothing is asked before the start, and in a first run not on the wait
+   * screen either ("How confident are you?" waits for the second session).
    */
-  const startLikely = (summary: CourseSummary) => {
+  const startLikely = (summary: CourseSummary, hasSubject = false) => {
     void run(
       "curriculum",
       async () => {
@@ -362,9 +380,13 @@ export function FirstRun({
         if (!first) throw new Error(t("course.errorStart"));
         setBusy("building");
         setMaking(`${course.title} · ${first.topic.name}`);
+        // A course they already have a subject for: its Quick 5 can be pregenerated and claimed by the start
+        // (lib/start-early.ts). A brand-new course has no subject yet, so the start itself writes it.
+        if (quiet && hasSubject) await settleWithin(coursesApi.pregenerateTopic({ courseId: course.id, topicId: first.topic.id }));
         const { workspaceId, sessionId } = await coursesApi.startTopic({ courseId: course.id, topicId: first.topic.id });
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum", courseId: course.id, durationMs: Date.now() - tappedAt }, workspaceId);
+        quietFrom(workspaceId);
         router.push(`/workspace/${workspaceId}/session/${sessionId}`);
       },
       t("course.errorStart"),
@@ -422,6 +444,7 @@ export function FirstRun({
         emitTreeChanged();
         rememberAutoSession(workspaceId, sessionId);
         track("first_run.session_requested", { option: "curriculum", courseId: course.id, durationMs: Date.now() - at }, workspaceId);
+        quietFrom(workspaceId);
         router.push(`/workspace/${workspaceId}/session/${sessionId}`);
       },
       t("course.errorStart"),
@@ -466,15 +489,20 @@ export function FirstRun({
     void run(
       "curriculum",
       async () => {
-        // "How long?" is asked (a learner's first sessions) while the picker is still on screen.
-        const { workspaceId, sessionId } = await startPickedTopics({ courseId: course.id, topicIds: topics.map((x) => x.id), level }, () => setBusy("building"));
+        // "How long?" is asked (a learner's first sessions) while the picker is still on screen; not in a first run.
+        const { workspaceId, sessionId } = await startPickedTopics({ courseId: course.id, topicIds: topics.map((x) => x.id), level }, () => setBusy("building"), !quiet);
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
+        quietFrom(workspaceId);
         router.push(`/workspace/${workspaceId}/session/${sessionId}`);
       },
       t("course.errorStart"),
     );
   };
+
+  /** "Or use your own notes": secondary, so outlined; icon over a short label so three fit a phone's width. */
+  const ownButton =
+    "flex min-h-[64px] flex-col items-center justify-center gap-1 rounded-[var(--r-button)] border border-border-strong bg-card px-1.5 py-2 text-center text-small font-bold leading-tight text-foreground transition-colors hover:border-foreground lg:min-h-12 lg:flex-row lg:justify-start lg:gap-2.5 lg:px-3.5 lg:text-left";
 
   const primaryButton =
     "btn-chunky inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-accent px-5 text-[16px] font-extrabold text-white hover:bg-accent-dim disabled:opacity-50";
@@ -484,7 +512,7 @@ export function FirstRun({
 
   return (
     <div className="flex min-h-full w-full shrink-0 flex-col items-center bg-white px-4 pb-10 pt-2 sm:px-6 sm:pt-4">
-      <div className={cn("w-full animate-fade-up", !firstRun && mode === "start" && !waiting ? "max-w-[1080px]" : "max-w-[720px]")}>
+      <div className={cn("w-full animate-fade-up", mode === "start" && !waiting ? (firstRun ? "max-w-[720px] lg:max-w-[1040px]" : "max-w-[1080px]") : "max-w-[720px]")}>
         {resolving && !waiting && <div className="min-h-[50dvh]" aria-busy="true" />}
         {busy === "uploading" && (
           <UploadStage
@@ -528,43 +556,53 @@ export function FirstRun({
               </div>
             </>
           ) : mode === "start" ? (
-            <>
-              {/* The scene for the student's time of day, compact, with the cat: picture only, the words sit under it on white. */}
-              <div aria-hidden className="hero-card relative isolate h-[var(--banner-band)] overflow-hidden rounded-[var(--r-panel)] border border-border">
-                <div className="hero-field absolute inset-0 -z-10" />
-                <div className="absolute right-[7%] top-[18px] h-[86px]">
-                  <span className="hero-field__ground" />
-                  <Mascot pose={daypart === "late" ? "sleep" : "wave"} className={cn("h-full", daypart !== "late" && "cat-wiggle")} priority />
+            // From a laptop up, their own notes sit beside the courses; on a phone, under them.
+            <div className="lg:grid lg:grid-cols-[minmax(0,1fr)_280px] lg:items-start lg:gap-8">
+              <div className="min-w-0">
+                {firstName && <p className="mt-3 text-small font-semibold text-muted-foreground sm:mt-5">{t("firstRun.hi").replace("{name}", firstName)}</p>}
+                <h1 className={cn("text-[28px] font-extrabold leading-tight tracking-tight sm:text-[32px]", firstName ? "mt-0.5" : "mt-3 sm:mt-5")}>
+                  {t("firstRun.courseTitle")}
+                </h1>
+                <p className="mt-1 text-ui text-muted-foreground">{t("firstRun.courseLead")}</p>
+                <div className="mt-4">
+                  <CourseFirst ref={searchRef} lead={lead} busyCourseId={busyCourseId} onStartCourse={startLikely} onStartTopic={startCourse} onFreeTopic={startTopic} />
                 </div>
+                <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-1 hidden text-small lg:flex")}>
+                  {t("firstRun.pickByHand")}
+                </button>
               </div>
-              {firstName && <p className="mt-5 text-small font-semibold text-muted-foreground">{t("firstRun.hi").replace("{name}", firstName)}</p>}
-              <h1 className={cn("text-[26px] font-extrabold leading-tight tracking-tight sm:text-[30px]", firstName ? "mt-0.5" : "mt-5")}>
-                {t("firstRun.title")}
-              </h1>
-              <p className="mt-1.5 text-ui text-muted-foreground">{t("firstRun.lead")}</p>
-              <div className="mt-4">
-                <QuickCourses
-                  lead={lead}
-                  busyCourseId={busyCourseId}
-                  onStartCourse={startLikely}
-                  onStartTopic={startCourse}
-                  onFreeTopic={startTopic}
-                  onAllCourses={(count) => (
-                    <div className="mt-3 flex flex-wrap items-center gap-x-6">
-                      <button type="button" onClick={() => pickMode("course")} className={quietLink}>
-                        {count ? t("firstRun.allCourses").replace("{count}", String(count)) : t("firstRun.allCoursesPlain")}
-                      </button>
-                      <button type="button" onClick={() => pickMode("upload")} className={quietLink}>
-                        {t("firstRun.optUpload")}
-                      </button>
-                      <button type="button" onClick={() => pickMode("paste")} className={quietLink}>
-                        {t("firstRun.optPaste")}
-                      </button>
-                    </div>
-                  )}
-                />
-              </div>
-            </>
+              {/* The second way in, plainly there beside or under the courses: their own notes. */}
+              <section aria-labelledby="first-run-own" className="mt-5 rounded-[var(--r-panel)] border border-border p-3.5 sm:p-4 lg:sticky lg:top-4 lg:mt-[124px]">
+                <h2 id="first-run-own" className="text-ui font-extrabold">
+                  {t("firstRun.ownNotes")}
+                </h2>
+                <div className="mt-2.5 grid grid-cols-3 gap-2 lg:grid-cols-1">
+                  <button type="button" onClick={() => pickMode("upload")} className={ownButton}>
+                    <Upload className="size-[18px]" aria-hidden />
+                    {t("firstRun.optUpload")}
+                  </button>
+                  <button type="button" onClick={() => pickMode("paste")} className={ownButton}>
+                    <ClipboardPaste className="size-[18px]" aria-hidden />
+                    {t("firstRun.optPaste")}
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      const el = searchRef.current;
+                      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+                      el?.focus({ preventScroll: true });
+                    }}
+                    className={ownButton}
+                  >
+                    <PenLine className="size-[18px]" aria-hidden />
+                    {t("firstRun.optTopic")}
+                  </button>
+                </div>
+              </section>
+              <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-2 text-small lg:hidden")}>
+                {t("firstRun.pickByHand")}
+              </button>
+            </div>
           ) : (
             <div className="mx-auto w-full max-w-[560px]">
               <button

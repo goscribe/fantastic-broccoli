@@ -7,7 +7,7 @@ import { emitTreeChanged } from "@/lib/tree-events";
 import { toastError } from "@/lib/toast";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/courses";
-import { prepareTopicStart } from "@/lib/start-step-client";
+import { prepareTopicStart, type TopicStart } from "@/lib/start-step-client";
 import { MAX_SELECTED_TOPICS, mixedSessionMinutes } from "@/lib/topic-select";
 
 /**
@@ -20,12 +20,14 @@ export async function startPickedTopics(
   input: { courseId: string; topicIds: string[]; level?: CourseLevel; /** Topic names by id, for the start step's title. */ topicNames?: Record<string, string> },
   /** Called once the length is settled and the session is being made. */
   onBuilding?: () => void,
+  /** False for a brand-new student's first session: nothing is asked, the defaults apply (see lib/course-first). */
+  ask = true,
 ): Promise<{ workspaceId: string; sessionId: string }> {
   const topicIds = input.topicIds.slice(0, MAX_SELECTED_TOPICS);
   const several = topicIds.length > 1;
   // One screen, before anything is made: how long (several topics, a learner's first sessions), practice or
   // just study, and how confident they are (once per course).
-  const step = await prepareTopicStart({
+  const step: TopicStart = !ask ? { started: () => {} } : await prepareTopicStart({
     courseId: input.courseId,
     topics: topicIds.map((id) => ({ id, name: input.topicNames?.[id] ?? "" })),
     quickStart: !several,
