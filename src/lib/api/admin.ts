@@ -621,7 +621,7 @@ export interface RatingStats {
 
 export interface FeedbackResponse {
   id: string;
-  kind: "GENERAL" | "CANCEL";
+  kind: "GENERAL" | "CANCEL" | "why_inactive";
   reason: string | null;
   answers: Record<string, string>;
   contactOk: boolean;
@@ -1122,7 +1122,7 @@ export const adminApi = {
 
   getRatingStats: () => rpc<RatingStats>("admin.getRatingStats", "query", undefined),
 
-  listFeedback: (input: { kind?: "GENERAL" | "CANCEL"; limit?: number }) =>
+  listFeedback: (input: { kind?: "GENERAL" | "CANCEL" | "why_inactive"; limit?: number }) =>
     rpc<FeedbackList>("admin.listFeedback", "query", input),
 
   listRenderReports: (input: { resolved?: boolean; limit?: number }) =>

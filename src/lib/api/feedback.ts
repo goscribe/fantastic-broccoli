@@ -31,3 +31,9 @@ export const feedbackApi = {
     contactOk: boolean;
   }) => rpc<{ id: string }>("feedback.submit", "mutation", input),
 };
+
+/** feedback.answerWhyInactive: one tap in the "Why didn't you use Scribe?" email (no login; the link's token says who). */
+export const whyInactiveApi = {
+  answer: (input: { token: string; answer: import("../why-inactive").WhyInactiveAnswer; comment?: string; contactOk?: boolean }) =>
+    rpc<{ firstName: string | null; answer: string; hasComment: boolean }>("feedback.answerWhyInactive", "mutation", input),
+};
