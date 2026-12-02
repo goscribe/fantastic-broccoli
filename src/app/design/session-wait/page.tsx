@@ -4,6 +4,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { MessageSquare, X } from "lucide-react";
 import { SessionBuildWait } from "@/components/session/build-wait";
+import { HandoffWait } from "@/components/session/handoff-wait";
 import type { BuildStageProps } from "@/components/session/build-stage";
 import type { QuizApi } from "@/components/session/precheck";
 import type { WaitConfidenceState } from "@/components/session/wait-confidence";
@@ -19,6 +20,9 @@ import type { ApiWarmupQuestion } from "@/lib/api/study-session";
  *   ?state=warmup      mid-build, the warm-up questions that follow a Skip
  *   ?state=done        everything written ("Finishing up"); answer the check to see its results
  *   ?state=confidence  mid-build, the "How confident are you" question instead
+ *   ?state=upload      the one wait after an upload: the notes being read and the Quick 5 written
+ *                      (pregenerated during the start step), with a warm-up question to answer meanwhile
+ *   ?state=handoff     the session page while it loads right after a start (no skeleton)
  * Answers: option 1 is right in every fixture.
  */
 const PLANNED = [
@@ -58,6 +62,33 @@ const BUILD: Record<"mid" | "done", BuildStageProps> = {
     hint: HINT,
   },
 };
+
+/** A Quick 5 on uploaded notes: the upload is being read; the questions follow (one view for both). */
+const UPLOAD_BUILD: BuildStageProps = {
+  title: "Cell biology notes",
+  pct: 0.18,
+  label: "Reading your notes: 0 of 1",
+  stageIndex: 0,
+  stageCount: 5,
+  hint: "This takes about a minute. Your session opens by itself.",
+  nextLabel: "What happens next",
+  nextSteps: [
+    { label: "Reading your notes: 0 of 1", state: "now" },
+    { label: "Writing your questions", state: "todo" },
+    { label: "Opening your session", state: "todo" },
+  ],
+};
+
+const UPLOAD_WARMUP: ApiWarmupQuestion[] = [
+  {
+    question: "Which organelle releases most of the cell's energy in aerobic respiration?",
+    options: ["Mitochondrion", "Ribosome", "Golgi apparatus", "Nucleus"],
+    correctIndex: 0,
+    explanation: "Aerobic respiration's later stages happen in the mitochondria.",
+    topic: "Cell organelles",
+    unseen: true,
+  },
+];
 
 const item = (topic: number, n: number, question: string, options: string[]): PrecheckItem => ({
   artifactId: `fixture-${topic}`,
@@ -127,6 +158,7 @@ const API: Record<string, QuizApi> = {
   check: { precheck: () => wait(TOPICS), answer, warmup: () => wait([]) },
   none: { precheck: () => wait([]), answer, warmup: () => wait([]) },
   warmup: { precheck: () => wait([]), answer, warmup: () => wait(WARMUP) },
+  upload: { precheck: () => wait([]), answer, warmup: () => wait(UPLOAD_WARMUP) },
 };
 
 const noop = () => {};
@@ -141,8 +173,9 @@ const CONFIDENCE: WaitConfidenceState = {
 
 function Inner() {
   const state = useSearchParams().get("state") ?? "quiz";
-  const build = BUILD[state === "done" ? "done" : "mid"];
-  const api = state === "skipped" || state === "nomatch" ? API.none : state === "warmup" ? API.warmup : API.check;
+  if (state === "handoff") return <HandoffWait handoff={{ title: "Cell biology notes", quickStart: true, at: 0 }} onClose={noop} />;
+  const build = state === "upload" ? UPLOAD_BUILD : BUILD[state === "done" ? "done" : "mid"];
+  const api = state === "skipped" || state === "nomatch" ? API.none : state === "warmup" ? API.warmup : state === "upload" ? API.upload : API.check;
   return (
     // The session page's own frame (page.tsx, new UI): top bar, then the scrolling column.
     <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background">
@@ -160,7 +193,7 @@ function Inner() {
         </div>
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 sm:px-10 sm:pt-6" data-scroll-column>
           <div className="mx-auto w-full max-w-2xl">
-            <SessionBuildWait key={state} build={build} workspaceId="fixture-workspace" focus={TITLE} api={api} confidence={state === "confidence" ? CONFIDENCE : undefined} />
+            <SessionBuildWait key={state} build={build} workspaceId="fixture-workspace" focus={state === "upload" ? build.title : TITLE} api={api} confidence={state === "confidence" ? CONFIDENCE : undefined} />
           </div>
         </div>
       </div>

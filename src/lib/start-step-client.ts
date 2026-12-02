@@ -13,7 +13,9 @@
  * return the input as it was.
  */
 import { useSyncExternalStore } from "react";
-import { rpc } from "@/lib/api/study-session";
+import { depthToApi, rpc, studySessionApi } from "@/lib/api/study-session";
+import { coursesApi } from "@/lib/api/courses";
+import { earlyInput, settleWithin, wantsEarlyStart } from "@/lib/start-early";
 import { materialName } from "@/lib/start-check";
 import { ratedRecently, rememberRated, rememberSkip, startCheckSkipped } from "@/lib/start-check-client";
 import { initialStudyMinutes, rememberStudyMinutes, studyLengthDue } from "@/lib/study-length-client";
@@ -87,6 +89,12 @@ async function ask(input: {
   askLength: boolean;
   /** Already rated from this browser (see ratedRecently): the confidence is not asked again. */
   rated?: () => boolean;
+  /**
+   * Start early (lib/start-early.ts): called as the screen opens, so the
+   * session is being written while it is answered. Awaited (briefly) before
+   * returning, so the create that follows claims it instead of racing it.
+   */
+  early?: () => Promise<unknown>;
 }): Promise<{ answer: StartStepAnswer | null; options: StartOptions | null; skipped: boolean }> {
   const none = { answer: null, options: null, skipped: false };
   if (typeof window === "undefined") return none;
@@ -97,6 +105,8 @@ async function ask(input: {
   // One screen at a time: a second start while it is open settles the first as skipped.
   if (pending) pending.resolve(null);
   const names = (asks.confidence && options ? input.topicNames?.(options.askTopicIds) : null) ?? [];
+  // The screen is about to open: the questions start being written now, not after it.
+  const early = input.early ? input.early().catch(() => null) : null;
   const answer = await new Promise<StartStepAnswer | null>((resolve) => {
     pending = {
       id: nextId++,
@@ -115,6 +125,7 @@ async function ask(input: {
   optionsCache.delete(input.cacheKey);
   const skipped = !answer && (asks.confidence || asks.paper);
   if (skipped) rememberSkip(input.skipKey);
+  await settleWithin(early);
   return { answer, options, skipped };
 }
 
@@ -131,6 +142,9 @@ export async function prepareStart<T extends StartInput & { workspaceId: string;
     quickStart: !!input.quickStart,
     durationMinutes: input.durationMinutes,
     askLength: true,
+    early: wantsEarlyStart(input)
+      ? () => studySessionApi.pregenerate({ ...earlyInput(input), depth: depthToApi[input.depth] } as Parameters<typeof studySessionApi.pregenerate>[0])
+      : undefined,
   });
   return applyStartAnswer(input, answer, options);
 }
@@ -171,6 +185,8 @@ export async function prepareTopicStart(input: {
     durationMinutes: input.durationMinutes,
     askLength: input.askLength,
     rated: () => ratedRecently(skipKey),
+    // One topic's Quick 5 is written while the screen is answered (several topics make a full session: not pregenerated).
+    early: input.topics.length === 1 && input.quickStart ? () => coursesApi.pregenerateTopic({ courseId: input.courseId, topicId: input.topics[0].id }) : undefined,
   });
   const out = applyStartAnswer<StartInput>(base, answer, options);
   // Rated from here: not asked again on this course's other topics (the server keeps the rating for the subject).
