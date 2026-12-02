@@ -189,32 +189,120 @@
   }
   .fr-showall:hover { border-color: var(--foreground); }
 
-  /* "Or use your own notes": a white card with the cat, each way in a row with its own colour chip. */
-  .fr-own { overflow: hidden; border: 1px solid var(--border); border-radius: var(--r-card); background: var(--card); box-shadow: var(--card-shadow); }
-  .fr-own__head { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; padding: 16px 16px 6px; }
-  .fr-own__cat { flex: none; height: 58px; margin: -6px -2px 0 0; }
-  .fr-own__list { display: flex; flex-direction: column; padding: 2px 8px 8px; }
-  .fr-own__row {
+  /*
+   * "Or use your own notes": the second way in, as big and bright as the
+   * course tiles. A card in a soft violet wash holds three tiles in the tiles'
+   * own language (a hue, its picture bleeding off the right edge, white
+   * words): Upload leads (a drop target, the whole card takes a drop), Paste
+   * and "Type a topic" sit side by side. On a laptop it is the column beside
+   * the grid; on a phone and a tablet a full row of the grid after its first
+   * two tiles (.fr-grid__slot).
+   */
+  .fr-grid > .fr-grid__slot { grid-column: 1 / -1; }
+  /* From a laptop up the card is the column beside the grid instead. */
+  @media (min-width: 1024px) { .fr-grid > .fr-grid__slot { display: none; } }
+  .fr-own {
     display: flex;
-    align-items: center;
+    flex-direction: column;
     gap: 12px;
-    width: 100%;
-    min-height: 60px;
-    padding: 8px;
-    border-radius: 14px;
-    text-align: left;
-    transition: background-color 0.15s ease, transform 0.18s var(--ease-out);
+    padding: 14px;
+    border: 1px solid color-mix(in srgb, var(--accent) 16%, var(--border));
+    border-radius: var(--r-panel, 24px);
+    background: color-mix(in srgb, var(--accent) 7%, var(--card));
+    transition: border-color 0.15s ease, box-shadow 0.15s ease;
   }
-  .fr-own__row:hover { background: var(--muted); }
-  .fr-own__row:active { transform: scale(0.985); }
-  .fr-own__icon { display: grid; place-items: center; flex: none; width: 40px; height: 40px; border-radius: 12px; color: #fff; box-shadow: inset 0 -3px 0 rgb(0 0 0 / 0.16); }
-  .fr-own__icon--upload { background: linear-gradient(145deg, #8b7cf0, #5a43d1); }
-  .fr-own__icon--paste { background: linear-gradient(145deg, #14b8a6, #0f766e); }
-  .fr-own__icon--topic { background: linear-gradient(145deg, #f59e0b, #c2410c); }
+  .fr-own--dragging { border-color: var(--accent); box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 18%, transparent); }
+  .fr-own__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 2px 2px 0 4px; }
+  .fr-own__heading { font-size: 18px; font-weight: 800; line-height: 1.15; letter-spacing: -0.01em; }
+  .fr-own__cat { flex: none; height: 52px; margin: -6px -2px -4px 0; }
+
+  /* Phone: Upload a full row, Paste and "Type a topic" a pair under it. */
+  .fr-own__tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+  .fr-own__cell { min-width: 0; }
+  .fr-own__cell--upload { grid-column: 1 / -1; }
+  .fr-own__tile {
+    display: flex;
+    flex-direction: column;
+    justify-content: flex-start;
+    gap: 8px;
+    width: 100%;
+    height: 112px;
+    padding: 14px 16px;
+    text-align: left;
+  }
+  .fr-own__tile--upload { height: 104px; justify-content: center; }
+  .fr-own__text { display: flex; flex-direction: column; gap: 3px; max-width: 100%; min-width: 0; }
+  .fr-own__tile--upload .fr-own__text { max-width: 62%; }
+  .fr-own__title { color: #fff; font-size: 16px; font-weight: 800; line-height: 1.2; overflow-wrap: anywhere; }
+  .fr-own__hint { color: rgb(255 255 255 / 0.94); font-size: 12.5px; font-weight: 700; line-height: 1.3; }
+  /* The small tiles keep their words above the picture. */
+  .fr-own__tile:not(.fr-own__tile--upload) .fr-own__hint { max-width: 74%; }
+  /* A drop target says "drop" only where a file can be dragged. */
+  .fr-own__hint-pointer { display: none; }
+  @media (hover: hover) and (pointer: fine) {
+    .fr-own__hint-touch { display: none; }
+    .fr-own__hint-pointer { display: inline; }
+  }
+  .fr-own__pill { display: none; align-self: flex-start; height: 34px; font-size: 14px; }
+
+  /* The picture: drawn like the subject art, bleeding off the bottom right. */
+  .fr-own__art {
+    position: absolute;
+    z-index: -1;
+    right: -10px;
+    bottom: -16px;
+    height: 82px;
+    width: auto;
+    pointer-events: none;
+    transform: rotate(6deg);
+    transform-origin: 60% 60%;
+    transition: transform 0.35s var(--ease-out);
+  }
+  .fr-own__tile--upload .fr-own__art { right: 4%; bottom: -22%; height: 136%; }
+  /* Upload reads as a drop zone: a dashed edge inside the tile, solid while a file is over the card. */
+  .fr-own__tile--upload::after {
+    content: "";
+    position: absolute;
+    inset: 6px;
+    border: 2px dashed rgb(255 255 255 / 0.5);
+    border-radius: calc(var(--r-card) - 6px);
+    pointer-events: none;
+  }
+  .fr-own--dragging .fr-own__tile--upload::after { border-style: solid; border-color: #fff; background: rgb(255 255 255 / 0.1); }
+  @media (hover: hover) {
+    .fr-own__tile:hover .fr-own__art { transform: rotate(2deg) scale(1.05); }
+  }
+
+  /* Tablet (in the grid, a full row): Upload wider, the other two beside it, as tall as the course cards. */
+  @media (min-width: 640px) {
+    .fr-own { padding: 16px; }
+    .fr-own__tiles { grid-template-columns: minmax(0, 1.5fr) repeat(2, minmax(0, 1fr)); gap: 12px; }
+    .fr-own__cell--upload { grid-column: auto; }
+    .fr-own__tile, .fr-own__tile--upload { height: 148px; padding: 16px; }
+    .fr-own__tile--upload { justify-content: space-between; }
+    .fr-own__tile--upload .fr-own__art { right: -6%; bottom: -14%; height: 92%; }
+    .fr-own__art { height: 92px; }
+    .fr-own__pill { display: inline-flex; }
+  }
+
+  /* Laptop: the column beside the grid, Upload a big tile on top, the pair under it. */
+  .fr-own--side { gap: 14px; padding: 16px; }
+  .fr-own--side .fr-own__heading { font-size: 19px; }
+  .fr-own--side .fr-own__cat { height: 60px; }
+  .fr-own--side .fr-own__tiles { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .fr-own--side .fr-own__cell--upload { grid-column: 1 / -1; }
+  .fr-own--side .fr-own__tile--upload { height: 176px; }
+  .fr-own--side .fr-own__tile--upload .fr-own__art { right: -4%; bottom: -10%; height: 84%; }
+  .fr-own--side .fr-own__tile:not(.fr-own__tile--upload) { height: 140px; padding: 14px; }
+  .fr-own--side .fr-own__art { height: 84px; right: -12px; bottom: -14px; }
+
+  /* The upload and paste views open with their tile's picture on a small tile of its colour. */
+  .fr-own__badge { flex: none; display: grid; place-items: center; width: 52px; height: 52px; border-radius: 16px; }
+  .fr-own__badge-art { width: 60px; height: 60px; margin: 4px -8px -12px 0; }
 
   @media (prefers-reduced-motion: reduce) {
     .fr-rise { animation: none; }
-    .fr-own__row, .fr-segment__item, .fr-search__input { transition: none; }
-    .fr-own__row:active { transform: none; }
+    .fr-own, .fr-own__art, .fr-segment__item, .fr-search__input { transition: none; }
+    .fr-own__tile:hover .fr-own__art { transform: rotate(6deg); }
   }
 }
