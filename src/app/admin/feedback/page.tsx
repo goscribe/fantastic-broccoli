@@ -11,12 +11,14 @@ import {
 } from "@/components/admin/admin-ui";
 import { adminApi, type FeedbackResponse } from "@/lib/api/admin";
 import { CANCEL_REASONS } from "@/lib/api/feedback";
+import { WHY_INACTIVE_LABELS, isWhyInactiveAnswer } from "@/lib/why-inactive";
 import { cn, formatRelativeDate } from "@/lib/utils";
 
 const FILTERS = [
   { value: undefined, label: "All" },
   { value: "GENERAL", label: "General" },
   { value: "CANCEL", label: "Cancelled" },
+  { value: "why_inactive", label: "Didn't continue" },
 ] as const;
 
 const LABELS: Record<string, string> = {
@@ -24,9 +26,12 @@ const LABELS: Record<string, string> = {
   useMore: "Use more",
   keep: "Would have kept",
   comeBack: "Bring back",
+  answer: "Answer",
+  comment: "In their words",
 };
 
 function reasonLabel(value: string | null) {
+  if (isWhyInactiveAnswer(value)) return WHY_INACTIVE_LABELS[value];
   return CANCEL_REASONS.find((r) => r.value === value)?.label ?? value ?? "—";
 }
 
@@ -42,7 +47,7 @@ function Answers({ row }: { row: FeedbackResponse }) {
             {LABELS[k] ?? k}
           </span>
           <br />
-          <span className="whitespace-pre-wrap">{v}</span>
+          <span className="whitespace-pre-wrap">{k === "answer" ? reasonLabel(v) : v}</span>
         </p>
       ))}
     </div>
@@ -50,7 +55,7 @@ function Answers({ row }: { row: FeedbackResponse }) {
 }
 
 export default function AdminFeedbackPage() {
-  const [kind, setKind] = useState<"GENERAL" | "CANCEL" | undefined>();
+  const [kind, setKind] = useState<"GENERAL" | "CANCEL" | "why_inactive" | undefined>();
   const { data, isLoading } = useQuery({
     queryKey: ["admin", "feedback", kind],
     queryFn: () => adminApi.listFeedback({ kind }),
@@ -127,7 +132,7 @@ export default function AdminFeedbackPage() {
                       : "bg-muted text-muted-foreground",
                   )}
                 >
-                  {row.kind === "CANCEL" ? "Cancelled" : "General"}
+                  {row.kind === "CANCEL" ? "Cancelled" : row.kind === "why_inactive" ? "Didn't continue" : "General"}
                 </span>
                 {row.kind === "CANCEL" && (
                   <p className="mt-1 text-xs text-muted-foreground">

@@ -20,6 +20,8 @@ export const PUBLIC_PATHS = [
   "/pay",
   // One-click "Refund my pass" / cancel-trial links (/refund/<signed token>).
   "/refund",
+  // Survey links from email (/feedback?token=…, /feedback/why?t=…): answered without signing in.
+  "/feedback",
 ];
 
 export function isPublicPath(path: string): boolean {

@@ -13,6 +13,7 @@ import {
   QualitySection,
   RevenueSection,
   UploadsSection,
+  WhyInactiveSection,
 } from "@/components/admin/metrics/business-sections";
 import { FirstScoresSection, StudySection } from "@/components/admin/metrics/study-sections";
 import type { MetricDays } from "@/lib/api/admin-metrics";
@@ -30,6 +31,7 @@ const SECTIONS = [
   ["study", "What students study"],
   ["scores", "First test scores"],
   ["deletions", "Deletions"],
+  ["why-inactive", "Didn't continue"],
 ] as const;
 
 /**
@@ -69,6 +71,7 @@ export default function AdminMetricsPage() {
       <StudySection days={days} />
       <FirstScoresSection days={days} />
       <DeletionsSection days={days} n={12} />
+      <WhyInactiveSection days={days} n={13} />
     </UserListProvider>
   );
 }

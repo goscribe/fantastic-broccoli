@@ -5,6 +5,7 @@ import { adminMetricsApi, type MetricDays, type UploadsPeriod } from "@/lib/api/
 import { barWidths, formatMetric, shortDate, trackingNote } from "@/lib/admin-metrics";
 import { cn } from "@/lib/utils";
 import { Bar, Card, ChangeText, MetricTile, Section, TD, TH, useUserList } from "./metrics-ui";
+import { WHY_INACTIVE_LABELS, isWhyInactiveAnswer } from "@/lib/why-inactive";
 
 const opts = { placeholderData: keepPreviousData, staleTime: 60_000 } as const;
 
@@ -637,6 +638,72 @@ export function DeletionsSection({ days, n }: { days: MetricDays; n: number }) {
                   <li key={i} className="px-3 py-2">
                     <p>{o.text}</p>
                     <p className="text-[11px] text-faint">{shortDate(o.createdAt)}</p>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+        </div>
+      )}
+    </Section>
+  );
+}
+
+// ── Why students didn't continue ──────────────────────────────────────
+
+export function WhyInactiveSection({ days, n }: { days: MetricDays; n: number }) {
+  const { data, error, isLoading } = useQuery({ queryKey: ["admin", "metrics", "why-inactive", days], queryFn: () => adminMetricsApi.whyInactive(days), ...opts });
+  const widths = barWidths(data ? data.byAnswer.map((r) => r.current) : []);
+  const rate = data && data.sent.current > 0 ? Math.round((data.answered.current / data.sent.current) * 100) : null;
+  return (
+    <Section
+      id="why-inactive"
+      n={n}
+      title="Why students didn't continue"
+      description="One-tap answers to the “Why didn't you use Scribe?” email, by answer, against the period before. One answer per student (a later tap replaces it)."
+      error={error}
+      loading={isLoading}
+    >
+      {data && (
+        <div className="grid gap-3 lg:grid-cols-[3fr_2fr]">
+          <Card
+            title={`${data.answered.current} answers`}
+            note={`${data.answered.previous} the period before · ${data.sent.current} emails sent${rate === null ? "" : ` · ${rate}% answered`}`}
+          >
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="border-b border-border">
+                  <th className={TH}>Answer</th>
+                  <th className={`${TH} w-1/3`} />
+                  <th className={`${TH} text-right`}>Answers</th>
+                  <th className={`${TH} text-right`}>Before</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-border">
+                {data.byAnswer.map((r, i) => (
+                  <tr key={r.answer} className="hover:bg-muted/40" data-answer={r.answer}>
+                    <td className={TD}>{isWhyInactiveAnswer(r.answer) ? WHY_INACTIVE_LABELS[r.answer] : r.answer}</td>
+                    <td className={TD}>
+                      <Bar width={widths[i] ?? 0} />
+                    </td>
+                    <td className={`${TD} text-right tabular-nums`}>{r.current}</td>
+                    <td className={`${TD} text-right tabular-nums text-faint`}>{r.previous}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Card>
+          <Card title="In their words" note="Latest 20 comments">
+            {data.comments.length === 0 ? (
+              <p className="px-3 py-3 text-[13px] text-muted-foreground">None in this period.</p>
+            ) : (
+              <ul className="divide-y divide-border text-[13px]">
+                {data.comments.map((c, i) => (
+                  <li key={i} className="px-3 py-2">
+                    <p>{c.text}</p>
+                    <p className="text-[11px] text-faint">
+                      {isWhyInactiveAnswer(c.answer) ? WHY_INACTIVE_LABELS[c.answer] : c.answer ?? ""} · {shortDate(c.createdAt)}
+                    </p>
                   </li>
                 ))}
               </ul>

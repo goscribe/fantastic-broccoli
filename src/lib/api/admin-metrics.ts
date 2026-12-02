@@ -326,6 +326,15 @@ export interface DeletionReasons {
   otherTexts: Array<{ text: string; createdAt: Date }>;
 }
 
+/** admin.getMetricsWhyInactive: the "Why didn't you use Scribe?" email's one-tap answers. */
+export interface WhyInactiveMetrics {
+  days: number;
+  sent: { current: number; previous: number };
+  answered: { current: number; previous: number };
+  byAnswer: Array<{ answer: string; current: number; previous: number }>;
+  comments: Array<{ answer: string | null; text: string; createdAt: Date }>;
+}
+
 const q = <T,>(path: string, days: MetricDays) => rpc<T>(`admin.${path}`, "query", { days });
 
 export const adminMetricsApi = {
@@ -341,6 +350,7 @@ export const adminMetricsApi = {
   study: (days: MetricDays) => q<StudyMix>("getMetricsStudy", days),
   firstScores: (days: MetricDays) => q<FirstScores>("getMetricsFirstScores", days),
   deletions: (days: MetricDays) => q<DeletionReasons>("getMetricsDeletions", days),
+  whyInactive: (days: MetricDays) => q<WhyInactiveMetrics>("getMetricsWhyInactive", days),
   users: (input: { list: MetricUserList; key: string; days: MetricDays; missed?: boolean }) =>
     rpc<MetricUsers>("admin.getMetricUsers", "query", input),
 };
