@@ -8,6 +8,8 @@ import { useAuthUser } from "@/lib/api/auth";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import "@/lib/i18n/rating";
+import { useStreak } from "@/lib/rewards";
+import { isFreshStudent } from "@/lib/course-first";
 
 const SNOOZE_KEY = "scribe-rating-snoozed-until";
 const SNOOZE_MS = 7 * 24 * 60 * 60 * 1000;
@@ -30,6 +32,8 @@ export function MonthlyRatingPrompt() {
   const [hovered, setHovered] = useState(0);
   const [comment, setComment] = useState("");
   const [submitted, setSubmitted] = useState(false);
+  // Never over a student's way to their first question: nothing to rate before something is finished.
+  const { data: streak } = useStreak(!!user);
 
   useEffect(() => {
     if (!user || isSnoozed()) return;
@@ -45,7 +49,7 @@ export function MonthlyRatingPrompt() {
     };
   }, [user]);
 
-  if (!due) return null;
+  if (!due || isFreshStudent(streak)) return null;
 
   const snooze = () => {
     localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS));

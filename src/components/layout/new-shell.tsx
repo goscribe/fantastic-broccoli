@@ -21,6 +21,7 @@ import { COURSEWORK_UPGRADE_HREF } from "@/lib/coursework-access";
 import { track } from "@/lib/funnel";
 import { onTreeChanged } from "@/lib/tree-events";
 import { cn } from "@/lib/utils";
+import { isFreshStudent } from "@/lib/course-first";
 import { AppTourHost, requestAppTour } from "@/components/onboarding/app-tour";
 import { CommandPalette } from "@/components/layout/command-palette";
 import type { Folder, Workspace } from "@/types";
@@ -91,12 +92,15 @@ export function NewShell({ children }: { children: React.ReactNode }) {
   const [scrolled, setScrolled] = useState(false);
   const rail = useRail();
   const coursework = useCourseworkNav(!!user);
-  const nav = coursework.state === "open" ? [...NAV, COURSEWORK_NAV] : coursework.state === "locked" ? [...NAV, COURSEWORK_LOCKED_NAV] : NAV;
+  const { data: streak } = useStreak();
+  const started = !!streak && (streak.longest > 0 || streak.current > 0 || streak.todayDone);
+  // Nothing finished yet: Home is the one place to go (their first question). The planner, notes, mistakes and
+  // search arrive with the first finished activity; "How Scribe works" and Settings stay in the sidebar.
+  const fresh = isFreshStudent(streak);
+  const nav = fresh ? NAV.slice(0, 1) : coursework.state === "open" ? [...NAV, COURSEWORK_NAV] : coursework.state === "locked" ? [...NAV, COURSEWORK_LOCKED_NAV] : NAV;
   const onNav = (item: NavItem) => {
     if (item.locked) track("wall.shown", { reason: "grader", variant: "locked" });
   };
-  const { data: streak } = useStreak();
-  const started = !!streak && (streak.longest > 0 || streak.current > 0 || streak.todayDone);
   // Subjects live on home's tiles, not in the sidebar. The tree is only for
   // search, so it loads the first time search opens (not on every page load).
   const treeLoaded = useRef(false);
@@ -252,7 +256,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
           const s = e.currentTarget.scrollTop > 4;
           if (s !== scrolled) setScrolled(s);
         }}
-        className="flex min-w-0 flex-1 flex-col overflow-y-auto [--app-top:64px] max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]"
+        className={cn("flex min-w-0 flex-1 flex-col overflow-y-auto [--app-top:64px]", !fresh && "max-md:pb-[calc(4rem+env(safe-area-inset-bottom))]")}
       >
         {/* The top bar: plain white, no border or island, its top edge
             level with the shelf's, 8px in from the shelf and the window. It stays put
@@ -270,6 +274,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
           <button
             type="button"
             onClick={() => setPaletteOpen(true)}
+            hidden={fresh}
             aria-label="Search"
             className="flex h-10 w-10 shrink-0 items-center justify-center gap-2.5 rounded-xl bg-muted text-[13.5px] text-faint hover:bg-border sm:w-full sm:max-w-[320px] sm:justify-start sm:px-3.5"
           >
@@ -305,6 +310,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
       {/* Phones: the four places you go every day, one thumb away (the drawer holds settings; subjects are on home). */}
       <nav
         aria-label="Main"
+        hidden={fresh}
         className={cn("fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden", nav.length === 5 ? "grid-cols-5" : "grid-cols-4")}
       >
         {nav.map((item) => {
