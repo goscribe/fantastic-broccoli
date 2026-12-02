@@ -7,6 +7,7 @@
  * (src/components/session/wait-confidence.tsx).
  */
 import { skippedRecently } from "@/lib/start-check";
+import { quietStamp } from "@/lib/course-first";
 
 const SKIP_KEY = "scribe.start-check.skipped";
 
@@ -31,6 +32,22 @@ export function rememberSkip(key: string): void {
     window.localStorage.setItem(SKIP_KEY, JSON.stringify({ ...kept, [key]: now }));
   } catch {
     // Storage blocked: asked again next time.
+  }
+}
+
+/**
+ * A brand-new student's first session: the confidence question stays quiet
+ * for that session only (see FIRST_SESSION_QUIET_MS), not the week a Skip
+ * gives. The same memory the wait screen and the start step read, so neither
+ * needs to know about first sessions.
+ */
+export function quietFirstSession(key: string): void {
+  try {
+    const now = Date.now();
+    const kept = Object.fromEntries(Object.entries(readSkips()).filter(([, at]) => skippedRecently(at, now)));
+    window.localStorage.setItem(SKIP_KEY, JSON.stringify({ ...kept, [key]: Math.max(kept[key] ?? 0, quietStamp(now)) }));
+  } catch {
+    // Storage blocked: the question is asked, with its Skip, as before.
   }
 }
 
