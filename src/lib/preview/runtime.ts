@@ -30,8 +30,9 @@ const post = (data: Record<string, unknown>) => {
 function clickWhenShown(selector: string, timeoutMs = 20_000) {
   const started = Date.now();
   const tick = () => {
-    const el = document.querySelector<HTMLElement>(selector);
-    if (el && el.offsetParent !== null) {
+    // The first one on screen: some are drawn twice, one for a phone and one for a laptop, with one hidden.
+    const el = Array.from(document.querySelectorAll<HTMLElement>(selector)).find((x) => x.offsetParent !== null);
+    if (el) {
       el.click();
       return;
     }

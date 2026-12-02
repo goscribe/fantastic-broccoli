@@ -1,9 +1,10 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState, type CSSProperties } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type CSSProperties } from "react";
 import { useRouter } from "next/navigation";
-import { ArrowLeft, ArrowRight, Camera, ChevronRight, Clock, ClipboardPaste, Gift, ListChecks, PenLine, Upload } from "lucide-react";
+import { ArrowLeft, ArrowRight, Camera, ChevronRight, Clock, Gift, ListChecks, Upload } from "lucide-react";
 import { Mascot } from "@/components/rewards/mascot";
+import { PasteTextArt, TypeTopicArt, UploadNotesArt } from "@/components/graphics/own-notes-art";
 import "./first-run.css";
 import { createWorkspace, deleteWorkspace } from "@/lib/api/workspace";
 import { addPastedText, analyzeFiles } from "@/lib/api/materials";
@@ -68,8 +69,10 @@ const quietLink =
  * board guessed), with a search over courses and topics: tapping a tile
  * starts 5 questions on that course's first topic, with no level, unit or
  * topic to choose first. Anything typed that matches nothing starts on
- * exactly that. Under the tiles, the clear second way in: "Or use your own
- * notes" (upload, with a one-tap camera on phones; paste; type a topic).
+ * exactly that. The clear second way in, as big as the course tiles: "Or use
+ * your own notes" (upload, with a one-tap camera on phones and a drop target
+ * on a laptop; paste; type a topic), beside the courses on a laptop and after
+ * the first two tiles on a phone.
  * Picking units and topics by hand (and IB SL/HL) is a quiet link.
  *
  * Nothing is asked before the first question of a brand-new student's first
@@ -512,6 +515,17 @@ export function FirstRun({
     "btn-chunky inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-accent px-5 text-[16px] font-extrabold text-white hover:bg-accent-dim disabled:opacity-50";
 
   const waiting = busy !== null;
+  /** "Or use your own notes": the same handlers wherever the card is shown. */
+  const ownNotes = {
+    onUpload: () => pickMode("upload"),
+    onPaste: () => pickMode("paste"),
+    onTopic: () => {
+      const el = searchRef.current;
+      el?.scrollIntoView({ block: "center", behavior: "smooth" });
+      el?.focus({ preventScroll: true });
+    },
+    onDropFiles: (files: File[]) => startUpload(files, "upload"),
+  };
   const subTitle = mode === "course" ? t("course.pageTitle") : mode === "upload" ? t("firstRun.optUpload") : t("firstRun.optPaste");
 
   return (
@@ -583,26 +597,24 @@ export function FirstRun({
                   <TrustRow text={t("firstRun.footnote")} className="mt-2.5" />
                 </div>
               </section>
-              {/* From a laptop up, their own notes sit beside the courses; on a phone, under them. */}
-              <div className="mt-4 lg:mt-5 lg:grid lg:grid-cols-[minmax(0,1fr)_272px] lg:items-start lg:gap-6">
+              {/* From a laptop up, their own notes sit beside the courses; on a phone and a tablet, right after the first two tiles. */}
+              <div className="mt-4 lg:mt-5 lg:grid lg:grid-cols-[minmax(0,1fr)_296px] lg:items-start lg:gap-6">
                 <div className="min-w-0 fr-rise" style={{ "--i": 1 } as CSSProperties}>
-                  <CourseFirst ref={searchRef} lead={lead} busyCourseId={busyCourseId} onStartCourse={startLikely} onStartTopic={startCourse} onFreeTopic={startTopic} />
+                  <CourseFirst
+                    ref={searchRef}
+                    lead={lead}
+                    busyCourseId={busyCourseId}
+                    onStartCourse={startLikely}
+                    onStartTopic={startCourse}
+                    onFreeTopic={startTopic}
+                    ownNotes={<OwnNotesCard variant="inline" {...ownNotes} />}
+                  />
                   <button type="button" onClick={() => pickMode("course")} className={cn(quietLink, "mt-1 text-small")}>
                     {t("firstRun.pickByHand")}
                   </button>
                 </div>
-                {/* The second way in, plainly there beside or under the courses: their own notes. */}
-                <OwnNotesCard
-                  className="fr-rise mt-4 lg:sticky lg:top-4 lg:mt-0"
-                  style={{ "--i": 2 } as CSSProperties}
-                  onUpload={() => pickMode("upload")}
-                  onPaste={() => pickMode("paste")}
-                  onTopic={() => {
-                    const el = searchRef.current;
-                    el?.scrollIntoView({ block: "center", behavior: "smooth" });
-                    el?.focus({ preventScroll: true });
-                  }}
-                />
+                {/* The second way in, as strong as the courses beside it: their own notes. */}
+                <OwnNotesCard variant="side" className="fr-rise hidden lg:sticky lg:top-4 lg:flex" style={{ "--i": 2 } as CSSProperties} {...ownNotes} />
               </div>
             </div>
           ) : (
@@ -616,7 +628,7 @@ export function FirstRun({
                 {t("firstRun.back")}
               </button>
               <div className="mt-1 flex items-center gap-3">
-                {mode !== "course" && <OwnIcon kind={mode === "upload" ? "upload" : "paste"} />}
+                {mode !== "course" && <OwnBadge kind={mode === "upload" ? "upload" : "paste"} />}
                 <h1 className="text-[24px] font-extrabold leading-tight tracking-tight sm:text-[26px]">{subTitle}</h1>
               </div>
               <div className="mt-4">
@@ -785,50 +797,120 @@ export function TrustRow({ text, className }: { text: string; className?: string
 }
 
 type OwnKind = "upload" | "paste" | "topic";
-const OWN_ICON = { upload: Upload, paste: ClipboardPaste, topic: PenLine } as const;
+/** Each way in has its own tile hue (a subject family's pair, so white text is AA on it) and its own picture. */
+const OWN = {
+  upload: { vars: { "--tile-a": "#5a43d1", "--tile-b": "#8b7cf0" }, Art: UploadNotesArt },
+  paste: { vars: { "--tile-a": "#0f766e", "--tile-b": "#14b8a6" }, Art: PasteTextArt },
+  topic: { vars: { "--tile-a": "#b45309", "--tile-b": "#f59e0b" }, Art: TypeTopicArt },
+} as const;
 
-/** A way in with your own notes, as a small coloured chip (the same one heads the upload and paste views). */
-function OwnIcon({ kind }: { kind: OwnKind }) {
-  const Icon = OWN_ICON[kind];
+/** The upload and paste views open under the same picture as their tile, on a small tile of its colour. */
+function OwnBadge({ kind }: { kind: OwnKind }) {
+  const { vars, Art } = OWN[kind];
   return (
-    <span className={cn("fr-own__icon", `fr-own__icon--${kind}`)} aria-hidden>
-      <Icon className="size-[18px]" strokeWidth={2.4} />
+    <span className="subject-tile fr-own__badge" style={vars as CSSProperties} aria-hidden>
+      <Art className="fr-own__badge-art" />
     </span>
   );
 }
 
-/** "Or use your own notes": a friendly second way in, under the courses on a phone, beside them on a laptop. */
-function OwnNotesCard({ onUpload, onPaste, onTopic, className, style }: { onUpload: () => void; onPaste: () => void; onTopic: () => void; className?: string; style?: CSSProperties }) {
+/**
+ * "Or use your own notes": the second way in, as big and bright as the course
+ * tiles. Upload is the lead tile (a drop target on a laptop, the whole card
+ * takes a drop too); paste and "type a topic" sit beside it. `side` is the
+ * column beside the courses on a laptop; `inline` sits in the course grid on
+ * a phone or a tablet.
+ */
+function OwnNotesCard({
+  variant,
+  onUpload,
+  onPaste,
+  onTopic,
+  onDropFiles,
+  className,
+  style,
+}: {
+  variant: "side" | "inline";
+  onUpload: () => void;
+  onPaste: () => void;
+  onTopic: () => void;
+  onDropFiles: (files: File[]) => void;
+  className?: string;
+  style?: CSSProperties;
+}) {
   const { t } = useI18n();
-  const rows: { kind: OwnKind; label: string; hint: string; onClick: () => void }[] = [
-    { kind: "upload", label: t("firstRun.optUpload"), hint: t("firstRun.optUploadHint"), onClick: onUpload },
+  const headingId = useId();
+  const [dragging, setDragging] = useState(false);
+  const tiles: { kind: OwnKind; label: string; hint: React.ReactNode; onClick: () => void }[] = [
+    {
+      kind: "upload",
+      label: t("firstRun.optUpload"),
+      hint: dragging ? (
+        t("firstRun.dropActive")
+      ) : (
+        <>
+          <span className="fr-own__hint-touch">{t("firstRun.optUploadHint")}</span>
+          <span className="fr-own__hint-pointer">{t("firstRun.optUploadDrop")}</span>
+        </>
+      ),
+      onClick: onUpload,
+    },
     { kind: "paste", label: t("firstRun.optPaste"), hint: t("firstRun.optPasteHint"), onClick: onPaste },
     { kind: "topic", label: t("firstRun.optTopic"), hint: t("firstRun.optTopicHint"), onClick: onTopic },
   ];
+  const hasFiles = (e: React.DragEvent) => Array.from(e.dataTransfer.types).includes("Files");
   return (
-    <section aria-labelledby="first-run-own" className={cn("fr-own", className)} style={style}>
+    <section
+      aria-labelledby={headingId}
+      className={cn("fr-own", `fr-own--${variant}`, dragging && "fr-own--dragging", className)}
+      style={style}
+      onDragOver={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(true);
+      }}
+      onDragLeave={(e) => {
+        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setDragging(false);
+      }}
+      onDrop={(e) => {
+        if (!hasFiles(e)) return;
+        e.preventDefault();
+        setDragging(false);
+        onDropFiles(Array.from(e.dataTransfer.files));
+      }}
+    >
       <div className="fr-own__head">
         <div className="min-w-0">
-          <h2 id="first-run-own" className="text-[17px] font-extrabold leading-tight">
+          <h2 id={headingId} className="fr-own__heading">
             {t("firstRun.ownNotes")}
           </h2>
           <p className="mt-0.5 text-small text-muted-foreground">{t("firstRun.ownNotesLead")}</p>
         </div>
         <Mascot pose="pencil" className="fr-own__cat" />
       </div>
-      <ul className="fr-own__list">
-        {rows.map((r) => (
-          <li key={r.kind}>
-            <button type="button" onClick={r.onClick} data-own-notes={r.kind} className="fr-own__row">
-              <OwnIcon kind={r.kind} />
-              <span className="min-w-0 flex-1">
-                <span className="block text-ui font-extrabold leading-tight">{r.label}</span>
-                <span className="block truncate text-small text-muted-foreground">{r.hint}</span>
-              </span>
-              <ChevronRight className="size-4 shrink-0 text-faint" aria-hidden />
-            </button>
-          </li>
-        ))}
+      <ul className="fr-own__tiles">
+        {tiles.map(({ kind, label, hint, onClick }) => {
+          const { vars, Art } = OWN[kind];
+          return (
+            <li key={kind} className={`fr-own__cell fr-own__cell--${kind}`}>
+              <button type="button" onClick={onClick} data-own-notes={kind} className={cn("subject-tile fr-own__tile", `fr-own__tile--${kind}`)} style={vars as CSSProperties}>
+                <Art className="fr-own__art" />
+                <span className="fr-own__text">
+                  <span className="fr-own__title">{label}</span>
+                  <span className="fr-own__hint">
+                    {hint}
+                  </span>
+                </span>
+                {kind === "upload" && (
+                  <span className="subject-pill fr-own__pill" aria-hidden>
+                    <span className="truncate">{t("firstRun.chooseFiles")}</span>
+                    <ChevronRight className="size-4 shrink-0" strokeWidth={2.6} />
+                  </span>
+                )}
+              </button>
+            </li>
+          );
+        })}
       </ul>
     </section>
   );

@@ -1,7 +1,7 @@
 "use client";
 
-import { forwardRef, useEffect, useMemo, useState } from "react";
-import type { CSSProperties } from "react";
+import { Fragment, forwardRef, useEffect, useMemo, useState } from "react";
+import type { CSSProperties, ReactNode } from "react";
 import { Check, ChevronDown, Loader2, Play, Search } from "lucide-react";
 import { coursesApi, type CatalogBoard, type CatalogTopic, type Course, type CourseLevel, type CourseSummary } from "@/lib/api/courses";
 import { BOARD_ORDER, firstTopic, localBoardOrder, searchCatalog } from "@/lib/courses";
@@ -39,8 +39,14 @@ export const CourseFirst = forwardRef<
     onStartTopic: (course: Course, topic: CatalogTopic, level?: CourseLevel) => void;
     onFreeTopic: (text: string) => void;
     busyCourseId: string | null;
+    /**
+     * Shown in the grid after the first two tiles (a full row), so the second
+     * way in is on a phone's first screen. Phone and tablet only: from a
+     * laptop up (1024px) it is the column beside the grid. After the results while searching.
+     */
+    ownNotes?: ReactNode;
   }
->(function CourseFirst({ lead, onStartCourse, onStartTopic, onFreeTopic, busyCourseId }, searchRef) {
+>(function CourseFirst({ lead, onStartCourse, onStartTopic, onFreeTopic, busyCourseId, ownNotes }, searchRef) {
   const { t } = useI18n();
   const [courses, setCourses] = useState<CourseSummary[] | null>(null);
   const [full, setFull] = useState<Course[] | null>(null);
@@ -121,6 +127,14 @@ export const CourseFirst = forwardRef<
       t("firstRun.tileSubPlain")
     );
 
+  /** Where "use your own notes" goes among the tiles: after the second, or after the last when there are fewer. */
+  const slotAfter = Math.min(2, shown.length) - 1;
+  const slot = ownNotes ? (
+    <li className="fr-grid__slot fr-rise" style={{ "--i": 6 } as CSSProperties}>
+      {ownNotes}
+    </li>
+  ) : null;
+
   const tile = (c: CourseSummary, eager: boolean) => (
     <CourseTile
       course={c}
@@ -192,6 +206,7 @@ export const CourseFirst = forwardRef<
               </ul>
             </section>
           )}
+          {slot && <ul className="fr-grid">{slot}</ul>}
           {!full && results.topics.length === 0 && query.trim().length >= 2 && (
             <div className="flex items-center gap-2 text-small text-muted-foreground">
               <Loader2 className="size-3.5 animate-spin" />
@@ -249,14 +264,19 @@ export const CourseFirst = forwardRef<
               ))}
             </div>
           )}
+          {/* No courses to show (the list didn't load): their own notes are still there. */}
+          {slot && (failed || (courses && !board)) && <ul className="fr-grid mt-3">{slot}</ul>}
           {courses && board && (
             <>
               <ul key={board} className="fr-grid mt-3" aria-label={t("firstRun.tilesLabel")}>
                 {shown.map((c, i) => (
                   // A phone and a tablet show six before "Show all"; a laptop nine.
-                  <li key={c.id} data-course-tile={c.id} data-companion={i >= ownCount ? "" : undefined} className={cn("fr-rise", !expanded && i >= TILE_LIMIT && "hidden lg:block")} style={{ "--i": Math.min(i, 9) + 3 } as CSSProperties}>
-                    {tile(c, i < TILE_LIMIT)}
-                  </li>
+                  <Fragment key={c.id}>
+                    <li data-course-tile={c.id} data-companion={i >= ownCount ? "" : undefined} className={cn("fr-rise", !expanded && i >= TILE_LIMIT && "hidden lg:block")} style={{ "--i": Math.min(i, 9) + 3 } as CSSProperties}>
+                      {tile(c, i < TILE_LIMIT)}
+                    </li>
+                    {i === slotAfter && slot}
+                  </Fragment>
                 ))}
               </ul>
               {!expanded && all.length > TILE_LIMIT && (
