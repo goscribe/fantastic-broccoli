@@ -31,8 +31,8 @@ export const CourseFirst = forwardRef<
   {
     /** Course ids to put first (what the app knows about this student). */
     lead: string[];
-    /** A course tile was tapped: start on its first topic. */
-    onStartCourse: (course: CourseSummary) => void;
+    /** A course tile was tapped: start on its first topic (`hasSubject`: the student already has this course). */
+    onStartCourse: (course: CourseSummary, hasSubject: boolean) => void;
     /** A topic found by search. */
     onStartTopic: (course: Course, topic: CatalogTopic, level?: CourseLevel) => void;
     onFreeTopic: (text: string) => void;
@@ -121,7 +121,7 @@ export const CourseFirst = forwardRef<
           t("firstRun.tileSubPlain")
         )
       }
-      onClick={() => onStartCourse(c)}
+      onClick={() => onStartCourse(c, !!added[c.id])}
       disabled={busy}
       className={cn("h-full min-h-[88px]", busy && busyCourseId !== c.id && "opacity-60")}
       trailing={

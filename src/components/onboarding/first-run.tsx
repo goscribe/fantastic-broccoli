@@ -39,6 +39,8 @@ import type { ExamBoard } from "@/types";
 import { prepareStart } from "@/lib/start-step-client";
 import { quietFirstSession } from "@/lib/start-check-client";
 import { FIRST_SESSION_DEFAULTS } from "@/lib/course-first";
+import { earlyInput, settleWithin, wantsEarlyStart } from "@/lib/start-early";
+import { depthToApi, studySessionApi } from "@/lib/api/study-session";
 
 /** "start" is the screen itself ("Pick your course", or "Add a subject"); the others open from its secondary options. */
 type Mode = "start" | "course" | "upload" | "paste";
@@ -184,7 +186,14 @@ export function FirstRun({
   ) => {
     const base = { workspaceId, title, ...FIRST_SESSION_DEFAULTS, ...extra };
     // A first run starts with the defaults; adding a subject later asks how long first (a long answer makes it a full plan).
+    // With no start step to open it, the first run asks for the pregenerated Quick 5 itself, as soon as the material
+    // is in (lib/start-early.ts), and the create below claims it instead of writing a second one.
+    const early =
+      quiet && wantsEarlyStart(base)
+        ? studySessionApi.pregenerate({ ...earlyInput(base), depth: depthToApi[base.depth] } as Parameters<typeof studySessionApi.pregenerate>[0])
+        : null;
     const input = quiet ? base : await prepareStart(base);
+    await settleWithin(early);
     quietFrom(workspaceId);
     setBusy("building");
     const session = await createStudySessionQuietly(input);
@@ -360,7 +369,7 @@ export function FirstRun({
    * Nothing is asked before the start, and in a first run not on the wait
    * screen either ("How confident are you?" waits for the second session).
    */
-  const startLikely = (summary: CourseSummary) => {
+  const startLikely = (summary: CourseSummary, hasSubject = false) => {
     void run(
       "curriculum",
       async () => {
@@ -371,6 +380,9 @@ export function FirstRun({
         if (!first) throw new Error(t("course.errorStart"));
         setBusy("building");
         setMaking(`${course.title} · ${first.topic.name}`);
+        // A course they already have a subject for: its Quick 5 can be pregenerated and claimed by the start
+        // (lib/start-early.ts). A brand-new course has no subject yet, so the start itself writes it.
+        if (quiet && hasSubject) await settleWithin(coursesApi.pregenerateTopic({ courseId: course.id, topicId: first.topic.id }));
         const { workspaceId, sessionId } = await coursesApi.startTopic({ courseId: course.id, topicId: first.topic.id });
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum", courseId: course.id, durationMs: Date.now() - tappedAt }, workspaceId);
