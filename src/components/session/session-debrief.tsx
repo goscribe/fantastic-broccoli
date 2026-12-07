@@ -59,6 +59,8 @@ import { confidenceCat, confidenceFace, confidenceResult, type ConfidenceFace, t
 import { difficultyResults, quick5SaidGot } from "@/lib/quick5-confidence";
 import "@/lib/i18n/quick5-confidence";
 import type { ApiSessionDebrief, ApiSessionStats } from "@/lib/api/study-session";
+import { isQuizPathSession, readQuizSession } from "@/lib/quiz-intent";
+import "@/lib/i18n/quiz-path";
 
 /** How long the mastery rows get on screen before the study-time sheet opens over them. */
 const MASTERY_READ_MS = 4000;
@@ -451,6 +453,8 @@ export function SessionDebrief({
   const [showReport, setShowReport] = useState(false);
   const handOff = quickStart && !!workspaceId;
   const studyOnly = !!studySession;
+  // The first quiz of the "quiz from my notes" path (lib/quiz-intent): the full session is offered as being on these notes.
+  const [quizPath] = useState(() => handOff && isQuizPathSession(readQuizSession(), sessionId));
 
   // "Ready for practice questions?": a full practice session on what was just read.
   const startPractice = useMutation({
@@ -639,7 +643,9 @@ export function SessionDebrief({
       ) : (
         <Play className="mr-2 h-4 w-4 fill-current" />
       )}
-      <span className="min-w-0 truncate">{t(cta.key).replace("{topic}", cta.topic ?? "").replace("{n}", String(fullMinutes))}</span>
+      <span className="min-w-0 truncate">
+        {(quizPath && !fullSession ? t("quizPath.fullCta") : t(cta.key).replace("{topic}", cta.topic ?? "")).replace("{n}", String(fullMinutes))}
+      </span>
     </Button>
   ) : quickStart ? (
     <Button
@@ -840,6 +846,7 @@ export function SessionDebrief({
           ) : (
             <div className="[&_button]:sm:w-auto [&_button]:sm:min-w-[300px] [&>a]:sm:w-fit">{primary}</div>
           )}
+          {quizPath && !fixFirst && <p className="mt-2.5 text-small text-muted-foreground">{t("quizPath.fullSub").replace("{n}", String(fullMinutes))}</p>}
           {studySession && (
             <p className="mt-2.5 text-small text-muted-foreground">
               {t(studySession.courseTopic?.includes(",") ? "studyDone.ctaSubTopics" : "studyDone.ctaSub").replace("{n}", String(studySession.courseTopic && !studySession.courseTopic.includes(",") ? 30 : studySession.durationMinutes))}
@@ -995,6 +1002,7 @@ export function SessionDebrief({
 
       <div className="mt-4 w-full space-y-3 sm:mt-7">
         {primary}
+        {quizPath && <p className="text-left text-small text-muted-foreground">{t("quizPath.fullSub").replace("{n}", String(fullMinutes))}</p>}
         {/* The second step sits right under the first, so both are visible without scrolling. */}
         {mistakes > 0 && (
           <div className="life-press overflow-hidden rounded-[22px] bg-muted text-left">

@@ -9,6 +9,8 @@ import { signUp, signIn } from "@/lib/api/auth";
 import { reportSignupConversion } from "@/lib/gtag";
 import { useI18n } from "@/lib/i18n";
 import { rememberSignupCourse } from "@/lib/known-course";
+import { quizIntentFromQuery, rememberQuizIntent } from "@/lib/quiz-intent";
+import "@/lib/i18n/quiz-path";
 import "@/lib/i18n/misc";
 import {
   GoogleSignInButton,
@@ -26,9 +28,18 @@ export default function SignupPage() {
   const [showPassword, setShowPassword] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  /** Came from the quiz generator page (?intent=quiz): the subtitle says what happens next. */
+  const [quiz, setQuiz] = useState(false);
 
-  // A note page's "Sign up" names its course and topic (?course=…&topic=…): kept so home can start there.
-  useEffect(() => rememberSignupCourse(window.location.search), []);
+  useEffect(() => {
+    // A note page's "Sign up" names its course and topic (?course=…&topic=…): kept so home can start there.
+    rememberSignupCourse(window.location.search);
+    // The quiz generator page's "Sign up" (?intent=quiz): kept so home opens on the upload, also after Google sign-in.
+    rememberQuizIntent(window.location.search);
+    // Read after mount: the page is prerendered without its query.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setQuiz(!!quizIntentFromQuery(window.location.search, Date.now()));
+  }, []);
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -58,7 +69,7 @@ export default function SignupPage() {
             {t("misc.createYourAccount")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {t("misc.signupSubtitle")}
+            {t(quiz ? "quizPath.signupSubtitle" : "misc.signupSubtitle")}
           </p>
         </div>
 

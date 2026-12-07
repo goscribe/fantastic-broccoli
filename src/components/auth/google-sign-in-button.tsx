@@ -3,6 +3,7 @@
 import { apiUrl } from "@/lib/api/config";
 import { getSignupAttribution } from "@/lib/attribution";
 import { markPendingOAuthSignup, SIGNUP_FLAG_PARAM } from "@/lib/gtag";
+import { cn } from "@/lib/utils";
 
 /** base64url-encodes the stored attribution for the OAuth handoff. */
 function attributionParam(): string {
@@ -73,12 +74,18 @@ export function GoogleSignInButton({
   label,
   newAccount = false,
   prominent = false,
+  onStart,
+  className,
 }: {
   label: string;
   newAccount?: boolean;
   prominent?: boolean;
+  /** Runs just before leaving for Google (e.g. to keep what the visitor came for in this browser). */
+  onStart?: () => void;
+  className?: string;
 }) {
   const start = () => {
+    onStart?.();
     const redirect = newAccount
       ? withSignupFlag(safeRedirectPath())
       : safeRedirectPath();
@@ -90,11 +97,12 @@ export function GoogleSignInButton({
     <button
       type="button"
       onClick={start}
-      className={
+      className={cn(
         prominent
           ? "flex h-[52px] w-full items-center justify-center gap-3 rounded-[16px] border border-border-strong bg-white px-5 text-[16px] font-bold text-foreground shadow-[0_2px_0_0_rgba(15,23,42,0.08)] transition hover:bg-muted active:translate-y-px active:shadow-none"
-          : "w-full h-10 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted flex items-center justify-center gap-2"
-      }
+          : "w-full h-10 rounded-lg border border-border bg-card px-3.5 text-sm font-medium text-foreground hover:bg-muted flex items-center justify-center gap-2",
+        className,
+      )}
     >
       <GoogleLogo className={prominent ? "h-5 w-5" : "h-4 w-4"} />
       {label}

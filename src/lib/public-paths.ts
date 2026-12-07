@@ -1,6 +1,8 @@
 /** Routes reachable without signing in (marketing, auth, legal, design previews). */
 export const PUBLIC_PATHS = [
   "/landing",
+  // The "ai quiz generator" search's landing page.
+  "/quiz-generator",
   "/login",
   "/signup",
   "/forgot-password",

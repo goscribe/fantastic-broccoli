@@ -44,6 +44,8 @@ import { quietFirstSession } from "@/lib/start-check-client";
 import { FIRST_SESSION_DEFAULTS } from "@/lib/course-first";
 import { earlyInput, settleWithin, wantsEarlyStart } from "@/lib/start-early";
 import { depthToApi, studySessionApi } from "@/lib/api/study-session";
+import { firstRunMode, readQuizSignals, rememberQuizSession, wantsQuizPath } from "@/lib/quiz-intent";
+import "@/lib/i18n/quiz-path";
 
 /** What the wait names while a session is made: its title (the topic) and, under it, the course. */
 interface Making {
@@ -86,6 +88,11 @@ const quietLink =
  * the topic they practised before signing up, the ad's keyword; see
  * lib/known-course) a brand-new student is not asked at all: its Quick 5 is
  * started and the wait screen offers "Not your course? Change".
+ *
+ * A student who came for a quiz from their notes (the /quiz-generator page,
+ * or an ad keyword like "ai quiz generator"; see lib/quiz-intent) opens on
+ * "Upload your notes" instead: no course picker, no known-course start. The
+ * upload makes the usual Quick 5, and "More ways to start" shows the rest.
  */
 export function FirstRun({
   firstName,
@@ -119,7 +126,9 @@ export function FirstRun({
     },
     [firstRun],
   );
-  const [mode, setMode] = useState<Mode>(initialMode);
+  /** Came for a quiz from their own notes: the first view is the upload (read once, from this browser). */
+  const [quiz] = useState(() => firstRun && wantsQuizPath(readQuizSignals(getAttribution()), Date.now()));
+  const [mode, setMode] = useState<Mode>(() => firstRunMode({ firstRun, quiz, requested: initialMode }));
   // Retries the storage PUT, resumes after the background, and shows "didn't finish — try again" instead of failing silently.
   const upload = useReliableUpload();
   const [busy, setBusy] = useState<Busy>(null);
@@ -135,7 +144,7 @@ export function FirstRun({
   /** The known course's Quick 5 is being started without asking. */
   const [auto, setAuto] = useState(false);
   // Something in this browser may name the course: the screen waits for the catalog instead of drawing a choice it is about to skip.
-  const [resolving, setResolving] = useState(() => firstRun && autoStart && !hasAutoStarted() && mayKnowCourse(readKnownCourseSignals(getAttribution())));
+  const [resolving, setResolving] = useState(() => firstRun && !quiz && autoStart && !hasAutoStarted() && mayKnowCourse(readKnownCourseSignals(getAttribution())));
   const fileRef = useRef<HTMLInputElement>(null);
   const cameraRef = useRef<HTMLInputElement>(null);
   const pasteRef = useRef<HTMLTextAreaElement>(null);
@@ -207,6 +216,8 @@ export function FirstRun({
     quietFrom(workspaceId);
     setBusy("building");
     const session = await createStudySessionQuietly(input);
+    // The quiz path's first quiz on their notes: its end screen offers the full session on the same notes.
+    if (quiz && session && (option === "upload" || option === "camera" || option === "paste")) rememberQuizSession(workspaceId, session.id);
     track("first_run.session_requested", { option }, workspaceId);
     router.push(session ? `/workspace/${workspaceId}/session/${session.id}` : `/workspace/${workspaceId}`);
   };
@@ -475,7 +486,8 @@ export function FirstRun({
   // What this browser already says about the course: it leads the tiles, and for a brand-new student it starts.
   const resolved = useRef(false);
   useEffect(() => {
-    if (!firstRun || resolved.current) return;
+    // The quiz path asks for notes, not a course: nothing is started without asking.
+    if (!firstRun || quiz || resolved.current) return;
     resolved.current = true;
     const signals = readKnownCourseSignals(getAttribution());
     if (!mayKnowCourse(signals)) return;
@@ -525,7 +537,7 @@ export function FirstRun({
     },
     onDropFiles: (files: File[]) => startUpload(files, "upload"),
   };
-  const subTitle = mode === "course" ? t("course.pageTitle") : mode === "upload" ? t("firstRun.optUpload") : t("firstRun.optPaste");
+  const subTitle = mode === "course" ? t("course.pageTitle") : mode === "upload" ? t(quiz ? "quizPath.uploadTitle" : "firstRun.optUpload") : t("firstRun.optPaste");
 
   return (
     <div className="flex min-h-full w-full shrink-0 flex-col items-center bg-white px-4 pb-10 pt-2 sm:px-6 sm:pt-4">
@@ -623,12 +635,13 @@ export function FirstRun({
                 className="-ml-2 inline-flex min-h-11 items-center gap-1.5 rounded-lg px-2 text-ui font-bold text-muted-foreground hover:text-foreground"
               >
                 <ArrowLeft className="size-4" />
-                {t("firstRun.back")}
+                {t(quiz ? "quizPath.moreWays" : "firstRun.back")}
               </button>
               <div className="mt-1 flex items-center gap-3">
                 {mode !== "course" && <OwnBadge kind={mode === "upload" ? "upload" : "paste"} />}
                 <h1 className="text-[24px] font-extrabold leading-tight tracking-tight sm:text-[26px]">{subTitle}</h1>
               </div>
+              {quiz && mode === "upload" && <p className="mt-2 text-ui text-muted-foreground">{t("quizPath.uploadLead")}</p>}
               <div className="mt-4">
                 {mode === "upload" && (
                   <>
@@ -690,6 +703,11 @@ export function FirstRun({
                         e.target.value = "";
                       }}
                     />
+                    {quiz && (
+                      <button type="button" onClick={() => pickMode("paste")} className={cn(quietLink, "mt-2 text-small")}>
+                        {t("quizPath.pasteInstead")}
+                      </button>
+                    )}
                   </>
                 )}
 
