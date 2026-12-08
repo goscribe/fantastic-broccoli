@@ -213,6 +213,7 @@ export function LandingCta({
   sub,
   note,
   cta = "Get started",
+  href = "/signup",
   pose = "cheer",
   secondary,
   heading: Heading = "h2",
@@ -222,6 +223,8 @@ export function LandingCta({
   sub?: string;
   note?: string;
   cta?: string;
+  /** Where the button goes (signup, or signup carrying what the page was for). */
+  href?: string;
   pose?: "cheer" | "wave" | "trophy" | "book" | "stack";
   secondary?: { href: string; label: string };
   heading?: "h2" | "h3";
@@ -243,7 +246,7 @@ export function LandingCta({
           <Heading className={cn("text-balance font-extrabold", big ? "text-[30px] leading-[1.06] tracking-[-0.025em] sm:text-[40px] lg:text-[48px]" : "text-[28px] leading-[1.1] sm:text-[38px]")}>{title}</Heading>
           {sub && <p className="mt-3 text-read text-foreground/75">{sub}</p>}
           <div className={cn("flex flex-col gap-x-6 gap-y-1.5 sm:flex-row sm:items-center", big ? "mt-6" : "mt-5")}>
-            <Link href="/signup" className={landingPrimary}>{cta}</Link>
+            <Link href={href} className={landingPrimary}>{cta}</Link>
             {secondary && <Link href={secondary.href} className={cn(landingTextLink, "justify-center sm:justify-start")}>{secondary.label}</Link>}
           </div>
           {note && <p className="mt-4 text-center text-ui font-bold text-foreground/80 sm:text-left">{note}</p>}
