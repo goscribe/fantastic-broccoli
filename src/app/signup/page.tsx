@@ -9,7 +9,8 @@ import { signUp, signIn } from "@/lib/api/auth";
 import { reportSignupConversion } from "@/lib/gtag";
 import { useI18n } from "@/lib/i18n";
 import { rememberSignupCourse } from "@/lib/known-course";
-import { quizIntentFromQuery, rememberQuizIntent } from "@/lib/quiz-intent";
+import { rememberSignupIntent, signupIntentFromQuery } from "@/lib/quiz-intent";
+import { publicNotesApi } from "@/lib/api/public-notes";
 import "@/lib/i18n/quiz-path";
 import "@/lib/i18n/misc";
 import {
@@ -30,15 +31,33 @@ export default function SignupPage() {
   const [busy, setBusy] = useState(false);
   /** Came from the quiz generator page (?intent=quiz): the subtitle says what happens next. */
   const [quiz, setQuiz] = useState(false);
+  /** Came from the grade calculator with a course (?intent=course&course=…): its Quick 5 starts after signup. */
+  const [course, setCourse] = useState<{ id: string; title?: string } | null>(null);
 
   useEffect(() => {
     // A note page's "Sign up" names its course and topic (?course=…&topic=…): kept so home can start there.
     rememberSignupCourse(window.location.search);
     // The quiz generator page's "Sign up" (?intent=quiz): kept so home opens on the upload, also after Google sign-in.
-    rememberQuizIntent(window.location.search);
+    // The grade calculator's (?intent=course): retires an older quiz intent, so the course's Quick 5 starts.
+    rememberSignupIntent(window.location.search);
     // Read after mount: the page is prerendered without its query.
+    const intent = signupIntentFromQuery(window.location.search, Date.now());
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    setQuiz(!!quizIntentFromQuery(window.location.search, Date.now()));
+    setQuiz(intent?.kind === "quiz");
+    if (intent?.kind !== "course") return;
+    setCourse({ id: intent.courseId });
+    // The course's name for the subtitle, from the public catalogue (no login); the generic line until then, or if it fails.
+    let live = true;
+    publicNotesApi
+      .courses()
+      .then((list) => {
+        const title = list.find((c) => c.id === intent.courseId)?.title;
+        if (live && title) setCourse({ id: intent.courseId, title });
+      })
+      .catch(() => {});
+    return () => {
+      live = false;
+    };
   }, []);
 
   const submit = async (e: React.FormEvent) => {
@@ -69,7 +88,11 @@ export default function SignupPage() {
             {t("misc.createYourAccount")}
           </h1>
           <p className="text-sm text-muted-foreground">
-            {t(quiz ? "quizPath.signupSubtitle" : "misc.signupSubtitle")}
+            {course
+              ? course.title
+                ? t("quizPath.courseSignupSubtitle").replace("{course}", course.title)
+                : t("quizPath.courseSignupSubtitleAny")
+              : t(quiz ? "quizPath.signupSubtitle" : "misc.signupSubtitle")}
           </p>
         </div>
 
