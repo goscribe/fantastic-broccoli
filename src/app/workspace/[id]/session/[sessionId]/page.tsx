@@ -63,6 +63,7 @@ import { SpeakingActivity, type SpeakingContent } from "@/components/session/spe
 import { InteractiveActivity } from "@/components/session/interactive-activity";
 import { WorksheetActivity } from "@/components/session/worksheet-activity";
 import { SessionDebrief, SessionUnfinished } from "@/components/session/session-debrief";
+import { useFollowOnPregen } from "@/components/session/use-follow-on";
 import { localizePracticeSession, mistakesApi } from "@/lib/api/mistakes";
 import "@/lib/i18n/uploads";
 import "@/lib/i18n/mistakes";
@@ -235,6 +236,8 @@ export default function SessionDetailPage() {
   const primer = useSessionPrimer(planFailed || studyOnly ? undefined : session);
   // A Quick 5 started without the start step: "How confident are you?" on its wait screen picks its five questions.
   const waitConfidence = useWaitConfidence(planFailed ? undefined : session);
+  // A Quick 5 carries on into more studying: its follow-on is written while it is answered (lib/follow-on.ts).
+  useFollowOnPregen({ sessionId, workspaceId, quickStart: !!session?.quickStart, studyOnly, planReady });
 
   // Deep links (e.g. reminder emails) can point at a specific activity.
   const searchParams = useSearchParams();
@@ -1287,7 +1290,7 @@ export default function SessionDetailPage() {
               ) : !finished ? (
                 <SessionUnfinished activities={activities} onResume={(id) => goToIndex(activities.findIndex((a) => a.id === id))} onLeave={() => router.push(`/workspace/${workspaceId}`)} />
               ) : (
-                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
+                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} sessionTitle={session.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
               )}
             </div>
           </div>
@@ -1619,6 +1622,7 @@ export default function SessionDetailPage() {
                 sessionId={sessionId}
                 workspaceId={workspaceId}
                 subjectTitle={workspace.title}
+                sessionTitle={session.title}
                 quickStart={session.quickStart}
                 sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0}
                 streakLitDays={streakLitDays}

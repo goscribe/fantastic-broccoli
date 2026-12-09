@@ -151,6 +151,8 @@ export interface ApiStudySession {
   quickStart?: boolean;
   /** Built from the learner's mistakes ("Practice my mistakes"). */
   mistakesPractice?: boolean;
+  /** Made by Scribe for the learner (e.g. a mistakes review), not started by them. */
+  autoCreated?: boolean;
   /** Start check: the learner's own 0-10 confidence, asked before this session (older servers omit it). */
   confidenceBefore?: number | null;
   /** Catalog topics the session is on: "<courseId>:<topicId>[,<topicId>…]". */
@@ -201,6 +203,8 @@ export interface CreateStudySessionInput {
   mode?: "study";
   /** What the learner answered on the start step, when it was shown. */
   startCheck?: StartCheckAnswers;
+  /** A finished Quick 5's follow-on (lib/follow-on.ts): the server plans it from that Quick 5. Send with `quickStart: false`. */
+  followOn?: { sessionId: string };
 }
 
 /** A paper to study for, in the board's own words ("Paper 1", "Multiple choice, then data-based questions"). */
@@ -349,6 +353,15 @@ export const studySessionApi = {
    */
   pregenerate: (input: Omit<CreateStudySessionInput, "startCheck">) =>
     rpc<{ sessionId: string; reused: boolean } | null>("studySession.pregenerate", "mutation", input),
+
+  /**
+   * A Quick 5's follow-on (server session-pregen.ts): written while the Quick 5
+   * is answered, hidden and uncharged until "Keep going" starts it. Asked
+   * again, it says whether it is written yet. Null when nothing is
+   * pregenerated; older servers fail the call, and callers treat that as null.
+   */
+  pregenerateFollowOn: (sessionId: string) =>
+    rpc<{ sessionId: string; reused: boolean; ready: boolean } | null>("studySession.pregenerateFollowOn", "mutation", { sessionId }),
 
   getStats: (id: string) =>
     rpc<ApiSessionStats>("studySession.getStats", "query", { id }),
@@ -850,6 +863,7 @@ export function mapSession(s: ApiStudySession): StudySession {
     generationProgress: s.generationProgress ?? undefined,
     quickStart: s.quickStart ?? false,
     mistakesPractice: s.mistakesPractice ?? false,
+    autoCreated: s.autoCreated ?? false,
     confidenceBefore: typeof s.confidenceBefore === "number" ? s.confidenceBefore : undefined,
     courseTopic: s.courseTopic ?? undefined,
     paperFocus: s.paperFocus ?? undefined,
