@@ -83,7 +83,7 @@ import { Button } from "@/components/ui/button";
 import { Mascot } from "@/components/rewards/mascot";
 import { Card, Surface } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import { Copilot, CopilotTrigger } from "@/components/ai/copilot";
+import { Copilot, CopilotTrigger, type CopilotItem } from "@/components/ai/copilot";
 import { VoiceAnswerContext, VoiceScribe, VoiceScribeTrigger, type VoiceScribeHandle } from "@/components/session/voice-scribe";
 import { SessionPrecheck } from "@/components/session/precheck";
 import { FirstReadingLead, SessionPrimer, useSessionPrimer } from "@/components/session/session-primer";
@@ -155,6 +155,9 @@ const phaseOf = (t: SessionActivity["type"]) =>
 
 /** Activities where a student answers something: where "Stuck?" makes sense. */
 const QUESTION_TYPES = new Set(["mcq", "vocab_recall", "cloze", "comprehension_check"]);
+
+/** Activity types with a right answer the copilot must not give away before it is answered. */
+const GRADABLE_TYPES = new Set(["mcq", "worksheet", "cloze", "flashcard_review", "vocab_recall"]);
 
 function safeLocalStorage(): Storage | null {
   try {
@@ -335,6 +338,26 @@ export default function SessionDetailPage() {
     [activities, activeActivityId],
   );
   const activeItemIndex = useCurrentItemIndex(activeActivity?.id);
+  // How the student did on each item this visit ("activityId:index"), so the
+  // copilot picks its chips and never offers the answer before one is given.
+  const [itemResults, setItemResults] = useState<Record<string, "right" | "wrong" | "answered">>({});
+  const noteResult = useCallback((activityId: string, index: number, result: "right" | "wrong" | "answered") => {
+    setItemResults((prev) =>
+      result === "answered" && prev[`${activityId}:${index}`] ? prev : { ...prev, [`${activityId}:${index}`]: result },
+    );
+  }, []);
+  // Bumped on a wrong answer: the cat tab bounces.
+  const [copilotNudge, setCopilotNudge] = useState(0);
+  const copilotItem = useMemo((): CopilotItem | undefined => {
+    if (!activeActivity || !GRADABLE_TYPES.has(activeActivity.type)) return undefined;
+    const index = activeItemIndex ?? 0;
+    const key = `${activeActivity.id}:${index}`;
+    const q = activeActivity.type === "mcq" ? (activeActivity.content as McqContent).questions[index] : undefined;
+    // A question answered on an earlier visit (its saved draft) counts as answered.
+    const saved = (activeActivity.draft as { answersByQ?: (number | null)[] } | null | undefined)?.answersByQ?.[index];
+    const status = itemResults[key] ?? (activeActivity.status === "completed" || (saved !== null && saved !== undefined) ? "answered" : "unanswered");
+    return { key, number: index + 1, status, text: q?.question.replace(/\s+/g, " ").trim() };
+  }, [activeActivity, activeItemIndex, itemResults]);
   // The calculator: in the top bar for subjects that use one, off on a non-calculator paper.
   const subjectFamily = resolveSubjectFamily(workspace?.subjectFamily, workspace?.title);
   const nonCalculator = useMemo(
@@ -763,6 +786,8 @@ export default function SessionDetailPage() {
   const askAbout = (activity: SessionActivity, index: number, intent: "hint" | "why") => {
     const q = activity.type === "mcq" ? (activity.content as McqContent).questions[index] : undefined;
     const n = String(index + 1);
+    // Why? is only on the card once the question is answered.
+    if (intent === "why") noteResult(activity.id, index, "answered");
     setCopilotDraft(undefined);
     askSeq.current += 1;
     setCopilotAsk({
@@ -835,7 +860,11 @@ export default function SessionDetailPage() {
               const question = (activity.content as McqContent).questions[
                 questionIndex
               ];
-              if (question && selectedIndex !== question.correctIndex) bubbleOnWrong();
+              if (question) noteResult(activity.id, questionIndex, selectedIndex === question.correctIndex ? "right" : "wrong");
+              if (question && selectedIndex !== question.correctIndex) {
+                bubbleOnWrong();
+                setCopilotNudge((n) => n + 1);
+              }
               if (question?.sourceFlashcardId) {
                 recordFlashcardAttempt({
                   flashcardId: question.sourceFlashcardId,
@@ -872,6 +901,7 @@ export default function SessionDetailPage() {
             draft={activity.draft}
             content={activity.content as FlashcardContent}
             onCardResult={(index, known) => {
+              noteResult(activity.id, index, known ? "right" : "wrong");
               const card = (activity.content as FlashcardContent).cards[index];
               if (card?.flashcardId) {
                 recordFlashcardAttempt({
@@ -892,7 +922,11 @@ export default function SessionDetailPage() {
             draft={activity.draft}
             content={activity.content as VocabRecallContent}
             onTermResult={(index, correct, answer) => {
-              if (!correct) bubbleOnWrong();
+              noteResult(activity.id, index, correct ? "right" : "wrong");
+              if (!correct) {
+                bubbleOnWrong();
+                setCopilotNudge((n) => n + 1);
+              }
               const term = (activity.content as VocabRecallContent).terms[
                 index
               ];
@@ -974,6 +1008,7 @@ export default function SessionDetailPage() {
         }}
         draft={copilotDraft}
         ask={copilotAsk}
+        item={copilotItem}
         sheet={!!copilotAsk}
         workspaceId={workspaceId}
         studySessionId={sessionId}
@@ -1129,7 +1164,7 @@ export default function SessionDetailPage() {
                   <CalculatorTool family={subjectFamily} blocked={nonCalculator} workspaceId={workspaceId} scope={contentColumn} />
                 )}
                 {planReady && !copilotOpen && (
-                  <CopilotTrigger compact onClick={openCopilotByTap} />
+                  <CopilotTrigger compact onClick={openCopilotByTap} nudge={copilotNudge} />
                 )}
                 <button
                   type="button"
@@ -1329,6 +1364,7 @@ export default function SessionDetailPage() {
         {planReady && !copilotOpen && (
           <CopilotTrigger
             onClick={openCopilotByTap}
+            nudge={copilotNudge}
             bubble={
               bubble === "showing"
                 ? {
