@@ -1,7 +1,7 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { MessageSquare, X } from "lucide-react";
+import { NotebookPen, X } from "lucide-react";
 import { CopilotTrigger } from "@/components/ai/copilot";
 import { VoiceAnswerContext, VoiceScribe, VoiceScribeTrigger, type VoiceScribeHandle } from "@/components/session/voice-scribe";
 import { WorksheetActivity } from "@/components/session/worksheet-activity";
@@ -83,8 +83,8 @@ export default function VoicePreview() {
     <VoiceAnswerContext.Provider value={{ toggle: (a) => voice.current?.toggle(a), active: voiceOpen }}>
     <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background">
       <div className="relative flex min-w-0 flex-1 flex-col">
-        <div className="px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-10 sm:pt-4">
-          <div className="mx-auto flex w-full max-w-3xl items-center gap-1.5">
+        <div className="shrink-0 border-b border-border px-4 pt-[env(safe-area-inset-top)] sm:px-10">
+          <div className="mx-auto flex min-h-[calc(3.5rem-1px)] w-full max-w-3xl items-center gap-1.5">
             <button type="button" aria-label="Close" className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full text-faint hover:bg-muted hover:text-foreground">
               <X className="size-[22px]" />
             </button>
@@ -98,7 +98,7 @@ export default function VoicePreview() {
             <VoiceScribeTrigger active={voiceOpen} onClick={() => voice.current?.toggle()} intro />
             <CopilotTrigger compact onClick={() => {}} />
             <button type="button" aria-label="Session notes" className="relative -mr-3 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground">
-              <MessageSquare className="size-4" />
+              <NotebookPen className="size-4" />
             </button>
           </div>
         </div>
@@ -115,8 +115,8 @@ export default function VoicePreview() {
             )}
           </div>
         </div>
+        <VoiceScribe ref={voice} scope={content} onOpenChange={setVoiceOpen} />
       </div>
-      <VoiceScribe ref={voice} scope={content} onOpenChange={setVoiceOpen} />
     </div>
     </VoiceAnswerContext.Provider>
   );

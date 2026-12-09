@@ -24,6 +24,7 @@ import {
   type Listener,
 } from "@/lib/voice-scribe";
 import { guardLiteral } from "@/lib/voice-literal";
+import { finishWorking, mapSpokenNotation, notationIn } from "@/lib/voice-maths";
 import { MarkdownText, MathText } from "@/components/ui/markdown-text";
 import { playLink } from "@/components/session/play-ui";
 import { toast } from "@/lib/toast";
@@ -264,6 +265,8 @@ function joinLabels(labels: string[], and: string): string {
  *
  * `scope` is the content the answer boxes and the question live in. The page
  * opens and stops it through `ref` and hears about it through `onOpenChange`.
+ * Render it inside the `relative` column whose top bar is 3.5rem tall: the
+ * overlay fills that column under the bar (and leaves a docked Copilot alone).
  */
 export function VoiceScribe({
   ref,
@@ -367,20 +370,25 @@ export function VoiceScribe({
     queue.current = queue.current.then(async () => {
       const box = partFor(part)?.field ?? null;
       const doneHere = stepsRef.current.filter((s) => s.state === "done" && s.part === part).map((s) => s.wrote);
+      const question = questionContext(box, scope.current);
+      // The question's symbols only (never its numbers): "e to the x" is E(X) on an expectation question.
+      const notation = notationIn(question);
+      const spoken = mapSpokenNotation(phrase, notation);
       const reply = await interpretSpeech({
-        transcript: phrase,
+        transcript: spoken,
         target: "answer",
-        question: questionContext(box, scope.current),
+        question,
         written: [box?.value ?? "", ...doneHere].filter(Boolean).join("\n"),
         parts: partsRef.current.map((p) => ({ label: p.label, prompt: p.prompt })),
         currentPart: part,
-      }).catch(() => ({ text: phrase, kind: "prose" as const, part: "", fallback: true }));
+      }).catch(() => ({ text: spoken, kind: "prose" as const, part: "", fallback: true }));
       if (reply.fallback) toast(t("voice.asSpoken"), { id: "voice-as-spoken" });
       // It answers another part: it goes there, and so does the learner.
       const moved = reply.part && partFor(reply.part) ? reply.part : "";
       // Only what was said: a result, label or value the learner did not say never reaches the box.
-      const kept = guardLiteral(reply.text, reply.kind, phrase);
-      const text = kept.text.trim();
+      const kept = guardLiteral(reply.text, reply.kind, spoken);
+      // Then the arithmetic they dictated is worked out, step by step and exactly; nothing beyond it.
+      const text = finishWorking(kept.text, spoken, notation).trim();
       // Nothing to write (filler, a false start): the line goes, it is not a numbered step.
       updateSteps((list) =>
         text
@@ -555,7 +563,7 @@ export function VoiceScribe({
         role="dialog"
         aria-label={t("voice.title")}
         data-voice-ignore
-        className="life-rise fixed inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
+        className="life-rise absolute inset-x-0 bottom-0 z-50 flex justify-center px-4 pb-[max(1rem,env(safe-area-inset-bottom))]"
       >
         <div className="flex items-center gap-2 rounded-full bg-card py-2 pl-4 pr-2 shadow-[0_10px_30px_-12px_rgba(17,17,20,.45)] ring-1 ring-border">
           <span className={cn("size-2.5 shrink-0 rounded-full", listening ? "bg-rose-500 animate-pulse-dot motion-reduce:animate-none" : "bg-faint")} aria-hidden />
@@ -597,7 +605,7 @@ export function VoiceScribe({
       role="dialog"
       aria-label={t("voice.title")}
       data-voice-ignore
-      className="life-rise fixed inset-x-0 bottom-0 top-[calc(max(0.5rem,env(safe-area-inset-top))+3rem)] z-50 flex flex-col bg-[color-mix(in_srgb,var(--card)_94%,transparent)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-3 backdrop-blur-md sm:px-10"
+      className="life-rise absolute inset-x-0 bottom-0 top-[calc(env(safe-area-inset-top)+3.5rem)] z-50 flex flex-col bg-[color-mix(in_srgb,var(--card)_94%,transparent)] px-4 pb-[max(1.25rem,env(safe-area-inset-bottom))] pt-4 backdrop-blur-md sm:px-10 sm:pt-6"
     >
       <div className="mx-auto flex min-h-0 w-full max-w-3xl flex-1 flex-col">
         {/* The question being answered: the main stem with its givens first, the part being answered under it. */}
