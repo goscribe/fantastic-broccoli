@@ -2,7 +2,7 @@
 
 import { useNewUi } from "@/lib/new-ui";
 import { MathText } from "@/components/ui/markdown-text";
-import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import Image from "next/image";
@@ -29,12 +29,13 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { studySessionApi } from "@/lib/api/study-session";
 import { createStudySession, fetchStudySessions } from "@/lib/api/study";
-import { pickStudyNowSession } from "@/components/session/study-now-card";
+import { pickFullSession, useFollowOn } from "@/components/session/use-follow-on";
+import { autoAdvances, carryOn, countdownLeft, FOLLOW_ON_COUNTDOWN_S, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk } from "@/lib/follow-on";
+import "@/lib/i18n/follow-on";
 import { deckEntries } from "@/components/bank/bank-content";
 import { remainingMinutes } from "@/components/session/session-progress";
 import { toastError } from "@/lib/toast";
 import { toastStartError } from "@/lib/no-materials";
-import { handOffCta } from "@/lib/session-start";
 import { practiceStart } from "@/lib/start-step";
 import type { StudySession } from "@/types";
 import { SESSION_COMPLETED_EVENT, type SessionCompletedDetail } from "@/lib/api/account";
@@ -65,26 +66,8 @@ import "@/lib/i18n/quiz-path";
 /** How long the mastery rows get on screen before the study-time sheet opens over them. */
 const MASTERY_READ_MS = 4000;
 
-/** Length of the full session a finished Quick 5 offers to start. */
-const FOLLOW_UP_MINUTES = 15;
-
-/** Today's full (non-Quick 5) session for the subject, if one is open. */
-function pickFullSession(
-  sessions: StudySession[],
-  excludeId: string,
-): StudySession | undefined {
-  return pickStudyNowSession(
-    sessions.filter(
-      (s) =>
-        !s.quickStart &&
-        s.id !== excludeId &&
-        (s.generating ||
-          s.activities.some(
-            (a) => a.status === "pending" || a.status === "in_progress",
-          )),
-    ),
-  );
-}
+/** Length of the full session a finished Quick 5 carries on into (its follow-on, lib/follow-on.ts). */
+const FOLLOW_UP_MINUTES = FOLLOW_ON_MINUTES;
 
 /**
  * One row in the "one more small step" list: what returners did on day 0
@@ -313,13 +296,13 @@ function SaidGot({ face, label, value, max = 10, strong = false }: { face: Confi
  * A Quick 5's harder questions (medium and hard): how many were right and,
  * when some were missed, that they were a step up (a target, not a failure).
  */
-function Quick5ExamLine({ exam, fallback }: { exam: { right: number; total: number } | null; fallback?: string }) {
+function Quick5ExamLine({ exam, fallback, short = false }: { exam: { right: number; total: number } | null; fallback?: string; /** Just the count: the screen leads on to the next step. */ short?: boolean }) {
   const { t } = useI18n();
-  if (!exam) return fallback ? <p className="mt-2 text-ui font-semibold text-muted-foreground">{fallback}</p> : null;
+  if (!exam) return fallback && !short ? <p className="mt-2 text-ui font-semibold text-muted-foreground">{fallback}</p> : null;
   return (
     <p className="mt-2 text-ui font-semibold text-muted-foreground" data-exam-level={`${exam.right}/${exam.total}`}>
-      <span className="font-extrabold text-foreground">{t("quick5Conf.examLevel").replace("{r}", String(exam.right)).replace("{n}", String(exam.total))}</span>{" "}
-      {t(exam.right < exam.total ? "quick5Conf.examLevelMissed" : "quick5Conf.examLevelAll")}
+      <span className="font-extrabold text-foreground">{t("quick5Conf.examLevel").replace("{r}", String(exam.right)).replace("{n}", String(exam.total))}</span>
+      {!short && <> {t(exam.right < exam.total ? "quick5Conf.examLevelMissed" : "quick5Conf.examLevelAll")}</>}
     </p>
   );
 }
@@ -415,6 +398,7 @@ export function SessionDebrief({
   sessionId,
   workspaceId,
   subjectTitle,
+  sessionTitle,
   quickStart = false,
   sessionBonus = 0,
   streakLitDays = null,
@@ -440,6 +424,8 @@ export function SessionDebrief({
   /** Lets a finished Quick 5 hand off to today's full session. */
   workspaceId?: string;
   subjectTitle?: string;
+  /** This session's own title (a Quick 5's topic): what its follow-on is on. */
+  sessionTitle?: string;
   quickStart?: boolean;
   /** Points for finishing the whole session (shown until the server's count arrives). */
   sessionBonus?: number;
@@ -484,23 +470,16 @@ export function SessionDebrief({
       : remainingMinutes(fullSession.activities) || fullSession.durationMinutes
     : FOLLOW_UP_MINUTES;
   const openSession = (id: string) => router.push(`/workspace/${workspaceId}/session/${id}`);
-  // A course subject's session is on the course's next topic: the button names it (null: no course, or an older server).
-  const { data: nextCourse } = useQuery({
-    queryKey: ["course-next-session", workspaceId, FOLLOW_UP_MINUTES],
-    queryFn: () => coursesApi.nextSession(workspaceId!, FOLLOW_UP_MINUTES).catch(() => null),
-    enabled: handOff && !!subjectSessions && !fullSession,
-    staleTime: 60_000,
-    retry: false,
-  });
-  const cta = handOffCta({ hasFullSession: !!fullSession, nextTitle: nextCourse?.title });
+  // The follow-on: written while the Quick 5 was answered (session page), asked again here until it is ready.
+  const { data: followOn } = useFollowOn(sessionId, handOff && !studyOnly && !!subjectSessions && !fullSession);
+  const carry = carryOn({ sessionsLoaded: !!subjectSessions, fullSession, followOn });
   const startFull = useMutation({
+    // "Keep going": the follow-on on this Quick 5's material (claimed when it was pregenerated). An older server
+    // ignores `followOn` and starts the same 15-minute session as before; at the free limit the wall opens, as before.
     mutationFn: () =>
-      createStudySession({
-        workspaceId: workspaceId!,
-        title: subjectTitle || t("session.defaultTitle"),
-        depth: "moderate",
-        durationMinutes: FOLLOW_UP_MINUTES,
-      }),
+      createStudySession(
+        followOnCreateInput({ workspaceId: workspaceId!, quick5Id: sessionId, fallbackTitle: subjectTitle || t("session.defaultTitle") }),
+      ),
     onSuccess: (created) => {
       queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] });
       if (created) openSession(created.id);
@@ -508,6 +487,63 @@ export function SessionDebrief({
     onError: (error) =>
       toastStartError(error, t("session.quick5StartFailed"), { workspaceId, addLabel: t("session.addMaterial"), open: (href) => router.push(href) }),
   });
+
+  /** The one next step was tapped (funnel: which kind gets taken). */
+  const nextTapped = (kind: DebriefNextKind) => track("debrief.next_tapped", { kind }, workspaceId);
+  const keepGoing = () => {
+    nextTapped("session");
+    if (fullSession) openSession(fullSession.id);
+    else startFull.mutate();
+  };
+  // A ready next step starts by itself after a short, visible countdown, unless the student touches the screen or stays.
+  const [stayed, setStayed] = useState(false);
+  const [ticked, setTicked] = useState<number | null>(null);
+  const keepGoingRef = useRef(keepGoing);
+  useEffect(() => {
+    keepGoingRef.current = keepGoing;
+  });
+  const counting = handOff && !studyOnly && autoAdvances(carry, { cancelled: stayed, busy: startFull.isPending });
+  useEffect(() => {
+    if (!counting) return;
+    const from = Date.now();
+    const timer = window.setInterval(() => {
+      const left = countdownLeft(from, Date.now());
+      setTicked(left);
+      if (left > 0) return;
+      window.clearInterval(timer);
+      // Once: a failed start (shown as usual) does not count down again.
+      setStayed(true);
+      keepGoingRef.current();
+    }, 250);
+    // Any tap or key elsewhere on the screen means they are doing something here: stop counting.
+    const stop = (e: Event) => {
+      if ((e.target as HTMLElement | null)?.closest?.("[data-keep-going]")) return;
+      setStayed(true);
+    };
+    const hidden = () => {
+      if (document.visibilityState === "hidden") setStayed(true);
+    };
+    window.addEventListener("pointerdown", stop, true);
+    window.addEventListener("keydown", stop, true);
+    document.addEventListener("visibilitychange", hidden);
+    return () => {
+      window.clearInterval(timer);
+      window.removeEventListener("pointerdown", stop, true);
+      window.removeEventListener("keydown", stop, true);
+      document.removeEventListener("visibilitychange", hidden);
+    };
+  }, [counting]);
+  const secondsLeft = counting ? (ticked ?? FOLLOW_ON_COUNTDOWN_S) : null;
+  // The study-time ask waits for the follow-on's own end screen, so its sheet never covers "Keep going".
+  const holdHabit = handOff && holdsHabitAsk(carry, { quickStart, studyOnly });
+  const carrySub =
+    quizPath && !fullSession
+      ? t("quizPath.fullSub").replace("{n}", String(fullMinutes))
+      : carry.kind === "open-full"
+        ? t("followOn.subOpen").replace("{n}", String(fullMinutes))
+        : t(carry.kind === "follow-on" && !carry.ready ? "followOn.subWriting" : "followOn.sub")
+            .replace("{n}", String(fullMinutes))
+            .replace("{topic}", sessionTitle || subjectTitle || t("session.defaultTitle"));
 
   // "Next: <weakest topic>": a session on the subject's weakest topic.
   const startWeakest = useMutation({
@@ -585,8 +621,6 @@ export function SessionDebrief({
     // Not a catalog topic: the subject, where its topics are listed.
     return `/workspace/${encodeURIComponent(workspaceId)}`;
   };
-  /** The one next step was tapped (funnel: which kind gets taken). */
-  const nextTapped = (kind: DebriefNextKind) => track("debrief.next_tapped", { kind }, workspaceId);
 
   const verdict = usefulHeadline(debrief?.headline) ?? debrief?.summary;
   const hasReport = !!debrief && (debrief.sections.length > 0 || !!usefulHeadline(debrief.headline));
@@ -630,22 +664,18 @@ export function SessionDebrief({
   ) : handOff ? (
     <Button
       size="lg"
+      data-keep-going
       className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
       disabled={sessionsLoading || startFull.isPending}
-      onClick={() => {
-        nextTapped("session");
-        if (fullSession) openSession(fullSession.id);
-        else startFull.mutate();
-      }}
+      onClick={keepGoing}
     >
       {startFull.isPending || sessionsLoading ? (
         <Loader2 className="mr-2 h-4 w-4 animate-spin" />
       ) : (
         <Play className="mr-2 h-4 w-4 fill-current" />
       )}
-      <span className="min-w-0 truncate">
-        {(quizPath && !fullSession ? t("quizPath.fullCta") : t(cta.key).replace("{topic}", cta.topic ?? "")).replace("{n}", String(fullMinutes))}
-      </span>
+      <span className="min-w-0 truncate">{t("followOn.cta")}</span>
+      <ArrowRight className="ml-1.5 h-4 w-4" />
     </Button>
   ) : quickStart ? (
     <Button
@@ -821,7 +851,7 @@ export function SessionDebrief({
             style={{ ["--i" as string]: 2 }}
           >
             {/* Missed a harder one: they were meant to stretch, not a verdict on the student. */}
-            <Quick5ExamLine exam={exam} fallback={t(`finish.verdict.${quick.verdict}`)} />
+            <Quick5ExamLine exam={exam} fallback={t(`finish.verdict.${quick.verdict}`)} short={handOff} />
           </SaidGotRow>
         ) : said ? (
           <SaidGotRow said={said.said} got={said.got} verdict={said.verdict} className="life-rise mt-5 px-1" style={{ ["--i" as string]: 2 }} />
@@ -846,7 +876,24 @@ export function SessionDebrief({
           ) : (
             <div className="[&_button]:sm:w-auto [&_button]:sm:min-w-[300px] [&>a]:sm:w-fit">{primary}</div>
           )}
-          {quizPath && !fixFirst && <p className="mt-2.5 text-small text-muted-foreground">{t("quizPath.fullSub").replace("{n}", String(fullMinutes))}</p>}
+          {handOff && !fixFirst && (
+            <p className="mt-2.5 text-small text-muted-foreground" data-carry={carry.kind}>
+              {carrySub}
+            </p>
+          )}
+          {secondsLeft !== null && secondsLeft > 0 && (
+            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-small font-bold text-foreground" data-countdown={secondsLeft}>
+              <span aria-hidden>{t("followOn.countdown").replace("{s}", String(secondsLeft))}</span>
+              <span className="sr-only" aria-live="polite">{t("followOn.countdown").replace("{s}", String(FOLLOW_ON_COUNTDOWN_S))}</span>
+              <button
+                type="button"
+                onClick={() => setStayed(true)}
+                className="min-h-11 text-muted-foreground underline decoration-border-strong underline-offset-4 hover:text-foreground"
+              >
+                {t("followOn.stay")}
+              </button>
+            </p>
+          )}
           {studySession && (
             <p className="mt-2.5 text-small text-muted-foreground">
               {t(studySession.courseTopic?.includes(",") ? "studyDone.ctaSubTopics" : "studyDone.ctaSub").replace("{n}", String(studySession.courseTopic && !studySession.courseTopic.includes(",") ? 30 : studySession.durationMinutes))}
@@ -942,8 +989,8 @@ export function SessionDebrief({
             )}
           </div>
         )}
-        {/* After any finished session (the first one, a Quick 5): "When do you want to study tomorrow?", then the push offer. */}
-        {stats && (
+        {/* After any finished session: "When do you want to study tomorrow?", then the push offer. A Quick 5 that carries on asks at the follow-on's end. */}
+        {stats && !holdHabit && (
           <HabitPrompt
             sessionId={sessionId}
             accuracy={stats.accuracy}
@@ -1002,7 +1049,7 @@ export function SessionDebrief({
 
       <div className="mt-4 w-full space-y-3 sm:mt-7">
         {primary}
-        {quizPath && <p className="text-left text-small text-muted-foreground">{t("quizPath.fullSub").replace("{n}", String(fullMinutes))}</p>}
+        {handOff && <p className="text-left text-small text-muted-foreground">{carrySub}</p>}
         {/* The second step sits right under the first, so both are visible without scrolling. */}
         {mistakes > 0 && (
           <div className="life-press overflow-hidden rounded-[22px] bg-muted text-left">
@@ -1046,8 +1093,8 @@ export function SessionDebrief({
         </section>
       )}
       <InviteCard variant="compact" className="mt-4" />
-      {/* After any finished session (the first one, a Quick 5): "When do you want to study tomorrow?", then the push offer. */}
-      {stats && (
+      {/* After any finished session: "When do you want to study tomorrow?", then the push offer. A Quick 5 that carries on asks at the follow-on's end. */}
+      {stats && !holdHabit && (
         <HabitPrompt
           sessionId={sessionId}
           accuracy={stats.accuracy}
