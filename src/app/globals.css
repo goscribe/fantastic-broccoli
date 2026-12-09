@@ -749,6 +749,12 @@ input[type="range"].param-slider:active::-moz-range-thumb {
   border-radius: 6px;
   cursor: pointer;
   transition: background-color 0.15s;
+  /* A long line of working (voice answers set a chain one step per line) scrolls inside the box, not past its edge. */
+  max-width: 100%;
+  overflow-x: auto;
+  overflow-y: hidden;
+  vertical-align: middle;
+  scrollbar-width: none;
 }
 .rich-answer [data-type="inline-math"]:hover,
 .rich-answer [data-type="inline-math"].ProseMirror-selectednode {

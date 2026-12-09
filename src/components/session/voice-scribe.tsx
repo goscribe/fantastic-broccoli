@@ -25,7 +25,7 @@ import {
   type Listener,
 } from "@/lib/voice-scribe";
 import { guardLiteral } from "@/lib/voice-literal";
-import { finishWorking, mapSpokenNotation, notationIn } from "@/lib/voice-maths";
+import { finishWorking, flattenWorking, mapSpokenNotation, notationIn } from "@/lib/voice-maths";
 import { contextualAnswer, partAnswer, type SpokenLine } from "@/lib/voice-context";
 import { MarkdownText, MathText } from "@/components/ui/markdown-text";
 import { playLink } from "@/components/session/play-ui";
@@ -519,7 +519,7 @@ export function VoiceScribe({
       // It answers another part: it goes there, and so does the learner.
       const moved = reply.part && partFor(reply.part) ? reply.part : "";
       // Only what was said: a result, label or value the learner did not say never reaches the box.
-      const kept = guardLiteral(reply.text, reply.kind, spoken);
+      const kept = guardLiteral(flattenWorking(reply.text), reply.kind, spoken);
       // Then the arithmetic they dictated is worked out, step by step and exactly; nothing beyond it.
       const text = finishWorking(kept.text, spoken, notation).trim();
       // Nothing to write (filler, a false start): the line goes, it is not a numbered step.

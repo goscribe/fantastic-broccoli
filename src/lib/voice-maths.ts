@@ -427,3 +427,213 @@ export function finishWorking(text: string, transcript: string, notation: Notati
   // A worked line ending the answer drops the full stop after it: long maths wraps as a block, and the stop was left alone on a line.
   return out !== text ? out.replace(/(=[^$]*\$)\.\s*$/, "$1") : out;
 }
+
+/* ------------------------------ working layout ------------------------------ */
+
+/** A chain shorter than this (in characters a reader sees) stays on one line. */
+const MIN_CHAIN_CHARS = 24;
+
+/** Split maths on its top-level "=" (not inside braces or brackets, not part of <=, >=, !=, ==). */
+export function splitTopEquals(latex: string): string[] {
+  const sides: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < latex.length; i++) {
+    const c = latex[i];
+    if (c === "\\" && i + 1 < latex.length) {
+      // \{ \} \( are characters, not groups.
+      cur += c + latex[++i];
+      continue;
+    }
+    if ("{([".includes(c)) depth++;
+    else if ("})]".includes(c)) depth = Math.max(0, depth - 1);
+    if (c === "=" && depth === 0 && !"<>!:=".includes(latex[i - 1] ?? "") && latex[i + 1] !== "=") {
+      sides.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += c;
+  }
+  sides.push(cur);
+  return sides.map((s) => s.trim());
+}
+
+/** Roughly how many characters the maths shows: \times is one, \frac's braces none. */
+const visibleLength = (latex: string) =>
+  latex
+    .replace(/\\(?:times|cdot|div|pm|sum|le|ge|neq|approx)(?![a-zA-Z])/g, "#")
+    .replace(/\\[,;! ]/g, "")
+    .replace(/\\[a-zA-Z]+/g, "")
+    .replace(/[{}\s]/g, "").length;
+
+/**
+ * How wide maths renders, in em at KaTeX's size (roughly): digits half an em,
+ * a "+" or "×" with its spacing about 1.2em. Used to keep a step within a phone's answer box.
+ */
+export function mathWidth(latex: string): number {
+  let w = 0;
+  const s = latex
+    .replace(/\\(?:text|mathrm|operatorname)\s*\{([^{}]*)\}/g, "$1")
+    .replace(/\\[dt]?frac\s*\{([^{}]*)\}\s*\{([^{}]*)\}/g, (_m, a: string, b: string) => (a.length >= b.length ? a : b))
+    .replace(/\\(?:times|cdot|div|pm)(?![a-zA-Z])/g, "×")
+    .replace(/\\(?:le|ge|leq|geq|neq|ne|approx)(?![a-zA-Z])/g, "=")
+    .replace(/\\sum(?![a-zA-Z])/g, "Σ")
+    .replace(/\\[,;:]/g, "\u0002")
+    .replace(/\\(?:quad)(?![a-zA-Z])/g, "\u0003")
+    .replace(/\\[a-zA-Z]+/g, "a")
+    .replace(/[{}\s]/g, "");
+  for (const c of s) {
+    if (/\d/.test(c)) w += 0.5;
+    else if (c === "." || c === ",") w += 0.28;
+    else if ("+-−×÷".includes(c)) w += 1.22;
+    else if ("=<>".includes(c)) w += 1.33;
+    else if ("()[]|".includes(c)) w += 0.39;
+    else if (c === "Σ") w += 1.65;
+    else if (c === "\u0002") w += 0.17;
+    else if (c === "\u0003") w += 1;
+    else if (c === "^" || c === "_") w += 0;
+    else w += 0.6;
+  }
+  return w;
+}
+
+/**
+ * How much maths (em) one row of working may hold: the narrowest place it is
+ * shown, a 390px phone's answer box, holds about 11.4em (its "Your answer"
+ * card a little more). A step that would make a row wider goes on more rows.
+ */
+export const ROW_EM = 11.2;
+/** A label before the first "=" wider than this goes on a row of its own instead of taking a column. */
+const MAX_LABEL_EM = 4.5;
+/** A step's terms at its top-level "+" and "−" (not a sign, not inside braces or brackets): "a + b - c" → ["a", "+ b", "- c"]. */
+export function splitTopTerms(step: string): string[] {
+  const terms: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < step.length; i++) {
+    const c = step[i];
+    if (c === "\\" && i + 1 < step.length) {
+      // A command, or \{ \}: not a group and never a split.
+      const cmd = /^\\(?:[a-zA-Z]+|.)/.exec(step.slice(i))![0];
+      cur += cmd;
+      i += cmd.length - 1;
+      continue;
+    }
+    if ("{([".includes(c)) depth++;
+    else if ("})]".includes(c)) depth = Math.max(0, depth - 1);
+    // Binary only: after a number, a letter or a closing bracket, not after an operator or a command (\times -3).
+    const binary = depth === 0 && (c === "+" || c === "-") && /[\w.)\]}!']\s*$/.test(cur) && !/\\[a-zA-Z]+\s*$/.test(cur);
+    if (binary) {
+      terms.push(cur.trim());
+      cur = c;
+      continue;
+    }
+    cur += c;
+  }
+  terms.push(cur.trim());
+  return terms.filter(Boolean);
+}
+
+/**
+ * One step as rows that fit: the first after "=" (`room` em), the rest
+ * indented 1em under it (`more` em), a whole term at a time.
+ */
+function breakStep(step: string, room: number, more: number): string[] {
+  if (mathWidth(step) <= room) return [step];
+  const terms = splitTopTerms(step);
+  const fits = (line: string, k: number) => mathWidth(line) <= (k === 0 ? room : more);
+  // As few rows as fit (greedily, a whole term at a time)…
+  const greedy: string[] = [];
+  for (const term of terms) {
+    const k = greedy.length - 1;
+    if (k >= 0 && fits(`${greedy[k]} ${term}`, k)) greedy[k] = `${greedy[k]} ${term}`;
+    else greedy.push(term);
+  }
+  // …then the terms shared out evenly over those rows (least sum of squared widths; on a tie the fuller last row).
+  const score = (rows: string[]) => rows.reduce((t, r) => t + mathWidth(r) ** 2, 0) - mathWidth(rows[rows.length - 1]) / 1000;
+  let best = greedy;
+  let bestScore = score(greedy);
+  const share = (from: number, rows: string[]) => {
+    const k = rows.length;
+    if (k === greedy.length - 1) {
+      const row = [...rows, terms.slice(from).join(" ")];
+      const sc = score(row);
+      if (row.every(fits) && sc < bestScore) [best, bestScore] = [row, sc];
+      return;
+    }
+    for (let to = from + 1; to <= terms.length - (greedy.length - k - 1); to++) share(to, [...rows, terms.slice(from, to).join(" ")]);
+  };
+  if (terms.length <= 12) share(0, []);
+  return best;
+}
+
+/** The continuation of a long step: indented under the expression, its "+" spaced as an operator. */
+const CONTINUE = "&\\quad {}";
+
+/** One chain of working as aligned lines, or null when it stays on one line (a single or short equation). */
+function alignChain(latex: string): string | null {
+  if (/\\begin\{|\\\\|(?<!\\)&/.test(latex)) return null;
+  const sides = splitTopEquals(latex);
+  if (sides.length < 3 || sides.slice(1).some((s) => !s) || visibleLength(latex) < MIN_CHAIN_CHARS) return null;
+  const [first, ...rest] = sides;
+  const label = first ? mathWidth(first) : 0;
+  const continued = (side: string, room: number, more: number, lead: string) =>
+    breakStep(side, room, more).map((line, k) => (k === 0 ? `${lead}${line}` : `${CONTINUE}${line}`));
+  // A short label ("E(X)") keeps its column, and that column comes out of every row.
+  if (label <= MAX_LABEL_EM) {
+    const rows = rest.flatMap((side) => continued(side, ROW_EM - label - 1.33, ROW_EM - label - 1, "&= "));
+    return `\\begin{aligned} ${first ? `${first} ` : ""}${rows.join(" \\\\ ")} \\end{aligned}`;
+  }
+  // A long first expression ("0×0.2 + 1×0.5 + …") is a row of its own, and every "=" starts a row at the left.
+  const rows = [...continued(first, ROW_EM, ROW_EM - 1, "&"), ...rest.flatMap((side) => continued(side, ROW_EM - 1.33, ROW_EM - 1, "&= "))];
+  return `\\begin{aligned} ${rows.join(" \\\\ ")} \\end{aligned}`;
+}
+
+/**
+ * Written working, laid out: a long chain "A = B = C = D" becomes one step
+ * per line with the "=" signs aligned (LaTeX aligned, still one `$…$` on one
+ * line of the answer, so the answer box, MarkdownText and marking read it as
+ * any other maths). A chain inside a sentence moves to its own line. A single
+ * equation, a short chain or maths without "=" is left as it is.
+ *
+ * Layout only, after checking and working out: `flattenWorking` undoes it.
+ */
+export function layoutWorking(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const parts = line.split(/((?<![\\$])\$[^$]+\$(?!\$))/);
+      if (parts.length < 3) return line;
+      const out: string[] = [];
+      for (const part of parts) {
+        const aligned = /^\$[^$]+\$$/.test(part) ? alignChain(part.slice(1, -1)) : null;
+        if (!aligned) {
+          out.push(part);
+          continue;
+        }
+        // The working on a line of its own: words before it end their line, words after it start the next.
+        const before = out.join("").replace(/\s+$/, "");
+        out.length = 0;
+        if (before) out.push(`${before}\n`);
+        out.push(`$${aligned}$`, "\u0000");
+      }
+      return out
+        .join("")
+        .replace(/\u0000[ \t]*\.?[ \t]*$/, "")
+        .replace(/\u0000[ \t]*[,;:]?[ \t]*/g, "\n");
+    })
+    .join("\n");
+}
+
+/** Working laid out by `layoutWorking`, back on one line: "A &= B \\ &\\quad {}+ C \\ &= D" in aligned is "A = B + C = D". */
+export function flattenWorking(text: string): string {
+  return text.replace(/\\begin\{aligned\}([\s\S]*?)\\end\{aligned\}/g, (_m, body: string) =>
+    body
+      .replace(/\\\\/g, " ")
+      // A long step's continuation rows: back on the step's line.
+      .replace(/(?<!\\)&\\quad \{\}/g, "")
+      .replace(/(?<!\\)&/g, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}
