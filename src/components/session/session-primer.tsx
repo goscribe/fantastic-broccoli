@@ -52,14 +52,15 @@ export interface SessionPrimerState {
 /**
  * Whether a session opens on the notes-first (or recap) screen, and with
  * what. Only before any work is done in it, only when the learner rated
- * their confidence at the start, and once per session per browser.
+ * their confidence at the start or (no rating) the server says their history
+ * on the topic is weak, and once per session per browser.
  */
 export function useSessionPrimer(session: StudySession | undefined): SessionPrimerState {
   const sessionId = session?.id ?? "";
   const [dismissed, setDismissed] = useState<string | null>(null);
   const confidence = typeof session?.confidenceBefore === "number" ? session.confidenceBefore : null;
-  // A Quick 5 too, when they are not confident: the rating is given before the start, so the notes can come first.
-  const path = primerPath(confidence, !!session?.quickStart);
+  // A Quick 5 too, when they are not confident (a rating given) or, with no rating, when their history on the topic is weak.
+  const path = primerPath(confidence, !!session?.quickStart, !!session?.notesFirst);
   const untouched =
     !!session &&
     session.status !== "completed" &&
@@ -286,9 +287,12 @@ export function SessionPrimer({
       <h1 className="mt-1 text-balance text-[26px] font-extrabold leading-[1.15] tracking-tight sm:text-[30px]">
         {t(path === "notes" ? "primer.titleNotes" : "primer.titleRecap").replace("{topic}", topic)}
       </h1>
-      {confidence !== null && (
+      {confidence !== null ? (
         <p className="mt-2 text-ui text-muted-foreground">{t(path === "notes" ? "primer.said" : "primer.saidRecap").replace("{n}", String(confidence))}</p>
-      )}
+      ) : path === "notes" ? (
+        // Nothing was asked: the notes come first because this topic went badly last time.
+        <p className="mt-2 text-ui text-muted-foreground">{t("primer.fromHistory")}</p>
+      ) : null}
       <div className="mt-6 flex flex-col gap-10">{body}</div>
       <PlayActions className="mt-8">
         <PlayPrimary onClick={onStart}>

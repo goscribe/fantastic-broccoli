@@ -68,7 +68,10 @@ export function readableText(el: HTMLElement | null): string {
     if (cell.nextElementSibling && /^T[DH]$/.test(cell.nextElementSibling.tagName)) cell.append(doc.createTextNode(" | "));
   });
   clone.querySelectorAll("*").forEach((n) => {
-    if (BLOCK_TAGS.has(n.tagName)) n.append(doc.createTextNode("\n"));
+    if (!BLOCK_TAGS.has(n.tagName)) return;
+    // A block starts on its own line too: a table straight after a sentence ("…shown.") is not glued to it.
+    n.before(doc.createTextNode("\n"));
+    n.append(doc.createTextNode("\n"));
   });
   return (clone.textContent ?? "")
     .replace(/[ \t]+/g, " ")
@@ -408,4 +411,30 @@ export function questionStem(field: Element | null, scope: HTMLElement | null): 
   const holder = (field?.closest("[data-dictation-context]") as HTMLElement | null) ?? scope;
   const stem = holder?.querySelector<HTMLElement>("[data-dictation-stem]") ?? scope?.querySelector<HTMLElement>("[data-dictation-stem]");
   return readableText(stem ?? null);
+}
+
+/** One block of a question stem as read off the page: a paragraph, or a table's rows of cells. */
+export type StemBlock = { kind: "text"; text: string } | { kind: "table"; rows: string[][] };
+
+/**
+ * A stem read by `readableText`, in blocks: lines of "a | b | c" (a table's
+ * rows) become one table, every other line its own paragraph. Without this a
+ * table ran on inline after the sentence ("…shown.x | 0 | 1 P(X = x) | 0.2…").
+ */
+export function stemBlocks(stem: string): StemBlock[] {
+  const blocks: StemBlock[] = [];
+  for (const raw of stem.split("\n")) {
+    const line = raw.trim();
+    if (!line) continue;
+    const cells = line.split(/\s+\|\s+/);
+    const last = blocks[blocks.length - 1];
+    if (cells.length > 1) {
+      if (last?.kind === "table") last.rows.push(cells);
+      else blocks.push({ kind: "table", rows: [cells] });
+    } else if (last?.kind === "text" && !/[.?!:)\]]$|\$$/.test(last.text) && !/^\$/.test(line)) {
+      // A sentence the page wrapped onto a new line carries on.
+      last.text = `${last.text} ${line}`;
+    } else blocks.push({ kind: "text", text: line });
+  }
+  return blocks;
 }

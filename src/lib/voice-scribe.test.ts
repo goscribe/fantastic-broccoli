@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { appendWritten, recognitionLang, spokenCommand, spokenSwitch } from "./voice-scribe";
+import { appendWritten, recognitionLang, spokenCommand, spokenSwitch, stemBlocks } from "./voice-scribe";
 
 const AB = ["a", "b"];
 
@@ -83,4 +83,14 @@ test("the answer box only gets what was said (founder's transcripts)", () => {
   const said = "so to get the probability that the first counter is green you have to add one to two";
   assert.equal(g("$\\frac{4}{10}$", said), said);
   assert.equal(literalMath("6/10 * 5/9 and then"), "$\\frac{6}{10} \\times \\frac{5}{9}$");
+});
+
+test("stemBlocks: a stem's table becomes rows of cells, apart from the sentence before it", () => {
+  const stem = "The discrete random variable $X$ has the probability distribution shown.\n$x$ | 0 | 1 | 2 | 3\n$P(X = x)$ | 0.2 | 0.5 | 0.2 | 0.1\nFind $k$.";
+  assert.deepEqual(stemBlocks(stem), [
+    { kind: "text", text: "The discrete random variable $X$ has the probability distribution shown." },
+    { kind: "table", rows: [["$x$", "0", "1", "2", "3"], ["$P(X = x)$", "0.2", "0.5", "0.2", "0.1"]] },
+    { kind: "text", text: "Find $k$." },
+  ]);
+  assert.deepEqual(stemBlocks("A bag contains 4 green counters."), [{ kind: "text", text: "A bag contains 4 green counters." }]);
 });

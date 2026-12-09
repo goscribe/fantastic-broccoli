@@ -38,12 +38,14 @@ const english = {
   "prof.topicCount": "{count} topics",
   "prof.progressEmptyTitle": "No levels yet",
   "prof.buildSteps": "{count} steps",
+  "prof.buildStepsOne": "1 step",
   "prof.buildStepsHide": "Hide steps",
 };
 
 registerTranslations(english, {
   es: {
     "prof.buildSteps": "{count} pasos",
+    "prof.buildStepsOne": "1 paso",
     "prof.buildStepsHide": "Ocultar pasos",
     "prof.checkTitle": "Comprobación rápida: ¿qué sabes ya?",
     "prof.checkHint": "Unas preguntas mientras se crea tu sesión. Repasaremos rápido lo que sabes y dedicaremos el tiempo a lo que no.",
@@ -81,6 +83,7 @@ registerTranslations(english, {
   },
   fr: {
     "prof.buildSteps": "{count} étapes",
+    "prof.buildStepsOne": "1 étape",
     "prof.buildStepsHide": "Masquer les étapes",
     "prof.checkTitle": "Petit test : que sais-tu déjà ?",
     "prof.checkHint": "Quelques questions pendant que ta session se prépare. On survole ce que tu sais et on passe du temps sur le reste.",
@@ -118,6 +121,7 @@ registerTranslations(english, {
   },
   de: {
     "prof.buildSteps": "{count} Schritte",
+    "prof.buildStepsOne": "1 Schritt",
     "prof.buildStepsHide": "Schritte ausblenden",
     "prof.checkTitle": "Kurzer Check: Was weißt du schon?",
     "prof.checkHint": "Ein paar Fragen, während deine Session entsteht. Was du kannst, überfliegen wir – die Zeit geht in den Rest.",
@@ -155,6 +159,7 @@ registerTranslations(english, {
   },
   zh: {
     "prof.buildSteps": "{count} 个步骤",
+    "prof.buildStepsOne": "1 个步骤",
     "prof.buildStepsHide": "收起步骤",
     "prof.checkTitle": "快速检测：你已经掌握了哪些？",
     "prof.checkHint": "课程生成期间回答几道题。已掌握的内容快速带过，把时间花在还不会的地方。",
@@ -192,6 +197,7 @@ registerTranslations(english, {
   },
   hi: {
     "prof.buildSteps": "{count} चरण",
+    "prof.buildStepsOne": "1 चरण",
     "prof.buildStepsHide": "चरण छिपाएँ",
     "prof.checkTitle": "जल्दी जाँच: आप पहले से क्या जानते हैं?",
     "prof.checkHint": "सत्र बनने तक कुछ सवाल। जो आप जानते हैं उसे जल्दी देखेंगे, और समय उस पर लगाएँगे जो नहीं जानते।",
@@ -229,6 +235,7 @@ registerTranslations(english, {
   },
   tl: {
     "prof.buildSteps": "{count} hakbang",
+    "prof.buildStepsOne": "1 hakbang",
     "prof.buildStepsHide": "Itago ang mga hakbang",
     "prof.checkTitle": "Mabilis na check: ano na ang alam mo?",
     "prof.checkHint": "Ilang tanong habang binubuo ang session mo. Sasaglitin namin ang alam mo at tututok sa hindi pa.",

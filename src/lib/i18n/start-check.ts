@@ -63,6 +63,7 @@ const en = {
   "primer.titleRecap": "{topic} in a minute",
   "primer.said": "You said {n}/10, so the notes come first. Look at the pictures, then start.",
   "primer.saidRecap": "You said {n}/10, so here is the short version.",
+  "primer.fromHistory": "This topic was a tough one last time, so the notes come first. Look at the pictures, then start.",
   "primer.figure": "Figure {n}.",
   "primer.keyTerms": "Key terms",
   "primer.points": "Remember",

@@ -38,7 +38,7 @@ function Inner() {
         {/* A Quick 5: its own score out of five, and the harder-questions line. */}
         <SaidGotRow said={7} got={3} of={5} gotFace={confidenceFace(6)} verdict="asExpected" className="mt-6 px-1">
           <p className="mt-2 text-ui font-semibold text-muted-foreground">
-            <span className="font-extrabold text-foreground">1 of 2 harder questions right.</span> Those go a step beyond the warm-up.
+            <span className="font-extrabold text-foreground">1 of 2 harder questions right.</span> Those go a step beyond the first question.
           </p>
         </SaidGotRow>
       </main>

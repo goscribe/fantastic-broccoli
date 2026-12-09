@@ -28,7 +28,10 @@ import { buttonClass } from "@/components/ui/button";
 import { inputBoxClass, bareInputClass } from "@/components/ui/input";
 import { fetchWorkspaceTree } from "@/lib/api/workspace";
 import { fetchStudySessions, createStudySession } from "@/lib/api/study";
-import { studySessionApi } from "@/lib/api/study-session";
+import { depthToApi, studySessionApi } from "@/lib/api/study-session";
+import { coursesApi } from "@/lib/api/courses";
+import { subjectPregenKey, topicPregenKey } from "@/lib/pregen-on-view";
+import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
 import { fetchPlanToday } from "@/lib/api/exam-planner";
 import { subjectReview, type ReviewSummary } from "@/lib/api/review";
 import { fetchUploadPreviews, uploadFiles, analyzeFiles } from "@/lib/api/materials";
@@ -235,6 +238,21 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
           : (notes.outline?.topics.map((x) => x.title) ?? []),
       materials: materials.map((m) => m.title),
     });
+
+  // The next step is one Quick 5 (the course's next topic, or 5 questions on the subject): write it while this page
+  // is read, so the tap opens question 1 (lib/pregen-on-view.ts). Same input as the start below, so the start claims it.
+  const quick5Scope = next.kind === "quick5" ? scope([]) : null;
+  usePregenerateOnView(
+    next.kind === "topic" && course.state === "ready"
+      ? topicPregenKey(course.course.id, next.topicId)
+      : next.kind === "quick5" && quick5Scope
+        ? subjectPregenKey(workspaceId, title || "Quick 5", quick5Scope.topics)
+        : null,
+    () =>
+      next.kind === "topic" && course.state === "ready"
+        ? coursesApi.pregenerateTopic({ courseId: course.course.id, topicId: next.topicId })
+        : studySessionApi.pregenerate({ workspaceId, title: title || "Quick 5", depth: depthToApi.light, durationMinutes: 5, quickStart: true, topics: quick5Scope?.topics }),
+  );
 
   const run = async (key: string, work: () => Promise<void>, fallback: string) => {
     if (busy) return;

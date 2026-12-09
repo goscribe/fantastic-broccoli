@@ -1,19 +1,29 @@
 /**
- * Pure helpers for the confidence question of a Quick 5 (asked on the start
- * step, or on its wait screen when it started without one) and for a Quick
- * 5's end screen: which mix a rating picks, the skip memory it shares with
- * the start step, and how the learner did on the warm-up versus the
- * exam-level questions.
+ * Pure helpers for a Quick 5's confidence question and its end screen.
+ *
+ * The confidence question is off by default (ASK_QUICK5_CONFIDENCE): a Quick
+ * 5 starts straight on its questions, and the server picks them from the
+ * student's history on the topic (goscribe/server topic-history.ts): 2 medium
+ * + 3 hard, or one easier question first when the topic is going badly for
+ * them. Kept here: what a rating would pick (an older server can still send
+ * one), the skip memory it shares with the start step, and how the learner
+ * did on the harder questions.
  */
 import { CONFIDENCE_MAX, clampConfidence } from "./start-check";
 
-export type Quick5Path = "gentle" | "mixed" | "hard";
+/**
+ * Whether "How confident are you?" is asked before a Quick 5 (on the start
+ * step or its wait screen). Off: straight to the questions. The code path is
+ * kept for a quick switch back.
+ */
+export const ASK_QUICK5_CONFIDENCE = false;
+
+export type Quick5Path = "gentle" | "standard";
 export type Quick5Difficulty = "easy" | "medium" | "hard";
 
-/** The server's bands (0-4, 5-7, 8-10): low 2 easy + 3 medium and no hard one, middle 1 + 2 + 2, high 1 medium + 4 hard. */
+/** The server's mixes for a rating: 0-4 one easier question first (and the notes), 5-10 the standard 2 medium + 3 hard. */
 export function quick5Path(confidence: number): Quick5Path {
-  const c = clampConfidence(confidence);
-  return c <= 4 ? "gentle" : c <= 7 ? "mixed" : "hard";
+  return clampConfidence(confidence) <= 4 ? "gentle" : "standard";
 }
 
 /** "Skip" quiets the question for the subject (it is asked once per subject, in its first session). */
@@ -24,9 +34,11 @@ export function confidenceSkipKey(session: { workspaceId: string }): string {
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
 export interface DifficultyResult {
-  /** Medium and hard: the questions harder than the warm-up (shown as "harder questions", never "exam-level"). */
+  /** Medium and hard answers: the questions harder than an easy first one (shown as "harder questions", never "exam-level"). */
   examLevel: { right: number; total: number };
   hard: { right: number; total: number };
+  /** The quiz showed an easy question (a student struggling on the topic); the standard mix has none. */
+  easyShown: boolean;
 }
 
 /**
@@ -38,7 +50,7 @@ export function difficultyResults(
   activities: { id: string; type: string; content: unknown; draft?: Record<string, unknown> }[],
   draftOf: (id: string, serverDraft?: Record<string, unknown>) => Record<string, unknown> | undefined = (_id, d) => d,
 ): DifficultyResult | null {
-  const out: DifficultyResult = { examLevel: { right: 0, total: 0 }, hard: { right: 0, total: 0 } };
+  const out: DifficultyResult = { examLevel: { right: 0, total: 0 }, hard: { right: 0, total: 0 }, easyShown: false };
   let tagged = false;
   for (const a of activities) {
     if (a.type !== "mcq" || !isRecord(a.content)) continue;
@@ -50,6 +62,7 @@ export function difficultyResults(
       const d = q.difficulty;
       if (d !== "easy" && d !== "medium" && d !== "hard") return;
       tagged = true;
+      if (d === "easy") out.easyShown = true;
       const pick = picks[i] ?? q.userAnswer;
       if (typeof pick !== "number" || d === "easy") return;
       const right = pick === q.correctIndex ? 1 : 0;
@@ -65,11 +78,25 @@ export function difficultyResults(
 }
 
 /**
+ * The end screen's line about how the harder questions went. With an easy
+ * question first (struggling mix): the medium and hard ones, "harder
+ * questions". Without one (the standard mix, all medium and hard): the hard
+ * ones only, since "harder" than nothing would just repeat the score. Null
+ * when nothing tagged was answered.
+ */
+export function quick5LevelLine(levels: DifficultyResult | null): { kind: "harder" | "hard"; right: number; total: number } | null {
+  if (!levels) return null;
+  const pick = levels.easyShown ? { kind: "harder" as const, ...levels.examLevel } : { kind: "hard" as const, ...levels.hard };
+  return pick.total > 0 ? pick : null;
+}
+
+/**
  * "You said 7/10 → You got 3/5": the result is shown as the real count (right / answered), the same
  * numbers as the headline's "3 of 5 right", never rescaled to a second "/10" that reads like a count.
  * The verdict still compares the two on one scale.
  */
 export function quick5SaidGot(confidence: number | null | undefined, correct: number, answered: number) {
+  // Nothing was asked (the default now): no "You said" row at all, never a made-up rating.
   if (typeof confidence !== "number" || !(answered > 0)) return null;
   const said = clampConfidence(confidence);
   const diff = clampConfidence((correct / answered) * CONFIDENCE_MAX) - said;

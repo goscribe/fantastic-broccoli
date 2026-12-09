@@ -20,6 +20,7 @@ import {
   spokenChoice,
   spokenCommand,
   spokenSwitch,
+  stemBlocks,
   type AnswerPart,
   type Listener,
 } from "@/lib/voice-scribe";
@@ -790,8 +791,31 @@ export function VoiceScribe({
           </div>
           {stem && (
             <div className="mt-1.5">
-              <div data-testid="voice-stem" className={cn("text-[15.5px] leading-snug text-foreground", stemLong && !stemOpen && "line-clamp-5")}>
-                <MathText text={stem} />
+              <div data-testid="voice-stem" className={cn("space-y-2 text-[15.5px] leading-snug text-foreground", stemLong && !stemOpen && "max-h-[7.5em] overflow-hidden")}>
+                {stemBlocks(stem).map((b, i) =>
+                  b.kind === "text" ? (
+                    <p key={i}>
+                      <MathText text={b.text} />
+                    </p>
+                  ) : (
+                    // The stem's table as a small table, not run on after the sentence.
+                    <div key={i} className="overflow-x-auto">
+                      <table className="border-collapse text-[14.5px] tabular-nums">
+                        <tbody>
+                          {b.rows.map((row, r) => (
+                            <tr key={r} className={cn(r > 0 && "border-t border-border")}>
+                              {row.map((cell, c) => (
+                                <td key={c} className={cn("px-2.5 py-1 text-center first:pl-0 first:text-left", c === 0 && "font-semibold")}>
+                                  <MathText text={cell} />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ),
+                )}
               </div>
               {stemLong && (
                 <button type="button" onClick={() => setStemOpen((o) => !o)} className={cn(playLink, "min-h-8 gap-1 text-[13px] no-underline text-muted-foreground")}>

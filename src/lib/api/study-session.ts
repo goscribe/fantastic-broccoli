@@ -155,6 +155,11 @@ export interface ApiStudySession {
   autoCreated?: boolean;
   /** Start check: the learner's own 0-10 confidence, asked before this session (older servers omit it). */
   confidenceBefore?: number | null;
+  /**
+   * No rating was given and the student's history on the topic is weak (last Quick 5 there, or its mastery,
+   * under 40%): open on the notes before the questions. Sent by `studySession.get`; older servers omit it.
+   */
+  notesFirst?: boolean;
   /** Catalog topics the session is on: "<courseId>:<topicId>[,<topicId>…]". */
   courseTopic?: string | null;
   /** Start check: the paper the session practises (a server paper id, e.g. "ib-math-p1"); null = mix. */
@@ -865,6 +870,7 @@ export function mapSession(s: ApiStudySession): StudySession {
     mistakesPractice: s.mistakesPractice ?? false,
     autoCreated: s.autoCreated ?? false,
     confidenceBefore: typeof s.confidenceBefore === "number" ? s.confidenceBefore : undefined,
+    notesFirst: s.notesFirst === true,
     courseTopic: s.courseTopic ?? undefined,
     paperFocus: s.paperFocus ?? undefined,
     mode: s.mode === "study" ? "study" : undefined,
