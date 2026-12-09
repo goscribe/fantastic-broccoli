@@ -55,8 +55,10 @@ export interface StudySession {
   mistakesPractice?: boolean;
   /** Made by Scribe for the learner (e.g. a mistakes review), not started by them. */
   autoCreated?: boolean;
-  /** The learner's own 0-10 confidence, asked just before this session. */
+  /** The learner's own 0-10 confidence, when one was asked for this session (not by default: a Quick 5 never asks). */
   confidenceBefore?: number;
+  /** Nothing was asked and the student's history on the topic is weak: the notes come before the questions. */
+  notesFirst?: boolean;
   /** Catalog topics the session is on: "<courseId>:<topicId>[,<topicId>…]". */
   courseTopic?: string;
   /** The paper chosen on the start check (a server paper id, e.g. "ib-math-p1"). */
@@ -131,7 +133,7 @@ export interface McqQuestion {
   sourceFlashcardId?: string;
   /** Question-bank origin of a spaced-review question; answers are re-marked server-side. */
   bankRef?: { artifactId: string; index: number };
-  /** A Quick 5 question's rung: the warm-up is easy, the rest harder (medium / hard). */
+  /** A Quick 5 question's rung: medium and hard by default; an easy first one only for a student struggling on the topic. */
   difficulty?: "easy" | "medium" | "hard";
 }
 

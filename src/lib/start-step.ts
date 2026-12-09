@@ -1,6 +1,6 @@
 import { applyStudyLength, type StudyLengthInput } from "./study-length";
 import { confidenceBand, parseCourseTopics, sessionPath } from "./start-check";
-import { quick5Path } from "./quick5-confidence";
+import { ASK_QUICK5_CONFIDENCE, quick5Path } from "./quick5-confidence";
 import type { SessionDepth } from "../types";
 
 /**
@@ -11,7 +11,8 @@ import type { SessionDepth } from "../types";
  * - what kind of session: practice questions, or "Just study the topic"
  *   (readings with their pictures, no questions);
  * - how long, on a learner's first two sessions;
- * - how confident they are, once per subject (the server says when);
+ * - how confident they are, once per subject (the server says when), and
+ *   never before a Quick 5 (ASK_QUICK5_CONFIDENCE);
  * - which paper they are preparing for, once per course, and only when the
  *   session will have written questions in a paper's style.
  *
@@ -52,7 +53,8 @@ export interface StartStepAsks {
  */
 export function startStepAsks(input: { lengthDue: boolean; options: StartOptions | null; skipped: boolean; quickStart: boolean }): StartStepAsks {
   const o = input.skipped ? null : input.options;
-  const confidence = !!o?.askConfidence;
+  // Never before a Quick 5 (ASK_QUICK5_CONFIDENCE is off): it goes straight to its questions, picked from the student's history.
+  const confidence = !!o?.askConfidence && (!input.quickStart || ASK_QUICK5_CONFIDENCE);
   // An older server does not say whether a paper was chosen: it is then asked only alongside the confidence.
   const paperOpen = !!o && o.papers.length > 1 && (o.paperChosen === false || (o.paperChosen === undefined && confidence));
   return { length: input.lengthDue, confidence, paper: paperOpen };

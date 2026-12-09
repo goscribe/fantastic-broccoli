@@ -5,7 +5,9 @@ import { ChevronDown } from "lucide-react";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
 import { WaitBar, WaitScreen, WaitSteps, type WaitStep } from "@/components/ui/wait-screen";
 import { useI18n } from "@/lib/i18n";
+import { countLabel } from "@/lib/plural";
 import "@/lib/i18n/proficiency";
+import "@/lib/i18n/session";
 import { cn } from "@/lib/utils";
 
 /** What the cat is doing at each stage (gathering, outlining, writing, verifying, finishing). */
@@ -45,10 +47,11 @@ export interface BuildStageProps {
  * progress events; nothing advances on a timer.
  */
 export function BuildStage({ title, pct, label, stageIndex, planned, finished = [], writing = false, hint, nextSteps, nextLabel, compact = false }: BuildStageProps) {
+  const { t } = useI18n();
   const done = new Set(finished);
   const current = writing && planned ? planned.findIndex((a) => !done.has(a.title)) : -1;
   const pose = STAGE_POSE[Math.min(stageIndex, STAGE_POSE.length - 1)];
-  const stepsLabel = planned?.length ? `${planned.length} activities planned` : nextLabel;
+  const stepsLabel = planned?.length ? countLabel(t, "session.progressPlanned", planned.length) : nextLabel;
   const steps: WaitStep[] | undefined = planned?.length
     ? planned.map((a, i) => ({ label: a.title, state: done.has(a.title) ? "done" : i === current ? "now" : "todo" }))
     : nextSteps;
@@ -78,7 +81,7 @@ function BuildHeader({ pose, title, pct, label, hint, steps, stepsLabel }: { pos
                 onClick={() => setOpen((o) => !o)}
                 className="-my-2 -mr-2 inline-flex min-h-9 shrink-0 items-center gap-1 rounded-full px-2 text-small font-semibold text-muted-foreground hover:bg-muted hover:text-foreground"
               >
-                {open ? t("prof.buildStepsHide") : t("prof.buildSteps").replace("{count}", String(steps.length))}
+                {open ? t("prof.buildStepsHide") : countLabel(t, "prof.buildSteps", steps.length)}
                 <ChevronDown className={cn("size-3.5 transition-transform", open && "rotate-180")} aria-hidden />
               </button>
             )}

@@ -378,7 +378,7 @@ function AnalysisStatusCard({ progress }: { progress: AnalysisProgress }) {
           </span>
         </p>
         <span className="text-[11px] text-muted-foreground tabular-nums shrink-0">
-          {done}/{steps.length} {t("ws.steps")}
+          {done}/{steps.length} {t(steps.length === 1 ? "ws.stepsOne" : "ws.steps")}
         </span>
       </div>
       <div className="h-1 rounded-full bg-border overflow-hidden" aria-hidden>

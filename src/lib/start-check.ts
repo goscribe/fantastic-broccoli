@@ -87,13 +87,19 @@ export function sessionPath(confidence: number | null | undefined): SessionPath 
 }
 
 /**
- * Which screen comes before a session's first question, from the learner's
- * own rating. A full session: `sessionPath`. A Quick 5: the notes when they
- * are not confident (0 to 4), so "I don't know this yet" is answered with
- * something to read, not five questions cold; from 5 up it stays what it is,
- * five quick questions (no recap screen in front of them).
+ * Which screen comes before a session's first question. A rating given for
+ * the session decides: a full session `sessionPath`; a Quick 5 the notes when
+ * they are not confident (0 to 4), so "I don't know this yet" is answered
+ * with something to read, not five questions cold, and from 5 up five quick
+ * questions (no recap screen in front of them).
+ *
+ * No rating (none is asked before a Quick 5 any more): the server's
+ * `notesFirst`, from the student's history on the topic (their last Quick 5
+ * there, or its mastery, under 40%). No rating and no weak history is
+ * straight to the questions: a missing rating never sends anyone to the notes.
  */
-export function primerPath(confidence: number | null | undefined, quickStart: boolean): SessionPath {
+export function primerPath(confidence: number | null | undefined, quickStart: boolean, historyNotesFirst = false): SessionPath {
+  if (typeof confidence !== "number") return historyNotesFirst ? "notes" : "questions";
   const path = sessionPath(confidence);
   return quickStart && path !== "notes" ? "questions" : path;
 }

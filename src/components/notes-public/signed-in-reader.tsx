@@ -8,9 +8,11 @@ import { isPlanLimitError } from "@/lib/api/plan-limit";
 import { isLocked, paywallHref } from "@/lib/notes-public/gate";
 import { InlineMarkdown } from "@/components/ui/markdown-text";
 import { notesApi, type LearnerNote } from "@/lib/api/notes";
-import type { Course, CatalogTopic, CourseLevel } from "@/lib/api/courses";
+import { coursesApi, type Course, type CatalogTopic, type CourseLevel } from "@/lib/api/courses";
 import { loadCourse } from "@/components/courses/course-picker";
 import { useStartCourseTopic } from "@/components/courses/use-start-topic";
+import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
+import { topicPregenKey } from "@/lib/pregen-on-view";
 import { PublicNoteBody } from "./public-note-body";
 import { NoteToc } from "@/components/notes/note-toc";
 import { noteLabelKey } from "@/lib/notes";
@@ -188,6 +190,9 @@ function StartButtons({ course, topic, className }: { course: Course; topic: Cat
   });
   const level: CourseLevel | undefined = topic.hlOnly ? "HL" : undefined;
   const busy = !!busyTopicId;
+  // The topic's page is open: its Quick 5 is written while it is read, so "Start" opens question 1 (lib/pregen-on-view.ts).
+  // Only in a subject that already follows the course; the server says no otherwise (and for a locked topic).
+  usePregenerateOnView(topicPregenKey(course.id, topic.id), () => coursesApi.pregenerateTopic({ courseId: course.id, topicId: topic.id }));
   return (
     <div className={cn("flex flex-col gap-2 sm:flex-row", className)}>
       <button
