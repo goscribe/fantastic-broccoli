@@ -71,7 +71,32 @@ const SOUND: McqContent = {
   ],
 };
 
-const SAMPLES = { fruit: "Fruit (3 parts)", counters: "Counters (stem + parts)", mcq: "Multiple choice" } as const;
+/** The founder's expected-value question: the answer written from a spoken sum. */
+const EXPECTATION: WorksheetContent = {
+  type: "worksheet",
+  steps: [
+    {
+      title: "Expected value",
+      intro: "The discrete random variable $X$ has the probability distribution shown.\n\n| $x$ | 0 | 1 | 2 | 3 |\n|---|---|---|---|---|\n| $P(X = x)$ | 0.2 | 0.5 | 0.2 | 0.1 |",
+      parts: [{ label: "a", prompt: "Calculate $E(X)$. [2]", type: "text", marks: 2 }],
+    },
+  ],
+};
+
+/** An explanation question: the answer is sentences in the student's reasoning. */
+const CELL: WorksheetContent = {
+  type: "worksheet",
+  steps: [
+    {
+      title: "Osmosis",
+      intro: "A red blood cell is placed in distilled water.",
+      parts: [{ label: "a", prompt: "Explain why the cell swells. [3]", type: "text", marks: 3 }],
+    },
+  ],
+};
+
+const SAMPLES = { fruit: "Fruit (3 parts)", counters: "Counters (stem + parts)", mcq: "Multiple choice", expectation: "E(X)", cell: "Cell (explain)" } as const;
+const WORKSHEETS = { fruit: CONTENT, counters: COUNTERS, expectation: EXPECTATION, cell: CELL } as const;
 
 export default function VoicePreview() {
   const [sample, setSample] = useState<keyof typeof SAMPLES>("fruit");
@@ -111,7 +136,7 @@ export default function VoicePreview() {
             {sample === "mcq" ? (
               <McqActivity key="mcq" activityId="design-voice-mcq" content={SOUND} onAnswer={() => {}} onComplete={() => {}} onHint={() => {}} />
             ) : (
-              <WorksheetActivity key={sample} activityId={`design-voice-${sample}`} content={sample === "fruit" ? CONTENT : COUNTERS} onComplete={() => {}} />
+              <WorksheetActivity key={sample} activityId={`design-voice-${sample}`} content={WORKSHEETS[sample]} onComplete={() => {}} />
             )}
           </div>
         </div>

@@ -3,7 +3,7 @@
 import { createContext, useContext, useEffect, useImperativeHandle, useRef, useState, useSyncExternalStore, type RefObject } from "react";
 import { ArrowUp, Check, ChevronDown, Eye, Loader2, Mic, Pencil, Square, X } from "lucide-react";
 import { Mascot } from "@/components/rewards/mascot";
-import { interpretSpeech } from "@/lib/api/voice-scribe";
+import { composeAnswer, interpretSpeech } from "@/lib/api/voice-scribe";
 import {
   answerParts,
   appendWritten,
@@ -20,11 +20,13 @@ import {
   spokenChoice,
   spokenCommand,
   spokenSwitch,
+  stemBlocks,
   type AnswerPart,
   type Listener,
 } from "@/lib/voice-scribe";
 import { guardLiteral } from "@/lib/voice-literal";
 import { finishWorking, mapSpokenNotation, notationIn } from "@/lib/voice-maths";
+import { contextualAnswer, partAnswer, type SpokenLine } from "@/lib/voice-context";
 import { MarkdownText, MathText } from "@/components/ui/markdown-text";
 import { playLink } from "@/components/session/play-ui";
 import { toast } from "@/lib/toast";
@@ -35,6 +37,27 @@ import { cn } from "@/lib/utils";
 type Field = HTMLTextAreaElement | HTMLInputElement;
 
 /**
+ * The contextual answer for one part: every standing phrase merged into what
+ * a good student would write (`key` is the phrases it was built from). While
+ * a newer one is being written the last one stays on screen.
+ */
+interface Answer {
+  key: string;
+  text: string;
+  source: "context" | "fallback";
+  state: "writing" | "done";
+}
+
+/** A part's answer edited by hand: kept as typed; phrases after `upTo` are added under it. */
+interface Edit {
+  text: string;
+  upTo: number;
+}
+
+/** How long a pause must be before the answer is rewritten: one request per pause, not per word. */
+const COMPOSE_DEBOUNCE_MS = 900;
+
+/**
  * One line of the chain: what the learner said and what Scribe will write,
  * and the part it goes into. "live" is still being heard, "writing" is with
  * the server, "undone" is crossed out (kept, so the chain stays whole),
@@ -43,6 +66,8 @@ type Field = HTMLTextAreaElement | HTMLInputElement;
 interface Step {
   id: number;
   said: string;
+  /** The phrase as sent to the server, spoken notation mapped ("E(X)"): what the contextual answer is built from. */
+  spoken?: string;
   wrote: string;
   math: boolean;
   part: string;
@@ -242,12 +267,6 @@ function showWritten(box: Field) {
   window.setTimeout(() => box.removeAttribute("data-voice-flash"), 1000);
 }
 
-/** The written line says the same words as the spoken one (case, spacing and punctuation aside). */
-function sameWords(wrote: string, said: string): boolean {
-  const plain = (x: string) => x.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, " ").trim();
-  return !!said && plain(wrote) === plain(said);
-}
-
 /** "a and b", for the toast after writing into several boxes. */
 function joinLabels(labels: string[], and: string): string {
   return labels.length < 2 ? (labels[0] ?? "") : `${labels.slice(0, -1).join(", ")} ${and} ${labels[labels.length - 1]}`;
@@ -260,8 +279,11 @@ function joinLabels(labels: string[], and: string): string {
  * what Scribe will write, with spoken maths turned into notation using the
  * question's own numbers ("add the oranges to the bananas" → 2 + 2 = 4).
  * Scribe follows them between parts: "part b" or "next part" moves on, and a
- * phrase that clearly answers another part moves there by itself. Stopping
- * puts each part's lines into its own answer box, the way typing would.
+ * phrase that clearly answers another part moves there by itself. At each
+ * pause the phrases so far are rewritten into one contextual answer per part
+ * (what a good student would write, checked to hold only what they said);
+ * what they said stays under it, collapsed. Stopping puts each part's answer
+ * into its own answer box, the way typing would.
  *
  * `scope` is the content the answer boxes and the question live in. The page
  * opens and stops it through `ref` and hears about it through `onOpenChange`.
@@ -294,7 +316,17 @@ export function VoiceScribe({
   const [stemOpen, setStemOpen] = useState(false);
   /** Lines written so far can be corrected by hand. */
   const [editing, setEditing] = useState(false);
+  /** Each part's contextual answer, and any part edited by hand. */
+  const [answers, setAnswers] = useState<Record<string, Answer>>({});
+  const [edits, setEdits] = useState<Record<string, Edit>>({});
+  /** The phrase-by-phrase transcript under the answer is collapsed until asked for. */
+  const [transcriptOpen, setTranscriptOpen] = useState(false);
 
+  const answersRef = useRef<Record<string, Answer>>({});
+  const editsRef = useRef<Record<string, Edit>>({});
+  const composeTimer = useRef<number | null>(null);
+  const composePending = useRef(new Set<string>());
+  const composing = useRef<Record<string, { key: string; done: Promise<void> }>>({});
   const stepsRef = useRef<Step[]>([]);
   const partsRef = useRef<AnswerPart[]>([]);
   const currentRef = useRef("");
@@ -302,7 +334,7 @@ export function VoiceScribe({
   const listener = useRef<Listener | null>(null);
   const queue = useRef<Promise<void>>(Promise.resolve());
   const nextId = useRef(1);
-  const chainEnd = useRef<HTMLLIElement>(null);
+  const chainEnd = useRef<HTMLSpanElement>(null);
 
   const setOpen = (next: boolean) => {
     setOpenState(next);
@@ -335,6 +367,106 @@ export function VoiceScribe({
 
   const partFor = (label: string) => partsRef.current.find((p) => p.label === label);
 
+  const setAnswer = (part: string, answer: Answer | null) => {
+    const next = { ...answersRef.current };
+    if (answer) next[part] = answer;
+    else delete next[part];
+    answersRef.current = next;
+    setAnswers(next);
+  };
+  const setEdit = (part: string, edit: Edit | null) => {
+    const next = { ...editsRef.current };
+    if (edit) next[part] = edit;
+    else delete next[part];
+    editsRef.current = next;
+    setEdits(next);
+  };
+
+  /** The phrases still standing for a part, after its hand edit if it has one. */
+  const standing = (part: string): Array<Step & { spoken: string }> =>
+    stepsRef.current.filter(
+      (s): s is Step & { spoken: string } => s.state === "done" && s.part === part && s.spoken !== undefined && s.id > (editsRef.current[part]?.upTo ?? 0),
+    );
+
+  /**
+   * The question as context for the contextual answer: the stem with its
+   * givens and the part being answered, nothing else on the page (a marked
+   * part's mark scheme or model answer never goes).
+   */
+  const composeQuestion = (part: string) => {
+    const p = partFor(part);
+    const stem = questionStem(p?.field ?? null, scope.current);
+    const prompt = p?.prompt || (stem ? "" : questionContext(p?.field ?? null, scope.current).split("\n").find((l) => l.trim().length > 12) || "");
+    return [stem, prompt].filter(Boolean).join("\n\n");
+  };
+
+  /** Rewrite one part's answer from everything said for it: one request, after the phrases still being written. */
+  const runCompose = (part: string): Promise<void> => {
+    const run = async () => {
+      await queue.current;
+      const lines = standing(part);
+      const key = lines.map((s) => s.id).join(",");
+      const have = answersRef.current[part];
+      if (have && have.key === key && have.state === "done") return;
+      const inflight = composing.current[part];
+      if (inflight && inflight.key === key) return inflight.done;
+      if (!lines.length) {
+        delete composing.current[part];
+        setAnswer(part, null);
+        return;
+      }
+      const question = composeQuestion(part);
+      const single = partFor(part)?.field instanceof HTMLInputElement;
+      const spoken: SpokenLine[] = lines.map((s) => ({ spoken: s.spoken, wrote: s.wrote, math: s.math }));
+      setAnswer(part, { key, text: have?.text ?? "", source: have?.source ?? "context", state: "writing" });
+      const done = (async () => {
+        const reply = await composeAnswer({ phrases: spoken.map((l) => l.spoken), question }).catch(() => null);
+        // A newer request for this part has started: its answer wins.
+        if (composing.current[part]?.key !== key) return;
+        const result = contextualAnswer(reply, spoken, question, single);
+        delete composing.current[part];
+        setAnswer(part, { key, text: result.text, source: result.source, state: "done" });
+      })();
+      composing.current[part] = { key, done };
+      return done;
+    };
+    return run();
+  };
+
+  /** After a pause (no new phrase, nothing being heard), rewrite the answers that changed. */
+  const scheduleCompose = (part?: string) => {
+    if (part) composePending.current.add(part);
+    if (!composePending.current.size) return;
+    if (composeTimer.current !== null) window.clearTimeout(composeTimer.current);
+    composeTimer.current = window.setTimeout(() => {
+      composeTimer.current = null;
+      // Still talking: wait for the pause.
+      if (stepsRef.current.some((s) => s.state === "live")) {
+        scheduleCompose();
+        return;
+      }
+      const parts = [...composePending.current];
+      composePending.current.clear();
+      parts.forEach((p) => void runCompose(p));
+    }, COMPOSE_DEBOUNCE_MS);
+  };
+
+  /** Stop waiting for a pause: write every changed answer now. */
+  const flushCompose = async () => {
+    if (composeTimer.current !== null) window.clearTimeout(composeTimer.current);
+    composeTimer.current = null;
+    composePending.current.clear();
+    await queue.current;
+    const parts = new Set(stepsRef.current.filter((s) => s.state === "done").map((s) => s.part));
+    await Promise.all([...parts].map((p) => runCompose(p)));
+  };
+
+  /** What a part's answer box gets: the hand edit (if any) with the answer to what was said after it. */
+  const answerFor = (part: string) => {
+    const edit = editsRef.current[part];
+    return partAnswer(edit ? edit.text : null, answersRef.current[part]?.text ?? "", partFor(part)?.field instanceof HTMLInputElement);
+  };
+
   /** Move to a part; `why` says how, as a line in the chain. */
   const switchTo = (label: string, why: "said" | "heard" | "tapped", said = "") => {
     if (!partFor(label) || label === currentRef.current) return;
@@ -349,10 +481,10 @@ export function VoiceScribe({
     else note(t(by === 1 ? "voice.noNext" : "voice.noPrevious"), said);
   };
 
-  /** Cross out the last step still standing. */
+  /** Cross out the last step still standing (not one already in a hand-edited answer); the answer is rewritten without it. */
   const undo = (said?: string) => {
+    const last = [...stepsRef.current].reverse().find((s) => s.state === "done" && s.id > (editsRef.current[s.part]?.upTo ?? 0));
     updateSteps((list) => {
-      const last = [...list].reverse().find((s) => s.state === "done");
       let next = last ? list.map((s) => (s === last ? { ...s, state: "undone" as const } : s)) : list;
       if (said) {
         const n = last ? list.indexOf(last) + 1 : 0;
@@ -360,6 +492,7 @@ export function VoiceScribe({
       }
       return next;
     });
+    if (last) scheduleCompose(last.part);
   };
 
   /** One phrase of working: to the server, in order, so each step sees the one before. */
@@ -392,10 +525,12 @@ export function VoiceScribe({
       // Nothing to write (filler, a false start): the line goes, it is not a numbered step.
       updateSteps((list) =>
         text
-          ? list.map((s) => (s.id !== id ? s : { ...s, wrote: text, math: kept.kind === "math", part: moved || s.part, state: "done" }))
+          ? list.map((s) => (s.id !== id ? s : { ...s, spoken, wrote: text, math: kept.kind === "math", part: moved || s.part, state: "done" }))
           : list.filter((s) => s.id !== id),
       );
       if (moved) switchTo(moved, "heard");
+      // The answer is rewritten from everything said, once they pause.
+      if (text) scheduleCompose(moved || part);
     });
   };
 
@@ -429,6 +564,8 @@ export function VoiceScribe({
   };
 
   const onInterim = (text: string) => {
+    // Still talking: the answer is rewritten at the pause, not mid-sentence.
+    if (text && composeTimer.current !== null) scheduleCompose();
     updateSteps((list) => {
       const rest = list.filter((s) => s.state !== "live");
       return text && !isFiller(text) ? [...rest, { id: -1, said: text, wrote: "", math: false, part: currentRef.current, state: "live" }] : rest;
@@ -474,6 +611,15 @@ export function VoiceScribe({
     stepsRef.current = [];
     setSteps([]);
     setEditing(false);
+    if (composeTimer.current !== null) window.clearTimeout(composeTimer.current);
+    composeTimer.current = null;
+    composePending.current.clear();
+    composing.current = {};
+    answersRef.current = {};
+    setAnswers({});
+    editsRef.current = {};
+    setEdits({});
+    setTranscriptOpen(false);
     choicesRef.current = [];
     setChoices([]);
     setOpen(false);
@@ -502,16 +648,15 @@ export function VoiceScribe({
   /** Stop: wait for the phrases still being written, then put each part's lines into its box. */
   const stopAndWrite = async () => {
     stopListening();
-    await queue.current;
+    // Every part's answer rewritten from all that was said (or its phrase-by-phrase lines when that fails).
+    await flushCompose();
     const done = stepsRef.current.filter((s) => s.state === "done");
     const filled: string[] = [];
     for (const part of partsRef.current) {
-      const lines = done.filter((s) => s.part === part.label);
       const box = part.field;
-      if (!lines.length || !box.isConnected) continue;
-      let value = box.value;
-      for (const s of lines) value = appendWritten(value, s.wrote, s.math ? "math" : "prose", box instanceof HTMLInputElement);
-      setFieldValue(box, value);
+      const answer = answerFor(part.label);
+      if (!answer.trim() || !box.isConnected) continue;
+      setFieldValue(box, appendWritten(box.value, answer, "math", box instanceof HTMLInputElement));
       showWritten(box);
       filled.push(part.label);
     }
@@ -521,7 +666,8 @@ export function VoiceScribe({
       toast.success(t(filled.length > 1 ? "voice.addedMany" : "voice.added").replace("{parts}", joinLabels(filled, t("voice.and"))), { id: "voice-added" });
     } else if (done.length) {
       // No box on this question: the working is not lost.
-      void navigator.clipboard?.writeText(done.map((s) => s.wrote).join("\n")).catch(() => {});
+      const written = [...new Set(done.map((s) => s.part))].map(answerFor).filter(Boolean).join("\n");
+      void navigator.clipboard?.writeText(written || done.map((s) => s.wrote).join("\n")).catch(() => {});
       toast(t("voice.copiedNoBox"), { id: "voice-added" });
     }
     close();
@@ -532,17 +678,23 @@ export function VoiceScribe({
   }));
 
   // Leaving the page stops the microphone.
-  useEffect(() => () => listener.current?.stop(), []);
+  useEffect(
+    () => () => {
+      listener.current?.stop();
+      if (composeTimer.current !== null) window.clearTimeout(composeTimer.current);
+    },
+    [],
+  );
 
   useEffect(() => {
     chainEnd.current?.scrollIntoView({ block: "nearest" });
-  }, [steps]);
+  }, [steps, answers]);
 
   if (!open) return null;
 
-  const writing = steps.some((s) => s.state === "writing");
+  const writing = steps.some((s) => s.state === "writing") || Object.values(answers).some((a) => a.state === "writing");
   const hearing = steps.some((s) => s.state === "live");
-  const hasDone = steps.some((s) => s.state === "done");
+  const hasDone = steps.some((s) => s.state === "done") || Object.values(edits).some((e) => e.text.trim());
   const several = parts.length > 1;
   const part = parts.find((p) => p.label === current);
   // A question without marked parts: its own words, from the page.
@@ -598,6 +750,11 @@ export function VoiceScribe({
   const partPrompt = !choices.length && prompt && prompt.replace(/\s+/g, " ").trim() !== stem ? prompt : "";
   /** Working lines are numbered; notes ("Now on part b", "Picked B") are not. */
   let n = 0;
+  /** The parts with an answer so far, in the question's order. */
+  const answered = parts.filter((p) => answers[p.label] || edits[p.label] || steps.some((s) => s.part === p.label && (s.state === "done" || s.state === "writing")));
+  const live = steps.find((s) => s.state === "live");
+  const lastNote = [...steps].reverse().find((s) => s.state !== "live");
+  const saidCount = steps.filter((s) => s.state !== "note" && s.state !== "live").length;
 
   return (
     <>
@@ -634,8 +791,31 @@ export function VoiceScribe({
           </div>
           {stem && (
             <div className="mt-1.5">
-              <div data-testid="voice-stem" className={cn("text-[15.5px] leading-snug text-foreground", stemLong && !stemOpen && "line-clamp-5")}>
-                <MathText text={stem} />
+              <div data-testid="voice-stem" className={cn("space-y-2 text-[15.5px] leading-snug text-foreground", stemLong && !stemOpen && "max-h-[7.5em] overflow-hidden")}>
+                {stemBlocks(stem).map((b, i) =>
+                  b.kind === "text" ? (
+                    <p key={i}>
+                      <MathText text={b.text} />
+                    </p>
+                  ) : (
+                    // The stem's table as a small table, not run on after the sentence.
+                    <div key={i} className="overflow-x-auto">
+                      <table className="border-collapse text-[14.5px] tabular-nums">
+                        <tbody>
+                          {b.rows.map((row, r) => (
+                            <tr key={r} className={cn(r > 0 && "border-t border-border")}>
+                              {row.map((cell, c) => (
+                                <td key={c} className={cn("px-2.5 py-1 text-center first:pl-0 first:text-left", c === 0 && "font-semibold")}>
+                                  <MathText text={cell} />
+                                </td>
+                              ))}
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ),
+                )}
               </div>
               {stemLong && (
                 <button type="button" onClick={() => setStemOpen((o) => !o)} className={cn(playLink, "min-h-8 gap-1 text-[13px] no-underline text-muted-foreground")}>
@@ -703,7 +883,7 @@ export function VoiceScribe({
             )}
             {status}
           </p>
-          {hasDone && (
+          {hasDone && !choices.length && (
             <button
               type="button"
               onClick={() => setEditing((e) => !e)}
@@ -729,62 +909,129 @@ export function VoiceScribe({
           </button>
         </div>
 
-        <ol className="mt-2 min-h-0 flex-1 space-y-3.5 overflow-y-auto" aria-live="polite">
-          {steps.length === 0 && <HowItWorks choice={choices.length > 0} />}
-          {steps.map((s, i) => {
-            const numbered = s.state !== "note";
-            if (numbered) n++;
-            return (
-              <li
-                key={s.id}
-                ref={i === steps.length - 1 ? chainEnd : undefined}
-                className={cn("grid grid-cols-[24px_1fr] gap-x-2.5", s.state === "undone" && "opacity-45")}
+        <div className="-mx-1 mt-2 min-h-0 flex-1 overflow-y-auto px-1 pt-1" aria-live="polite">
+          {steps.length === 0 && (
+            <ol>
+              <HowItWorks choice={choices.length > 0} />
+            </ol>
+          )}
+          {/* The answer as it will be written: one merged answer per part, rewritten at each pause. */}
+          {!choices.length &&
+            answered.map((p) => {
+              const answer = answers[p.label];
+              const edit = edits[p.label];
+              const shown = partAnswer(edit ? edit.text : null, answer?.text ?? "", p.field instanceof HTMLInputElement);
+              const busy = answer?.state === "writing" || steps.some((s) => s.part === p.label && s.state === "writing");
+              return (
+                <section
+                  key={p.label}
+                  data-testid="voice-answer"
+                  aria-label={t("voice.yourAnswer")}
+                  className="mb-3 rounded-[22px] bg-card px-4 py-3.5 shadow-[0_8px_24px_-16px_rgba(17,17,20,.35)] ring-1 ring-border"
+                >
+                  <div className="flex min-h-6 items-center gap-2">
+                    <p className="text-small font-extrabold text-muted-foreground">{t("voice.yourAnswer")}</p>
+                    {several && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-extrabold text-accent">{p.label}</span>}
+                    {busy && (
+                      <span className="ml-auto inline-flex items-center gap-1.5 text-small font-semibold text-muted-foreground">
+                        <Loader2 className="size-3.5 animate-spin" aria-hidden />
+                        {t("voice.updating")}
+                      </span>
+                    )}
+                  </div>
+                  {editing ? (
+                    <textarea
+                      aria-label={t("voice.editAnswer").replace("{part}", p.label)}
+                      value={shown}
+                      rows={Math.min(8, Math.max(2, shown.split("\n").length + 1))}
+                      onChange={(e) => {
+                        // The edit is the answer now; what is said next is written under it.
+                        const upTo = Math.max(0, ...stepsRef.current.filter((x) => x.part === p.label && x.state === "done").map((x) => x.id));
+                        setEdit(p.label, { text: e.target.value, upTo });
+                        // An answer still being written from before the edit is not added under it.
+                        delete composing.current[p.label];
+                        setAnswer(p.label, null);
+                      }}
+                      className="mt-1.5 w-full resize-y rounded-xl bg-muted px-3 py-2.5 text-[15px] leading-snug text-foreground ring-inset focus:bg-card focus:outline-none focus:ring-2 focus:ring-accent"
+                    />
+                  ) : shown ? (
+                    <div className={cn("mt-1.5 text-[17px] leading-snug text-foreground [&_p]:my-1", busy && "opacity-70")}>
+                      <MarkdownText text={shown} />
+                    </div>
+                  ) : (
+                    <p className="mt-1.5 text-ui text-muted-foreground">{t("voice.writingAnswer")}</p>
+                  )}
+                  {answer?.source === "fallback" && !editing && shown && (
+                    <p className="mt-1.5 text-small text-muted-foreground">{t("voice.keptAsSaid")}</p>
+                  )}
+                </section>
+              );
+            })}
+          {/* What is being heard right now, and the last thing Scribe did (moved part, crossed out, picked). */}
+          {live && (
+            <p className="mb-2 flex gap-2 text-ui leading-snug text-muted-foreground">
+              <Mic className="mt-0.5 size-3.5 shrink-0" aria-hidden />
+              <span className="italic">{live.said}…</span>
+            </p>
+          )}
+          {!choices.length && lastNote?.state === "note" && lastNote.wrote && <p className="mb-2 text-small font-bold text-accent">{lastNote.wrote}</p>}
+          {saidCount > 0 && (
+            <div>
+              <button
+                type="button"
+                onClick={() => setTranscriptOpen((o) => !o)}
+                aria-expanded={transcriptOpen}
+                className={cn(playLink, "min-h-9 gap-1.5 text-[13.5px] no-underline text-muted-foreground")}
               >
-                {numbered ? (
-                  <span className="row-span-2 mt-0.5 grid size-6 place-items-center rounded-full bg-muted text-[12px] font-extrabold tabular-nums text-foreground">
-                    {n}
-                  </span>
-                ) : (
-                  <span className="row-span-2" />
-                )}
-                {s.said ? (
-                  <span className="text-ui leading-snug text-foreground">
-                    <Mic className="mr-1.5 inline size-3.5 -translate-y-px text-muted-foreground" aria-hidden />
-                    {s.said}
-                  </span>
-                ) : (
-                  <span />
-                )}
-                {s.state === "live" ? (
-                  <span className="text-small text-muted-foreground">…</span>
-                ) : s.state === "writing" ? (
-                  <span className="text-small font-semibold text-muted-foreground">{t("voice.writing")}</span>
-                ) : s.state === "note" ? (
-                  s.wrote && <span className="text-small font-bold text-accent">{s.wrote}</span>
-                ) : !editing && sameWords(s.wrote, s.said) ? (
-                  // Written exactly as said: the spoken line above is the whole story.
-                  s.state === "undone" ? <span className="text-small text-muted-foreground line-through">{t("voice.undone")}</span> : <span />
-                ) : editing && s.state === "done" ? (
-                  <input
-                    aria-label={t("voice.editLine").replace("{n}", String(n))}
-                    value={s.wrote}
-                    onChange={(e) => updateSteps((list) => list.map((x) => (x.id === s.id ? { ...x, wrote: e.target.value } : x)))}
-                    className="mt-1 h-11 w-full rounded-xl bg-muted px-3 text-[15px] text-foreground ring-inset focus:bg-card focus:outline-none focus:ring-2 focus:ring-accent"
-                  />
-                ) : (
-                  // What Scribe wrote is its reading of the words: labelled, and editable.
-                  <span className="mt-1 flex flex-wrap items-baseline gap-x-2 border-l-2 border-accent/40 pl-2.5">
-                    <span className="text-[12px] font-extrabold text-muted-foreground">{t("voice.writtenAs")}</span>
-                    <span className={cn("text-[17px] leading-snug text-foreground [&_p]:m-0", s.state === "undone" && "line-through")}>
-                      <MarkdownText text={s.wrote} />
+                <ChevronDown className={cn("size-3.5 transition-transform", transcriptOpen && "rotate-180")} aria-hidden />
+                {t("voice.whatYouSaid").replace("{n}", String(saidCount))}
+              </button>
+              {transcriptOpen && (
+                <ol className="mt-1 space-y-2" data-testid="voice-transcript">
+                  {steps.map((s) => {
+                    if (s.state === "live") return null;
+                    const numbered = s.state !== "note";
+                    if (numbered) n++;
+                    if (!numbered && !s.said) return null;
+                    return (
+                      <li key={s.id} className={cn("grid grid-cols-[24px_1fr] gap-x-2.5 text-ui leading-snug", s.state === "undone" && "opacity-45")}>
+                        {numbered ? (
+                          <span className="mt-0.5 grid size-6 place-items-center rounded-full bg-muted text-[12px] font-extrabold tabular-nums text-foreground">{n}</span>
+                        ) : (
+                          <span />
+                        )}
+                        <span className="text-foreground">
+                          <span className={cn(s.state === "undone" && "line-through")}>{s.said}</span>
+                          {s.state === "writing" && <span className="ml-2 text-small text-muted-foreground">…</span>}
+                          {s.state === "undone" && <span className="ml-2 text-small text-muted-foreground">{t("voice.undone")}</span>}
+                          {s.state === "note" && s.wrote && <span className="ml-2 text-small font-bold text-accent">{s.wrote}</span>}
+                          {several && numbered && <span className="ml-2 rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-extrabold text-accent">→ {s.part}</span>}
+                        </span>
+                      </li>
+                    );
+                  })}
+                </ol>
+              )}
+            </div>
+          )}
+          {/* Multiple choice: the notes ("Picked B", "Say a letter") are the whole story. */}
+          {choices.length > 0 && (
+            <ol className="space-y-2">
+              {steps.map((s) => (
+                <li key={s.id} className="text-ui leading-snug text-foreground">
+                  {s.said && (
+                    <span>
+                      <Mic className="mr-1.5 inline size-3.5 -translate-y-px text-muted-foreground" aria-hidden />
+                      {s.said}
                     </span>
-                    {several && <span className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-extrabold text-accent">→ {s.part}</span>}
-                  </span>
-                )}
-              </li>
-            );
-          })}
-        </ol>
+                  )}
+                  {s.state === "note" && s.wrote && <span className="block text-small font-bold text-accent">{s.wrote}</span>}
+                </li>
+              ))}
+            </ol>
+          )}
+          <span ref={chainEnd} />
+        </div>
 
         <div className="mt-2 grid grid-cols-[1fr_auto_1fr] items-center">
           <button type="button" onClick={close} className={cn(playLink, "justify-self-start text-[13.5px] font-semibold text-muted-foreground no-underline hover:text-foreground")}>
