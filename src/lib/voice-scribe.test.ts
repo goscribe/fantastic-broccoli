@@ -52,8 +52,8 @@ import { isFiller, spokenChoice } from "./voice-scribe";
 import { guardLiteral, literalMath } from "./voice-literal";
 
 test("isFiller: greetings, mic checks and false starts are not working", () => {
-  for (const s of ["hello", "Hello.", "um okay", "testing one two three", "can you hear me", "yeah so", "hi"]) assert.equal(isFiller(s), true, s);
-  for (const s of ["so to get the probability you add one to two", "4/10 * 4/10", "x equals five", "two plus two"]) assert.equal(isFiller(s), false, s);
+  for (const s of ["hello", "Hello.", "um okay", "testing one two three", "can you hear me", "yeah so", "hi", "to", "To."]) assert.equal(isFiller(s), true, s);
+  for (const s of ["so to get the probability you add one to two", "4/10 * 4/10", "x equals five", "two plus two", "to Josh maybe it's a while"]) assert.equal(isFiller(s), false, s);
 });
 
 const SOUND = [

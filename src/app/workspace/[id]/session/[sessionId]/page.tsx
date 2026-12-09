@@ -112,8 +112,8 @@ import {
   ChevronRight,
   Clock,
   Loader2,
-  MessageSquare,
   MoreHorizontal,
+  NotebookPen,
   RefreshCw,
   SkipForward,
   Trash2,
@@ -1139,50 +1139,54 @@ export default function SessionDetailPage() {
       <VoiceAnswerContext.Provider value={planReady ? voiceAnswer : null}>
       <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background pb-[var(--calc-sheet,0px)]">
         <div className="relative flex min-w-0 flex-1 flex-col">
-          {/* The top bar sits in the same column as the content under it (same gutters, same max width), so the step bar and the question share their edges. */}
-          <div className="px-4 pt-[max(0.5rem,env(safe-area-inset-top))] sm:px-10 sm:pt-4">
-            <div className={cn("mx-auto w-full", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
-              <div className="flex items-center gap-1.5">
-                <button
-                  type="button"
-                  onClick={() => router.push(`/workspace/${workspaceId}`)}
-                  aria-label={t("session.backToWorkspace")}
-                  className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full text-faint hover:bg-muted hover:text-foreground"
-                >
-                  <X className="size-[22px]" />
-                </button>
-                {planReady ? (
-                  <SessionStepLabel activities={activities} activeIndex={activeIndex} className="flex-1" />
-                ) : (
-                  <span className="flex-1" />
+          {/*
+            The top bar: one fixed-height row (the Copilot panel's header is the same height, so with the panel open the two read as one bar with one hairline under it).
+            It sits in the same column as the content under it (same gutters, same max width), so the step bar and the question share their edges.
+          */}
+          <div data-session-bar className="shrink-0 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] sm:px-10">
+            <div className={cn("mx-auto flex h-[calc(3.5rem-1px)] w-full items-center gap-1.5", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
+              <button
+                type="button"
+                onClick={() => router.push(`/workspace/${workspaceId}`)}
+                aria-label={t("session.backToWorkspace")}
+                className="-ml-3 grid size-11 shrink-0 place-items-center rounded-full text-faint hover:bg-muted hover:text-foreground"
+              >
+                <X className="size-[22px]" />
+              </button>
+              {/* Where you are: "Step 3 of 7 · ~38 min left" over the segmented bar. One activity (a Quick 5) has its own question bar; a one-segment step bar said the same thing twice. */}
+              <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 pr-1">
+                {planReady && <SessionStepLabel activities={activities} activeIndex={activeIndex} className="min-h-[13px]" />}
+                {planReady && activities.length > 1 && (
+                  <SessionStepBar activities={activities} activeIndex={activeIndex} onSelect={goToIndex} className="-my-1" />
                 )}
-                {/* Phones: Copilot lives in the top bar; the edge tab would sit over the content's right edge. */}
-                {planReady && activeActivity && (
-                  <VoiceScribeTrigger active={voiceOpen} onClick={() => tapVoice()} intro={activeActivity.type === "worksheet" && bubble !== "showing"} />
-                )}
-                {planReady && activeActivity && (
-                  <CalculatorTool family={subjectFamily} blocked={nonCalculator} workspaceId={workspaceId} scope={contentColumn} />
-                )}
-                {planReady && !copilotOpen && (
-                  <CopilotTrigger compact onClick={openCopilotByTap} nudge={copilotNudge} />
-                )}
+              </div>
+              {planReady && activeActivity && (
+                <VoiceScribeTrigger active={voiceOpen} onClick={() => tapVoice()} intro={activeActivity.type === "worksheet" && bubble !== "showing"} />
+              )}
+              {planReady && activeActivity && (
+                <CalculatorTool family={subjectFamily} blocked={nonCalculator} workspaceId={workspaceId} scope={contentColumn} />
+              )}
+              {/* Phones only: the cat opens Copilot from here (the edge tab would sit over the content's right edge). Wider screens use the cat tab. */}
+              {planReady && !copilotOpen && (
+                <CopilotTrigger compact onClick={openCopilotByTap} nudge={copilotNudge} />
+              )}
+              {/* Session notes and highlights: its own panel, not the chat, so a notebook and not a speech bubble. The panel needs the plan, so while the session is still being built there is no button that does nothing. */}
+              {planReady && (
                 <button
                   type="button"
                   onClick={() => setShowComments(!showComments)}
                   aria-label={t("session.sessionNotes")}
+                  title={t("session.sessionNotes")}
+                  aria-expanded={showComments}
                   className="relative -mr-3 grid size-11 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
                 >
-                  <MessageSquare className="size-4" />
+                  <NotebookPen className="size-4" aria-hidden />
                   {panelCount > 0 && (
                     <span className="absolute right-1 top-1 grid size-3.5 place-items-center rounded-full bg-accent text-[9px] font-bold text-accent-foreground">
                       {panelCount}
                     </span>
                   )}
                 </button>
-              </div>
-              {/* One activity (a Quick 5) has its own question bar; a one-segment step bar above it said the same thing twice. */}
-              {planReady && activities.length > 1 && (
-                <SessionStepBar activities={activities} activeIndex={activeIndex} onSelect={goToIndex} />
               )}
             </div>
           </div>
@@ -1347,6 +1351,8 @@ export default function SessionDetailPage() {
             </div>
           )}
 
+          {/* In the session column, under its top bar: with Copilot docked open, the overlay leaves the panel alone. */}
+          <VoiceScribe ref={voice} scope={contentColumn} onOpenChange={setVoiceOpen} />
           {activeReward && (
             <div className="pointer-events-none absolute inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
               <ActivityRewardCard
@@ -1360,7 +1366,6 @@ export default function SessionDetailPage() {
         </div>
         {copilotPane}
         {commentsPanel}
-        <VoiceScribe ref={voice} scope={contentColumn} onOpenChange={setVoiceOpen} />
         {planReady && !copilotOpen && (
           <CopilotTrigger
             onClick={openCopilotByTap}
@@ -1415,9 +1420,11 @@ export default function SessionDetailPage() {
               <button
                 type="button"
                 onClick={() => setShowComments(!showComments)}
+                aria-label={t("session.sessionNotes")}
+                title={t("session.sessionNotes")}
                 className="relative p-1.5 rounded-full text-muted-foreground hover:text-foreground hover:bg-muted"
               >
-                <MessageSquare className="h-4 w-4" />
+                <NotebookPen className="h-4 w-4" />
                 {panelCount > 0 && (
                   <span className="absolute -top-0.5 -right-0.5 h-3.5 w-3.5 rounded-full bg-accent text-[9px] font-bold text-accent-foreground flex items-center justify-center">
                     {panelCount}

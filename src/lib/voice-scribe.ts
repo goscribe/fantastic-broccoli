@@ -63,6 +63,10 @@ export function readableText(el: HTMLElement | null): string {
     k.replaceWith(doc.createTextNode(text));
   });
   clone.querySelectorAll("br").forEach((b) => b.replaceWith(doc.createTextNode("\n")));
+  // A table row reads "$x$ | 0 | 1 | 2", not "$x$0123" (and its maths stays parseable).
+  clone.querySelectorAll("td, th").forEach((cell) => {
+    if (cell.nextElementSibling && /^T[DH]$/.test(cell.nextElementSibling.tagName)) cell.append(doc.createTextNode(" | "));
+  });
   clone.querySelectorAll("*").forEach((n) => {
     if (BLOCK_TAGS.has(n.tagName)) n.append(doc.createTextNode("\n"));
   });
@@ -319,6 +323,8 @@ const FILLER = new Set([
   "hello", "hi", "hey", "hiya", "um", "umm", "uh", "uhh", "er", "erm", "hmm", "hm", "mm", "okay", "ok", "so", "right",
   "yeah", "yes", "yep", "no", "wait", "oh", "ah", "alright", "test", "testing", "one", "two", "three", "well", "like",
   "and", "then", "can", "you", "hear", "me", "is", "this", "working", "on", "let", "see", "lets", "let's", "thing",
+  // A lone "to" is recognition catching the start of a word (often "two") mid-recording.
+  "to",
 ]);
 
 /**
