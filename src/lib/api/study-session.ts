@@ -151,6 +151,8 @@ export interface ApiStudySession {
   quickStart?: boolean;
   /** Built from the learner's mistakes ("Practice my mistakes"). */
   mistakesPractice?: boolean;
+  /** Made by Scribe for the learner (e.g. a mistakes review), not started by them. */
+  autoCreated?: boolean;
   /** Start check: the learner's own 0-10 confidence, asked before this session (older servers omit it). */
   confidenceBefore?: number | null;
   /** Catalog topics the session is on: "<courseId>:<topicId>[,<topicId>…]". */
@@ -861,6 +863,7 @@ export function mapSession(s: ApiStudySession): StudySession {
     generationProgress: s.generationProgress ?? undefined,
     quickStart: s.quickStart ?? false,
     mistakesPractice: s.mistakesPractice ?? false,
+    autoCreated: s.autoCreated ?? false,
     confidenceBefore: typeof s.confidenceBefore === "number" ? s.confidenceBefore : undefined,
     courseTopic: s.courseTopic ?? undefined,
     paperFocus: s.paperFocus ?? undefined,

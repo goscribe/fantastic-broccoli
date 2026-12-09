@@ -21,6 +21,7 @@
  * follow-on.test.ts.
  */
 import type { CreateSessionInput } from "@/lib/api/study";
+import { parseCourseTopics } from "./start-check";
 
 /** Length of the follow-on (server FOLLOW_ON_MINUTES). */
 export const FOLLOW_ON_MINUTES = 15;
@@ -30,6 +31,70 @@ export const FOLLOW_ON_COUNTDOWN_S = 8;
 
 /** While its follow-on is still being written, the end screen asks again this often. */
 export const FOLLOW_ON_POLL_MS = 4000;
+
+/** An unfinished full session is resumed after a Quick 5 only when it was made this recently (and is on the same topic). */
+export const RESUME_MAX_AGE_MS = 48 * 3600_000;
+
+/** What the carry-on rules read of a session (a subset of StudySession). */
+export interface CarrySession {
+  id: string;
+  title: string;
+  quickStart: boolean;
+  status: string;
+  generating: boolean;
+  createdAt: string;
+  updatedAt?: string;
+  durationMinutes?: number;
+  courseTopic?: string;
+  topics?: string;
+  mode?: string;
+  autoCreated?: boolean;
+  mistakesPractice?: boolean;
+  activities: { status: string; estimatedMinutes?: number }[];
+}
+
+const norm = (text: string | null | undefined) => (text ?? "").toLowerCase().replace(/\s+/g, " ").trim();
+const isOpen = (s: CarrySession) =>
+  (s.status === "active" || s.status === "paused") && (s.generating || s.activities.some((a) => a.status === "pending" || a.status === "in_progress"));
+/** Scribe-made reviews ("Practice my mistakes") are never a Quick 5's next step: the end screen has "Fix mistakes" for that. */
+const isReview = (s: CarrySession) => !!s.autoCreated || !!s.mistakesPractice;
+
+/**
+ * Whether `candidate` is about the Quick 5's topic: on a course, the catalog
+ * topics overlap (same course); without one, the same topics (or title).
+ * Prod (Dec 2026): a Quick 5 on "1.10 Counting principles" resumed a 45-minute
+ * session on 4.1–4.5 from two weeks earlier, because any unfinished session
+ * in the subject was taken.
+ */
+export function sameTopic(quick5: Pick<CarrySession, "courseTopic" | "topics" | "title">, candidate: Pick<CarrySession, "courseTopic" | "topics" | "title">): boolean {
+  const q = parseCourseTopics(quick5.courseTopic);
+  if (q) {
+    const c = parseCourseTopics(candidate.courseTopic);
+    return !!c && c.courseId === q.courseId && c.topicIds.some((id) => q.topicIds.includes(id));
+  }
+  const want = norm(quick5.topics) || norm(quick5.title);
+  const got = norm(candidate.topics) || norm(candidate.title);
+  return !!want && want === got;
+}
+
+/**
+ * What a finished Quick 5 can carry on with, besides its follow-on:
+ * `resume`, an unfinished full session on the same topic made in the last
+ * RESUME_MAX_AGE_MS (the main action opens it; ready ones before ones still
+ * written, then the most recently touched), and `other`, the most recent
+ * unrelated unfinished session the learner started (a secondary link only).
+ */
+export function carryOnSessions<S extends CarrySession>(sessions: S[], quick5Id: string, now: number): { resume?: S; other?: S } {
+  const quick5 = sessions.find((s) => s.id === quick5Id);
+  const open = sessions
+    .filter((s) => s.id !== quick5Id && !s.quickStart && s.mode !== "study" && !isReview(s) && isOpen(s))
+    .sort((a, b) => Date.parse(b.updatedAt ?? b.createdAt) - Date.parse(a.updatedAt ?? a.createdAt));
+  const fresh = (s: S) => now - Date.parse(s.createdAt) <= RESUME_MAX_AGE_MS;
+  const matches = quick5 ? open.filter((s) => fresh(s) && sameTopic(quick5, s)) : [];
+  const resume = matches.find((s) => !s.generating) ?? matches[0];
+  const other = open.find((s) => s !== resume);
+  return { resume, other };
+}
 
 /** The server's answer to `pregenerateFollowOn` (null: nothing written, or an older server). */
 export interface FollowOnPregen {

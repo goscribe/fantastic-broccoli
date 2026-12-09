@@ -29,8 +29,8 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { studySessionApi } from "@/lib/api/study-session";
 import { createStudySession, fetchStudySessions } from "@/lib/api/study";
-import { pickFullSession, useFollowOn } from "@/components/session/use-follow-on";
-import { autoAdvances, carryOn, countdownLeft, FOLLOW_ON_COUNTDOWN_S, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk } from "@/lib/follow-on";
+import { useFollowOn } from "@/components/session/use-follow-on";
+import { autoAdvances, carryOn, carryOnSessions, countdownLeft, FOLLOW_ON_COUNTDOWN_S, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk } from "@/lib/follow-on";
 import "@/lib/i18n/follow-on";
 import { deckEntries } from "@/components/bank/bank-content";
 import { remainingMinutes } from "@/components/session/session-progress";
@@ -463,7 +463,9 @@ export function SessionDebrief({
     queryFn: () => fetchStudySessions(workspaceId!),
     enabled: handOff,
   });
-  const fullSession = subjectSessions ? pickFullSession(subjectSessions, sessionId) : undefined;
+  // Only a recent unfinished session on this Quick 5's topic is resumed; an unrelated one is a secondary link (lib/follow-on.ts).
+  const [mountedAt] = useState(() => Date.now());
+  const { resume: fullSession, other: otherUnfinished } = subjectSessions ? carryOnSessions(subjectSessions, sessionId, mountedAt) : {};
   const fullMinutes = fullSession
     ? fullSession.generating
       ? fullSession.durationMinutes
@@ -540,7 +542,7 @@ export function SessionDebrief({
     quizPath && !fullSession
       ? t("quizPath.fullSub").replace("{n}", String(fullMinutes))
       : carry.kind === "open-full"
-        ? t("followOn.subOpen").replace("{n}", String(fullMinutes))
+        ? t("followOn.subOpen").replace("{n}", String(fullMinutes)).replace("{topic}", fullSession?.title ?? "")
         : t(carry.kind === "follow-on" && !carry.ready ? "followOn.subWriting" : "followOn.sub")
             .replace("{n}", String(fullMinutes))
             .replace("{topic}", sessionTitle || subjectTitle || t("session.defaultTitle"));
@@ -905,6 +907,15 @@ export function SessionDebrief({
           {demoted}
           {mistakes > 0 && !fixFirst && (
             <TextAction i={5} title={fixTitle} sub={fixSub} href={practiceHref({ sessionId })} />
+          )}
+          {/* An older, unrelated unfinished session: still one tap away, never the main step. */}
+          {handOff && otherUnfinished && (
+            <TextAction
+              i={6}
+              title={t("followOn.unfinished").replace("{title}", otherUnfinished.title)}
+              sub={t("followOn.unfinishedSub").replace("{n}", String(remainingMinutes(otherUnfinished.activities) || otherUnfinished.durationMinutes))}
+              href={`/workspace/${workspaceId}/session/${otherUnfinished.id}`}
+            />
           )}
           {(handOff || !quickStart) && (
             <TextAction i={6} title={t("session.backToWorkspace")} onClick={onBack} />

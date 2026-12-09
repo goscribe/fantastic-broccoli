@@ -1,23 +1,10 @@
 "use client";
 
+import { useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { fetchStudySessions } from "@/lib/api/study";
 import { studySessionApi } from "@/lib/api/study-session";
-import { pickStudyNowSession } from "@/components/session/study-now-card";
-import { FOLLOW_ON_POLL_MS, wantsFollowOnPregen, type FollowOnPregen } from "@/lib/follow-on";
-import type { StudySession } from "@/types";
-
-/** The subject's unfinished full (non-Quick 5) session, if one is open: "Keep going" opens it. */
-export function pickFullSession(sessions: StudySession[], excludeId: string): StudySession | undefined {
-  return pickStudyNowSession(
-    sessions.filter(
-      (s) =>
-        !s.quickStart &&
-        s.id !== excludeId &&
-        (s.generating || s.activities.some((a) => a.status === "pending" || a.status === "in_progress")),
-    ),
-  );
-}
+import { carryOnSessions, FOLLOW_ON_POLL_MS, wantsFollowOnPregen, type FollowOnPregen } from "@/lib/follow-on";
 
 /** Shared by the session page (asks while the Quick 5 is answered) and its end screen (asks again until it is written). */
 export const followOnKey = (sessionId: string) => ["follow-on", sessionId] as const;
@@ -39,6 +26,7 @@ export function useFollowOnPregen(input: {
   planReady: boolean;
 }): void {
   const relevant = input.quickStart && !input.studyOnly && input.planReady;
+  const [now] = useState(() => Date.now());
   const { data: sessions } = useQuery({
     queryKey: ["study-sessions", input.workspaceId],
     queryFn: () => fetchStudySessions(input.workspaceId),
@@ -47,7 +35,7 @@ export function useFollowOnPregen(input: {
   });
   const want = wantsFollowOnPregen({
     ...input,
-    hasOpenFullSession: sessions ? !!pickFullSession(sessions, input.sessionId) : undefined,
+    hasOpenFullSession: sessions ? !!carryOnSessions(sessions, input.sessionId, now).resume : undefined,
   });
   useQuery({
     queryKey: followOnKey(input.sessionId),
