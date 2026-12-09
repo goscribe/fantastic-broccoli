@@ -1,0 +1,136 @@
+import { test } from "node:test";
+import assert from "node:assert/strict";
+import { finishWorking, formatRational, mapSpokenNotation, notationIn, workOut } from "./voice-maths";
+
+const steps = (s: string) => workOut(s)?.steps ?? null;
+
+test("workOut: the founder's E(X) sum, term by term, exactly", () => {
+  assert.deepEqual(steps("0 × 0.2 + 1 × 0.5 + 2 × 0.2 + 3 × 0.1"), ["0 + 0.5 + 0.4 + 0.3", "1.2"]);
+  assert.deepEqual(steps("0 * 0.2 + 1 * 0.5 + 2 * 0.2 + 3 * 0.1"), ["0 + 0.5 + 0.4 + 0.3", "1.2"]);
+  assert.deepEqual(steps("0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1"), ["0 + 0.5 + 0.4 + 0.3", "1.2"]);
+});
+
+test("workOut: decimal-safe (no floating point drift)", () => {
+  assert.deepEqual(steps("0.1 + 0.2"), ["0.3"]);
+  assert.deepEqual(steps("1.1 × 1.1"), ["1.21"]);
+  assert.deepEqual(steps("0.7 − 0.1"), ["0.6"]);
+  assert.deepEqual(steps("3 × 0.1 + 0.6 × 0.5"), ["0.3 + 0.3", "0.6"]);
+});
+
+test("workOut: operators, precedence, brackets, powers and fractions", () => {
+  assert.deepEqual(steps("2 + 3 × 4"), ["2 + 12", "14"]);
+  assert.deepEqual(steps("(2 + 3) × 4"), ["20"]);
+  assert.deepEqual(steps("2^3 - 1"), ["8 - 1", "7"]);
+  assert.deepEqual(steps("2^{-1}"), ["0.5"]);
+  assert.deepEqual(steps("10 ÷ 4"), ["2.5"]);
+  assert.deepEqual(steps("1 ÷ 3 + 1"), ["\\frac{1}{3} + 1", "\\frac{4}{3}"]);
+  assert.deepEqual(steps("\\frac{4}{10} \\times \\frac{3}{9}"), ["\\frac{2}{15}"]);
+  assert.deepEqual(steps("-2 + 5"), ["3"]);
+  assert.deepEqual(steps("5 - 2 × 4"), ["5 - 8", "-3"]);
+  assert.deepEqual(steps("1 × 2 - 3 × -1"), ["2 + 3", "5"]);
+});
+
+test("workOut: nothing to do, or nothing safe to do", () => {
+  assert.equal(workOut("1.2"), null); // a number, not a calculation
+  assert.equal(workOut("3/4"), null); // a fraction they wrote, not a division to do
+  assert.equal(workOut("\\frac{4}{10}"), null);
+  assert.equal(workOut("0.20.50.20.1"), null); // a spoken run of decimals: ambiguous
+  assert.equal(workOut("0.20.5 + 1"), null);
+  assert.equal(workOut("2(3 + 4)"), null); // implicit multiplication is not guessed
+  assert.equal(workOut("x + 2"), null);
+  assert.equal(workOut("12\\text{ cm} + 3"), null);
+  assert.equal(workOut("1 ÷ 0"), null);
+  assert.equal(workOut("2^0.5"), null);
+  assert.equal(workOut("2^{100}"), null);
+  assert.equal(workOut("(2 + 3"), null);
+  assert.equal(workOut("2 +"), null);
+  assert.equal(workOut(""), null);
+});
+
+test("formatRational: exact decimals, else a fraction", () => {
+  assert.equal(formatRational({ n: BigInt(6), d: BigInt(5) }), "1.2");
+  assert.equal(formatRational({ n: BigInt(-1), d: BigInt(8) }), "-0.125");
+  assert.equal(formatRational({ n: BigInt(7), d: BigInt(1) }), "7");
+  assert.equal(formatRational({ n: BigInt(2), d: BigInt(3) }), "\\frac{2}{3}");
+});
+
+const EX = "The discrete random variable $X$ has the probability distribution shown.\n$x$ | 0 | 1 | 2 | 3\n$P(X = x)$ | 0.2 | 0.5 | 0.2 | 0.1\nCalculate $E(X)$.";
+
+test("notationIn: reads the symbols a question uses, not its numbers", () => {
+  assert.deepEqual(notationIn(EX), { expectation: true, variance: false, probability: true, variables: ["X"] });
+  const v = notationIn("Find $\\mathrm{Var}(Y)$ for the random variable Y.");
+  assert.equal(v.variance, true);
+  assert.deepEqual(v.variables, ["Y"]);
+  assert.equal(notationIn("Find the expected value of the winnings.").expectation, true);
+  const plain = notationIn("Differentiate $e^{x}$ with respect to x.");
+  assert.equal(plain.expectation, false);
+  assert.equal(plain.probability, false);
+});
+
+test("mapSpokenNotation: spoken symbols the question's way", () => {
+  const n = notationIn(EX);
+  assert.equal(mapSpokenNotation("okay so to calculate the value of e to the X multiply", n), "okay so to calculate the value of E(X) multiply");
+  assert.equal(mapSpokenNotation("e of x is the sum", n), "E(X) is the sum");
+  assert.equal(mapSpokenNotation("the expected value of x", n), "E(X)");
+  assert.equal(mapSpokenNotation("p of x equals two is 0.2", n), "P(X = 2) is 0.2");
+  assert.equal(mapSpokenNotation("probability that x is 3", n), "P(X = 3)");
+  // Var is not this question's notation: left as said.
+  assert.equal(mapSpokenNotation("variance of x", n), "variance of x");
+  const v = notationIn("Find Var(X) and E(X).");
+  assert.equal(mapSpokenNotation("the variance of x is", v), "Var(X) is");
+  // Only the question's own random variable.
+  assert.equal(mapSpokenNotation("e to the y", n), "e to the y");
+});
+
+test("mapSpokenNotation: e to the x stays e^x on a question without expectation", () => {
+  const n = notationIn("Differentiate $e^{x}$ with respect to x.");
+  assert.equal(mapSpokenNotation("e to the x times two", n), "e to the x times two");
+});
+
+const SAID = "okay so to calculate the value of E(X) multiply 0 1 2 3 with its probability 0.20.50.20.1 so like you do on 0 * 0.2 + 1 * 0.5 + 2 * 0.2 + 3 * 0.1";
+
+test("finishWorking: the founder's example, notation as maths and the sum finished", () => {
+  const n = notationIn(EX);
+  const wrote = "To calculate the value of e to the x, you would need to multiply 0, 1, 2, 3 with its probability. So you do 0 × 0.2 + 1 × 0.5 + 2 × 0.2 + 3 × 0.1.";
+  assert.equal(
+    finishWorking(wrote, SAID, n),
+    "To calculate the value of $E(X)$, you would need to multiply 0, 1, 2, 3 with its probability. So you do $0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
+  );
+});
+
+test("finishWorking: LaTeX lines are finished inside their maths", () => {
+  const n = notationIn(EX);
+  assert.equal(
+    finishWorking("$E(X) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$", SAID, n),
+    "$E(X) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
+  );
+  // A model that wrote e^{x} for "e to the x" on an expectation question.
+  assert.equal(finishWorking("$e^{x}$", "e to the x", n), "$E(X)$");
+});
+
+test("finishWorking: a result they said is theirs; nothing is added after it", () => {
+  const n = notationIn(EX);
+  const said = "two times 0.5 plus 0.4 equals 1.4";
+  assert.equal(finishWorking("$2 \\times 0.5 + 0.4 = 1.4$", said, n), "$2 \\times 0.5 + 0.4 = 1.4$");
+  assert.equal(finishWorking("So 2 × 0.5 + 0.4 = 1.4", said, n), "So 2 × 0.5 + 0.4 = 1.4");
+});
+
+test("finishWorking: numbers they did not say are never evaluated", () => {
+  const n = notationIn(EX);
+  // The 0.3 was not spoken: set as maths, but not worked out.
+  assert.equal(finishWorking("So 1 × 0.5 + 0.3", "one times 0.5 plus", n), "So $1 \\times 0.5 + 0.3$");
+  assert.equal(finishWorking("$1 \\times 0.5 + 0.3$", "one times 0.5 plus", n), "$1 \\times 0.5 + 0.3$");
+});
+
+test("finishWorking: ambiguous runs, lone numbers and words are left alone", () => {
+  const n = notationIn(EX);
+  assert.equal(finishWorking("with its probability 0.20.50.20.1", "with its probability 0.20.50.20.1", n), "with its probability 0.20.50.20.1");
+  assert.equal(finishWorking("multiply 0, 1, 2, 3 with its probability", "multiply 0 1 2 3 with its probability", n), "multiply 0, 1, 2, 3 with its probability");
+  assert.equal(finishWorking("$\\frac{4}{10}$", "four over ten", n), "$\\frac{4}{10}$");
+  assert.equal(finishWorking("", "", n), "");
+});
+
+test("finishWorking: spoken number words count as said", () => {
+  const n = notationIn("Work out the total.");
+  assert.equal(finishWorking("$\\frac{4}{10} \\times \\frac{3}{9}$", "four over ten times three over nine", n), "$\\frac{4}{10} \\times \\frac{3}{9} = \\frac{2}{15}$");
+});
