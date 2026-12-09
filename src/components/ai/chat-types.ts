@@ -52,14 +52,11 @@ export interface ChatMessage {
   chatId?: string;
   role: "user" | "assistant";
   parts: MessagePart[];
+  /** Loaded from a saved conversation (no spring-in). */
+  history?: boolean;
+  /** A reply to a hint tap: its rung on the hint ladder (1, 2, 3). */
+  hint?: number;
 }
-
-export const suggestions = [
-  "Quiz me on this session's weakest topic",
-  "Explain the current activity in simpler terms",
-  "Show me an interactive simulation for this topic",
-  "Where do my uploaded materials cover this?",
-];
 
 /** Starters for the workspace Copilot page (no study session open). */
 export const WORKSPACE_SUGGESTIONS = [

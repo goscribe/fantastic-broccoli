@@ -17,6 +17,8 @@ import {
   FileText,
 } from "lucide-react";
 import { ToolCallPart, ToolName } from "@/components/ai/chat-types";
+import { MarkdownText } from "@/components/ui/markdown-text";
+import { cutSnippet } from "@/lib/copilot-chat";
 
 /**
  * One quiet line per thing Copilot did, in plain words — no boxes, no
@@ -71,7 +73,10 @@ export function ToolCallChip({ part }: { part: ToolCallPart }) {
         <div className="ml-5 mt-1.5 space-y-1.5">
           {shown.map((s, i) => (
             <figure key={i} className="border-l-2 border-accent/40 pl-3">
-              <blockquote className="text-[13px] leading-5 text-foreground/80">&ldquo;{s.snippet}&rdquo;</blockquote>
+              {/* Notes are markdown with maths: rendered like a reply, cut without splitting a $…$ or **…** pair. */}
+              <blockquote className="text-[13px] leading-5 text-foreground/80">
+                <MarkdownText text={cutSnippet(s.snippet)} className="block" />
+              </blockquote>
               <figcaption className="mt-0.5 flex items-center gap-1 text-[11.5px] text-faint">
                 <FileText className="size-3 shrink-0" />
                 <span className="truncate">{s.document}</span>
