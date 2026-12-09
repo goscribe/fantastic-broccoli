@@ -53,6 +53,8 @@ export interface CreateSessionInput {
   mode?: "study";
   /** The start step's answers (src/lib/start-step-client.ts `prepareStart`), when it was shown. */
   startCheck?: StartCheckAnswers;
+  /** "Keep going" after a Quick 5: its follow-on, on the Quick 5's own material (lib/follow-on.ts). Older servers ignore it. */
+  followOn?: { sessionId: string };
 }
 
 /**

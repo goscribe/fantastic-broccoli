@@ -53,6 +53,8 @@ export interface StudySession {
   quickStart: boolean;
   /** Built from the learner's mistakes ("Practice my mistakes"). */
   mistakesPractice?: boolean;
+  /** Made by Scribe for the learner (e.g. a mistakes review), not started by them. */
+  autoCreated?: boolean;
   /** The learner's own 0-10 confidence, asked just before this session. */
   confidenceBefore?: number;
   /** Catalog topics the session is on: "<courseId>:<topicId>[,<topicId>…]". */
