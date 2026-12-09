@@ -28,7 +28,7 @@ test("nothing due: no screen, the session starts at once", () => {
 
 test("the screen opens for the length, the confidence, or a paper still to choose for a full session", () => {
   assert.equal(startStepShown(startStepAsks({ lengthDue: true, options: null, skipped: false, quickStart: true }), true), true);
-  assert.equal(startStepShown(startStepAsks({ lengthDue: false, options: options({ askConfidence: true }), skipped: false, quickStart: true }), true), true);
+  assert.equal(startStepShown(startStepAsks({ lengthDue: false, options: options({ askConfidence: true }), skipped: false, quickStart: false }), false), true);
   const paper = startStepAsks({ lengthDue: false, options: options({ papers: PAPERS }), skipped: false, quickStart: false });
   assert.equal(paper.paper, true);
   assert.equal(startStepShown(paper, false), true);
@@ -63,7 +63,7 @@ test("the line under the slider says what the rating changes in this kind of ses
   assert.equal(confidenceEffectKey(6, "study"), "startStep.study.medium");
   assert.equal(confidenceEffectKey(9, "study"), "startStep.study.high");
   assert.equal(confidenceEffectKey(2, "quick5"), "quick5Conf.next.gentle");
-  assert.equal(confidenceEffectKey(9, "quick5"), "quick5Conf.next.hard");
+  assert.equal(confidenceEffectKey(9, "quick5"), "quick5Conf.next.standard");
   assert.equal(confidenceEffectKey(2, "session"), "startCheck.next.notes");
   assert.equal(confidenceEffectKey(6, "session"), "startCheck.next.recap");
   assert.equal(confidenceEffectKey(9, "session"), "startCheck.next.questions");
@@ -118,4 +118,12 @@ test('"Ready for practice questions?" starts a full practice session on the same
   // No topics stored: the title names it, so a course subject does not move on to its next topics.
   const untitled = practiceStart(base);
   assert.equal(untitled.kind === "create" && untitled.input.topics, "Cell membranes");
+});
+
+test("a Quick 5 is never preceded by the confidence question: straight to its questions", () => {
+  const asks = startStepAsks({ lengthDue: false, options: options({ askConfidence: true, askTopicIds: ["t1"] }), skipped: false, quickStart: true });
+  assert.equal(asks.confidence, false);
+  assert.equal(startStepShown(asks, true), false);
+  // A full session still asks it when the server says it is due.
+  assert.equal(startStepAsks({ lengthDue: false, options: options({ askConfidence: true }), skipped: false, quickStart: false }).confidence, true);
 });

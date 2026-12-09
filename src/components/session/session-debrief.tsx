@@ -57,7 +57,7 @@ import { track, type DebriefNextKind } from "@/lib/funnel";
 import "@/lib/i18n/purpose";
 import "@/lib/i18n/start-check";
 import { confidenceCat, confidenceFace, confidenceResult, type ConfidenceFace, type ConfidenceVerdict } from "@/lib/start-check";
-import { difficultyResults, quick5SaidGot } from "@/lib/quick5-confidence";
+import { difficultyResults, quick5LevelLine, quick5SaidGot } from "@/lib/quick5-confidence";
 import "@/lib/i18n/quick5-confidence";
 import type { ApiSessionDebrief, ApiSessionStats } from "@/lib/api/study-session";
 import { isQuizPathSession, readQuizSession } from "@/lib/quiz-intent";
@@ -296,13 +296,14 @@ function SaidGot({ face, label, value, max = 10, strong = false }: { face: Confi
  * A Quick 5's harder questions (medium and hard): how many were right and,
  * when some were missed, that they were a step up (a target, not a failure).
  */
-function Quick5ExamLine({ exam, fallback, short = false }: { exam: { right: number; total: number } | null; fallback?: string; /** Just the count: the screen leads on to the next step. */ short?: boolean }) {
+function Quick5ExamLine({ exam, fallback, short = false }: { exam: { kind: "harder" | "hard"; right: number; total: number } | null; fallback?: string; /** Just the count: the screen leads on to the next step. */ short?: boolean }) {
   const { t } = useI18n();
   if (!exam) return fallback && !short ? <p className="mt-2 text-ui font-semibold text-muted-foreground">{fallback}</p> : null;
+  const key = exam.kind === "harder" ? "quick5Conf.examLevel" : "quick5Conf.hardLine";
   return (
-    <p className="mt-2 text-ui font-semibold text-muted-foreground" data-exam-level={`${exam.right}/${exam.total}`}>
-      <span className="font-extrabold text-foreground">{t("quick5Conf.examLevel").replace("{r}", String(exam.right)).replace("{n}", String(exam.total))}</span>
-      {!short && <> {t(exam.right < exam.total ? "quick5Conf.examLevelMissed" : "quick5Conf.examLevelAll")}</>}
+    <p className="mt-2 text-ui font-semibold text-muted-foreground" data-exam-level={`${exam.right}/${exam.total}`} data-level-line={exam.kind}>
+      <span className="font-extrabold text-foreground">{t(key).replace("{r}", String(exam.right)).replace("{n}", String(exam.total))}</span>
+      {!short && <> {t(`${key}${exam.right < exam.total ? "Missed" : "All"}`)}</>}
     </p>
   );
 }
@@ -760,7 +761,8 @@ export function SessionDebrief({
     // "You got 3/5": the same count as the headline, and (a Quick 5) how the harder questions went.
     const quick = stats && !studyOnly ? quick5SaidGot(confidenceBefore, stats.correct, stats.answered) : null;
     const levels = quickStart && activities ? difficultyResults(activities, restoredDraft) : null;
-    const exam = levels && levels.examLevel.total > 0 ? levels.examLevel : null;
+    // Medium + hard after an easy first question; with no easy one (the standard mix), the hard ones only.
+    const exam = quick5LevelLine(levels);
     const mainButton = "btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold sm:w-auto sm:min-w-[300px]";
     // What the main button would have been, as a text link under "Fix N mistakes".
     const demoted = !fixFirst ? null : quickStart ? (
@@ -840,7 +842,7 @@ export function SessionDebrief({
           </div>
         </section>
 
-        {/* What they said beside what they got: the one comparison only this screen can make. */}
+        {/* What they said beside what they got: only when a rating was asked (none is by default, so no "You said" row). */}
         {quick ? (
           <SaidGotRow
             said={quick.said}

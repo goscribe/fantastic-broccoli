@@ -163,6 +163,20 @@ test("a Quick 5 from 5/10 up stays five quick questions; a full session keeps it
   assert.equal(primerPath(undefined, false), "questions");
 });
 
+test("no rating asked: the notes come first only when the history on the topic is weak (server notesFirst)", () => {
+  // Weak history (last Quick 5 or mastery under 40%): the notes first, in a Quick 5 and a full session.
+  assert.equal(primerPath(null, true, true), "notes");
+  assert.equal(primerPath(undefined, false, true), "notes");
+  // No rating and no weak history: straight to the questions. A missing rating alone never sends anyone to the notes.
+  assert.equal(primerPath(null, true, false), "questions");
+  assert.equal(primerPath(undefined, true), "questions");
+  // A rating given for the session (an older app) still decides over the history.
+  assert.equal(primerPath(8, true, true), "questions");
+  assert.equal(primerPath(2, true, false), "notes");
+  // The notes-first screen then shows Scribe's note for the topic, as for a rating of 0.
+  assert.deepEqual(primerPlan({ path: primerPath(null, true, true), notes: [notePrimer(NOTE, "notes")], material: null }), { kind: "note", path: "notes" });
+});
+
 test("a recap of own material only shows when there is something to look at", () => {
   assert.deepEqual(primerPlan({ path: "recap", notes: [], material: material() }), { kind: "none" });
   const withImage = material({ images: [{ id: "i", type: "image", url: "k", caption: "A cell" }] });

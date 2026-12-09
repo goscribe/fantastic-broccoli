@@ -5,6 +5,8 @@ import { SessionBuildWait } from "@/components/session/build-wait";
 import { HandoffWait } from "@/components/session/handoff-wait";
 import { startHandoff } from "@/lib/start-handoff";
 import { WaitConfidenceCard, useWaitConfidence, type WaitConfidenceState } from "@/components/session/wait-confidence";
+import { countLabel } from "@/lib/plural";
+import { quick5WaitLine } from "@/lib/quick5-wait";
 import { useNewUi } from "@/lib/new-ui";
 import { initialCopilotOpen, rememberCopilotOpen } from "@/lib/copilot-pref";
 import {
@@ -1993,7 +1995,7 @@ function GeneratingPlanCard({
   } else if (currentStage === "generating" && hasCount) {
     detail =
       progress.completed === 0
-        ? `${progress.total} ${t("session.progressPlanned")}`
+        ? countLabel(t, "session.progressPlanned", progress.total ?? 0)
         : `${t("session.progressWriting")} ${progress.completed} ${t("session.progressOf")} ${progress.total}${progress.label ? ` — ${progress.label}` : ""}`;
   } else if (currentStage === "verifying" && hasCount) {
     detail = `${t("session.progressRevising")} ${progress.completed} ${t("session.progressOf")} ${progress.total}${progress.label ? ` — ${progress.label}` : ""}`;
@@ -2004,6 +2006,9 @@ function GeneratingPlanCard({
   // Kept once seen: the syllabus-match card stays up after the uploads are read.
   const [fromUploads, setFromUploads] = useState(false);
   if (readingUploads && !fromUploads) setFromUploads(true);
+  // A Quick 5 not written ahead: one calm line ("Writing your 5 questions on X…"), no question, no slider,
+  // no warm-up quiz and no "1 activity planned" row (it is one activity). Uploads being read keep their own steps.
+  const quick5Calm = quickStart && !studyOnly && !readingUploads;
 
   if (newUi) {
     return (
@@ -2012,14 +2017,14 @@ function GeneratingPlanCard({
         sessionId={sessionId}
         focus={title}
         confidence={confidence}
-        quiz={!studyOnly}
+        quiz={!studyOnly && !quickStart}
         build={{
           title,
           pct: percent / 100,
-          label: detail ?? t(GENERATION_STAGES[progress.stageIndex].label),
+          label: quick5Calm ? quick5WaitLine(t, title) : (detail ?? t(GENERATION_STAGES[progress.stageIndex].label)),
           stageIndex: progress.stageIndex,
           stageCount: GENERATION_STAGES.length,
-          planned: progress.planned,
+          planned: quick5Calm ? undefined : progress.planned,
           finished: progress.finished,
           writing: progress.stageIndex >= 2,
           hint: stalled

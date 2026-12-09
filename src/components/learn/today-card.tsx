@@ -28,6 +28,9 @@ import { useAfterFirstPaint } from "@/lib/use-after-paint";
 import { canConnectCalendar, examCountdown } from "@/lib/deferred-load";
 import { cn } from "@/lib/utils";
 import { prepareStart } from "@/lib/start-step-client";
+import { depthToApi, studySessionApi } from "@/lib/api/study-session";
+import { subjectPregenKey } from "@/lib/pregen-on-view";
+import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
 
 /** Big enough for a thumb on a phone (≥ 44px); the page's one purple button. */
 const primaryBtn =
@@ -201,6 +204,16 @@ function TodayAction({ action }: { action: Exclude<HomeAction, { kind: "upload" 
     staleTime: 30_000,
   });
   const names = mixed && mistakes ? mixedRoundSubjects(mistakes.subjects) : "";
+
+  // Today's step is a Quick 5: it is written while Home is read, so the tap opens question 1 (lib/pregen-on-view.ts).
+  // The same input as the start below, so that start claims it.
+  const quick5Input =
+    action.kind === "quick5"
+      ? { workspaceId: action.workspaceId, title: action.subject || t("today.quick5Cta"), depth: "light" as const, durationMinutes: 5, quickStart: true, topics: action.topics ?? undefined }
+      : null;
+  usePregenerateOnView(quick5Input ? subjectPregenKey(quick5Input.workspaceId, quick5Input.title, quick5Input.topics) : null, () =>
+    quick5Input ? studySessionApi.pregenerate({ ...quick5Input, depth: depthToApi.light }) : Promise.resolve(null),
+  );
 
   const go = async () => {
     track("home.today_tapped", { action: funnelKind(action) }, ("workspaceId" in action && action.workspaceId) || undefined);

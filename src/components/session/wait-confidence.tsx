@@ -8,7 +8,7 @@ import { rpc } from "@/lib/api/study-session";
 import { useI18n } from "@/lib/i18n";
 import { track } from "@/lib/funnel";
 import { CONFIDENCE_START, materialName } from "@/lib/start-check";
-import { confidenceSkipKey, quick5Path } from "@/lib/quick5-confidence";
+import { ASK_QUICK5_CONFIDENCE, confidenceSkipKey, quick5Path } from "@/lib/quick5-confidence";
 import { rememberSkip, startCheckSkipped } from "@/lib/start-check-client";
 import "@/lib/i18n/start-check";
 import "@/lib/i18n/quick5-confidence";
@@ -31,6 +31,9 @@ export interface WaitConfidenceState {
 }
 
 /**
+ * Switched off (ASK_QUICK5_CONFIDENCE): a Quick 5 never asks; kept so it can
+ * be switched back on in one line.
+ *
  * "How confident are you with <topic>?" on a Quick 5's wait screen, while its
  * questions are written. It is asked here only where the answer still
  * changes the session in front of the learner: a Quick 5 is written as a
@@ -51,6 +54,8 @@ export function useWaitConfidence(session: StudySession | undefined): WaitConfid
   const skipKey = session ? confidenceSkipKey(session) : "";
   const untouchedQuick5 = !!session?.quickStart && session.activities.length > 0 && session.activities.every((a) => a.status === "pending");
   const eligible =
+    // Off by default: a Quick 5's wait shows no question, and its five are picked from the student's history.
+    ASK_QUICK5_CONFIDENCE &&
     !!session &&
     // Only a Quick 5: its five questions are picked for the answer. Anything else is already being written.
     session.quickStart &&
