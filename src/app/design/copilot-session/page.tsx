@@ -1,8 +1,9 @@
 "use client";
 
-import { use, useRef, useState } from "react";
+import { use, useEffect, useRef, useState } from "react";
 import { Copilot, CopilotTrigger } from "@/components/ai/copilot";
 import { MarkdownText } from "@/components/ui/markdown-text";
+import { UI_LOCALES, setUiLocale, type Locale } from "@/lib/i18n";
 
 /**
  * Design preview of the session copilot beside a question, for screenshots.
@@ -12,6 +13,7 @@ import { MarkdownText } from "@/components/ui/markdown-text";
  *   ?ask=hint|why   a Hint / Why? tap, with the question pinned
  *   ?state=wrong|right  the student has answered question 3
  *   ?nudge=1        the cat tab bounces
+ *   ?lang=es        the UI in another language (saved, like the Settings picker)
  */
 const QUESTION =
   "A committee of $3$ is chosen from $8$ people. Which expression gives the number of different committees?";
@@ -21,6 +23,9 @@ export default function CopilotSessionPreview({ searchParams }: { searchParams: 
   const q = use(searchParams);
   const [open, setOpen] = useState(q.open !== "0");
   const column = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (q.lang && q.lang in UI_LOCALES) setUiLocale(q.lang as Locale);
+  }, [q.lang]);
   const intent = q.ask === "hint" ? "hint" : q.ask === "why" ? "why" : null;
   const ask: Parameters<typeof Copilot>[0]["ask"] = intent
       ? {

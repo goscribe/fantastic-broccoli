@@ -107,6 +107,22 @@ export function chipsFor(input: {
   return chips.filter((c) => !seen.has(c.id) && seen.add(c.id)).slice(0, 4).map((c) => ({ ...c, intent: safeIntent(c.intent, status) }));
 }
 
+/**
+ * What a chip says in the student's language, by its id (lib/i18n/copilot-chat.ts).
+ * Display only: chipsFor and what a chip sends stay English. A chip with no
+ * translation (the workspace starters) keeps its own label.
+ */
+export function localChipLabel(c: Chip, t: (key: string) => string): string {
+  const hint = c.id.match(/^hint-(\d+)$/);
+  if (hint) {
+    const n = Number(hint[1]);
+    return n === 1 ? t("copilotChat.chip.hint") : t("copilotChat.chip.nextHint").replace("{n}", String(n)).replace("{max}", String(MAX_HINTS));
+  }
+  const key = `copilotChat.chip.${c.id}`;
+  const label = t(key);
+  return label === key ? c.label : label;
+}
+
 /** True when the chips could never reveal or ask for the answer: used by the tests. */
 export function chipsAreSafe(chips: Chip[], status: ItemStatus): boolean {
   if (isAnswered(status) || status === "none") return true;

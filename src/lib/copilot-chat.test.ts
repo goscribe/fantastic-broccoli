@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
@@ -8,10 +9,12 @@ import {
   cutSnippet,
   hintChip,
   hintMessage,
+  localChipLabel,
   parseQuickCheck,
   safeIntent,
   splitSentences,
   unclosedMarker,
+  type Chip,
   type ItemStatus,
 } from "./copilot-chat";
 
@@ -166,4 +169,77 @@ test("cutSnippet: a cut inside a pair reaches its close when near, or steps back
 test("cutSnippet: short balanced passages are left alone", () => {
   assert.equal(cutSnippet("A permutation is an arrangement;  order matters."), "A permutation is an arrangement; order matters.");
   assert.equal(cutSnippet("Already cut at $x$ nicely…"), "Already cut at $x$ nicely…");
+});
+
+// ---------------------------------------------------------------------------
+// Translated chip labels (display only; what a chip sends stays English)
+
+/** Keys per block of src/lib/i18n/copilot-chat.ts ("english", then each locale), read as text (it imports the React i18n module). */
+function copilotStrings(): Record<string, Set<string>> {
+  const src = readFileSync(new URL("./i18n/copilot-chat.ts", import.meta.url), "utf8");
+  const blocks: Record<string, Set<string>> = {};
+  let current: string | null = null;
+  for (const line of src.split("\n")) {
+    const open = line.match(/^(?:const (english) = \{|\s{2}([a-z]{2}): \{)$/);
+    if (open) current = open[1] ?? open[2];
+    else if (/^\s*\},?$/.test(line) || /^\};$/.test(line)) current = null;
+    else if (current) {
+      const key = line.match(/^\s*"(copilotChat\.[^"]+)":/);
+      if (key) (blocks[current] ??= new Set()).add(key[1]);
+    }
+  }
+  return blocks;
+}
+
+function allChips(): Chip[] {
+  const out: Chip[] = [];
+  for (const status of STATUSES)
+    for (let hints = 0; hints <= MAX_HINTS; hints++)
+      for (const replied of [false, true])
+        for (const inSession of [false, true]) out.push(...chipsFor({ status, hintsGiven: hints, replied, inSession }));
+  return out;
+}
+
+test("chip labels: every chip has a translation key, and English keys match chipsFor's labels", () => {
+  const src = readFileSync(new URL("./i18n/copilot-chat.ts", import.meta.url), "utf8");
+  const english = new Map([...src.matchAll(/^\s{2}"(copilotChat\.chip\.[^"]+)": "([^"]*)",$/gm)].map((m) => [m[1], m[2]]));
+  const t = (key: string) => english.get(key) ?? key;
+  for (const c of allChips()) {
+    const label = localChipLabel(c, t);
+    if (c.id.startsWith("hint-")) assert.equal(label, c.label, c.id);
+    else {
+      assert.ok(english.has(`copilotChat.chip.${c.id}`), `no key for chip ${c.id}`);
+      assert.equal(label, c.label, `English label for ${c.id} must match lib/copilot-chat.ts`);
+    }
+  }
+});
+
+test("chip labels: es, fr, de, zh, hi and tl translate every copilot chat string", () => {
+  const blocks = copilotStrings();
+  const english = blocks.english;
+  assert.ok(english && english.size > 40, "english block parsed");
+  for (const locale of ["es", "fr", "de", "zh", "hi", "tl"]) {
+    const keys = blocks[locale] ?? new Set();
+    const missing = [...english].filter((k) => !keys.has(k));
+    const extra = [...keys].filter((k) => !english.has(k));
+    assert.deepEqual(missing, [], `${locale} is missing keys`);
+    assert.deepEqual(extra, [], `${locale} has keys English lacks`);
+  }
+});
+
+test("chip labels: a translated label is display only; untranslated chips keep their own label", () => {
+  const spanish: Record<string, string> = {
+    "copilotChat.chip.hint": "Dame una pista",
+    "copilotChat.chip.nextHint": "Otra pista ({n} de {max})",
+    "copilotChat.chip.why-wrong": "¿Por qué fallé?",
+  };
+  const t = (key: string) => spanish[key] ?? key;
+  const [first] = chipsFor({ status: "unanswered", hintsGiven: 0, replied: false, inSession: true });
+  assert.equal(localChipLabel(first, t), "Dame una pista");
+  assert.equal(localChipLabel(hintChip(1)!, t), `Otra pista (2 de ${MAX_HINTS})`);
+  const why = chipsFor({ status: "wrong", hintsGiven: 0, replied: false, inSession: true })[0];
+  assert.equal(localChipLabel(why, t), "¿Por qué fallé?");
+  assert.equal(why.label, "Why was I wrong?", "chipsFor itself stays English (the guard tests read it)");
+  const starter = { id: "Make flashcards from my notes", label: "Make flashcards from my notes" };
+  assert.equal(localChipLabel(starter, t), starter.label);
 });

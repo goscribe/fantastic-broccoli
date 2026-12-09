@@ -60,6 +60,7 @@ import {
   chipsFor,
   chunkReply,
   hintMessage,
+  localChipLabel,
   parseQuickCheck,
   safeIntent,
   type Chip,
@@ -68,6 +69,7 @@ import {
 } from "@/lib/copilot-chat";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/misc";
+import "@/lib/i18n/copilot-chat";
 import { inputBoxClass, bareInputClass } from "@/components/ui/input";
 
 let idCounter = 0;
@@ -323,9 +325,9 @@ export function Copilot({
   if (seenStatus.key !== itemKey || seenStatus.status !== status) {
     setSeenStatus({ key: itemKey, status });
     if (seenStatus.key === itemKey && status === "right")
-      setReaction({ pose: "cheer", move: "hop", line: "Nice one! Want to see why it works?", id: Date.now() });
+      setReaction({ pose: "cheer", move: "hop", line: t("copilotChat.cat.right"), id: Date.now() });
     else if (seenStatus.key === itemKey && status === "wrong")
-      setReaction({ pose: "think", move: "tilt", line: "Not quite. Let's look at it together.", id: Date.now() });
+      setReaction({ pose: "think", move: "tilt", line: t("copilotChat.cat.wrong"), id: Date.now() });
     else setReaction(null);
   }
 
@@ -367,7 +369,7 @@ export function Copilot({
       const intent = safeIntent(opts.intent, status);
       const hint = intent === "hint" ? (opts.hint ?? hintsGiven + 1) : undefined;
       if (hint) setHints({ key: itemKey, n: hint });
-      if (intent === "hint") setReaction({ pose: "think", move: "tilt", line: "Here's a nudge, no spoilers", id: Date.now() });
+      if (intent === "hint") setReaction({ pose: "think", move: "tilt", line: t("copilotChat.cat.hint"), id: Date.now() });
       // Sending while an answer is still coming in interrupts it.
       inFlight.current?.abort();
       const controller = new AbortController();
@@ -562,13 +564,18 @@ export function Copilot({
     // A second Hint tap on the same question climbs the ladder.
     const n = hintsGiven + 1;
     void prepared.then(() =>
-      send(ask.intent === "hint" && n > 1 ? `Hint ${n} for question ${item?.number ?? ""}`.trim() : ask.label, {
-        intent: ask.intent,
-        message: ask.intent === "hint" ? hintMessage(n) : undefined,
-        hint: ask.intent === "hint" ? Math.min(n, MAX_HINTS) : undefined,
-      }),
+      send(
+        ask.intent === "hint" && n > 1
+          ? (item?.number ? t("copilotChat.hint.askN").replace("{q}", String(item.number)) : t("copilotChat.hint.ask")).replace("{n}", String(n))
+          : ask.label,
+        {
+          intent: ask.intent,
+          message: ask.intent === "hint" ? hintMessage(n) : undefined,
+          hint: ask.intent === "hint" ? Math.min(n, MAX_HINTS) : undefined,
+        },
+      ),
     );
-  }, [ask, open, chatsLoading, hydrating, send, hintsGiven, item?.number]);
+  }, [ask, open, chatsLoading, hydrating, send, hintsGiven, item?.number, t]);
 
   const chatMessages = messages.filter(
     (m) => (m.chatId ?? "pending") === (activeChat ?? "pending"),
@@ -595,22 +602,30 @@ export function Copilot({
   const replied = chatMessages.some((m) => m.role === "assistant" && m.parts.some((p) => p.kind === "text" && p.done));
   const chips = chipsFor({ status, hintsGiven, replied, inSession, used: usedIds });
   const lastAssistant = [...chatMessages].reverse().find((m) => m.role === "assistant");
+  // The student sees the chip in their language; the copilot still gets the
+  // English request from chipsFor (an intent chip without wording lets the
+  // server word it), so the answer guard sees the same chips in every language.
+  const chipLabel = (c: Chip) => localChipLabel(c, t);
   const tapChip = (c: Chip) => {
     setUsed({ key: itemKey, ids: [...usedIds, c.id] });
-    void send(c.label, { intent: c.intent, message: c.message });
+    void send(chipLabel(c), { intent: c.intent, message: c.message ?? (c.intent ? undefined : c.label) });
   };
-  const pinned = ask?.pinned ?? (item?.text ? `Question ${item.number ?? ""} · ${item.text}` : undefined);
-  const which = item?.number ? `question ${item.number}` : "this question";
+  // "…question 3" when the item has a number, "…this question" when not.
+  const aboutItem = (key: string) =>
+    item?.number ? t(`${key}N`).replace("{n}", String(item.number)) : t(`${key}This`);
+  const pinned =
+    ask?.pinned ??
+    (item?.text ? `${item.number ? t("copilotChat.questionN").replace("{n}", String(item.number)) : t("copilotChat.thisQuestion")} · ${item.text}` : undefined);
   const catLine = busy
     ? t("misc.thinking")
     : reaction?.line ??
       (!inSession || status === "none"
-        ? "Here to help"
+        ? t("copilotChat.cat.idle")
         : status === "wrong"
-          ? "Not quite. Let's look at it together."
+          ? t("copilotChat.cat.wrong")
           : status === "right"
-            ? `You got ${which}. Nice!`
-            : `Here to help with ${which}`);
+            ? aboutItem("copilotChat.cat.got")
+            : aboutItem("copilotChat.cat.idle"));
   const catPose: MascotPose = busy ? "think" : reaction?.pose ?? (status === "right" ? "cheer" : status === "wrong" ? "think" : "wave");
   // A quick check waiting for a tap: its options are the next step, so the chips wait.
   const lastText = lastAssistant?.parts.find((p): p is TextPart => p.kind === "text");
@@ -700,7 +715,7 @@ export function Copilot({
         <button
           type="button"
           onClick={onClose}
-          aria-label="Close"
+          aria-label={t("copilotChat.close")}
           className={cn("grid size-10 shrink-0 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground", variant === "page" && "hidden")}
         >
           {newUi ? <PanelRightClose className="h-[18px] w-[18px]" /> : <X className="h-4 w-4" />}
@@ -727,7 +742,8 @@ export function Copilot({
             newUi={newUi}
             inSession={inSession}
             status={status}
-            which={which}
+            aboutItem={aboutItem}
+            chipLabel={chipLabel}
             chips={inSession ? chips : WORKSPACE_SUGGESTIONS.map((s) => ({ id: s, label: s }))}
             onChip={tapChip}
             fallbackBlurb={`${context ? `${context} — ` : ""}${t("misc.copilotEmptyBlurb")}`}
@@ -765,7 +781,7 @@ export function Copilot({
           )}
           {/* Chips under the latest reply: follow-ups and what to do next. */}
           {chatMessages.length > 0 && !busy && !awaitingPick && chips.length > 0 && (
-            <div className="flex flex-wrap gap-2 pl-9" aria-label="Suggestions">
+            <div className="flex flex-wrap gap-2 pl-9" aria-label={t("copilotChat.suggestions")}>
               {chips.map((c, i) => {
                 const Icon = chipIcon(c);
                 return (
@@ -782,7 +798,7 @@ export function Copilot({
                     style={{ "--i": i + 1 } as React.CSSProperties}
                   >
                     <Icon className="size-3.5 shrink-0" aria-hidden />
-                    {c.label}
+                    {chipLabel(c)}
                   </button>
                 );
               })}
@@ -790,7 +806,7 @@ export function Copilot({
           )}
           {chatMessages.length > 0 && !busy && status === "unanswered" && hintsGiven >= MAX_HINTS && (
             <p className="pl-9 text-[12.5px] text-muted-foreground">
-              That&apos;s all {MAX_HINTS} hints. Have a go, then I can explain the answer.
+              {t("copilotChat.hint.allUsed").replace("{max}", String(MAX_HINTS))}
             </p>
           )}
         </div>
@@ -821,7 +837,7 @@ export function Copilot({
             // Grows a little for a pre-filled prompt so it can be read before sending.
             rows={Math.min(4, Math.max(1, Math.ceil(input.length / 52)))}
             aria-label={t("misc.copilotPlaceholder")}
-            placeholder={inSession && status !== "none" ? `Ask about ${which}…` : t("misc.copilotPlaceholder")}
+            placeholder={inSession && status !== "none" ? aboutItem("copilotChat.placeholder") : t("misc.copilotPlaceholder")}
             // 16px on phones so iOS doesn't zoom into the field.
             className={cn(bareInputClass, "resize-none py-1.5 text-[16px] sm:text-[14.5px]")}
           />
@@ -859,7 +875,8 @@ function EmptyState({
   newUi,
   inSession,
   status,
-  which,
+  aboutItem,
+  chipLabel,
   chips,
   onChip,
   fallbackTitle,
@@ -868,22 +885,21 @@ function EmptyState({
   newUi: boolean;
   inSession: boolean;
   status: ItemStatus;
-  which: string;
+  /** "…question 3" or "…this question", from a key with N / This variants. */
+  aboutItem: (key: string) => string;
+  chipLabel: (c: Chip) => string;
   chips: Chip[];
   onChip: (c: Chip) => void;
   fallbackTitle: string;
   fallbackBlurb: string;
 }) {
+  const { t } = useI18n();
   const copy: Record<ItemStatus, { title: string; blurb: string; pose: MascotPose }> = {
-    unanswered: {
-      title: `Stuck on ${which}?`,
-      blurb: "I can nudge you one hint at a time, explain the idea, or show a similar example. I won't give the answer away.",
-      pose: "pencil",
-    },
-    wrong: { title: "Not quite. Let's fix it together.", blurb: "I can show you where it went wrong, or quiz you on the idea so it sticks.", pose: "think" },
-    right: { title: "Nice one!", blurb: "Want to see why it works, or try a harder one?", pose: "cheer" },
-    answered: { title: `Questions about ${which}?`, blurb: "I can explain the answer, or quiz you on the idea.", pose: "book" },
-    none: { title: "Stuck? Ask me anything.", blurb: "I can see what you're working on and your notes. One chat for the whole session.", pose: "pencil" },
+    unanswered: { title: aboutItem("copilotChat.empty.unanswered"), blurb: t("copilotChat.empty.unansweredBlurb"), pose: "pencil" },
+    wrong: { title: t("copilotChat.empty.wrong"), blurb: t("copilotChat.empty.wrongBlurb"), pose: "think" },
+    right: { title: t("copilotChat.empty.right"), blurb: t("copilotChat.empty.rightBlurb"), pose: "cheer" },
+    answered: { title: aboutItem("copilotChat.empty.answered"), blurb: t("copilotChat.empty.answeredBlurb"), pose: "book" },
+    none: { title: t("copilotChat.empty.none"), blurb: t("copilotChat.empty.noneBlurb"), pose: "pencil" },
   };
   const c = inSession ? copy[status] : null;
   return (
@@ -900,10 +916,10 @@ function EmptyState({
         />
       )}
       <div className="max-w-[300px]">
-        <p className="text-[17px] font-bold leading-snug">{c?.title ?? (newUi ? "What can I help with?" : fallbackTitle)}</p>
+        <p className="text-[17px] font-bold leading-snug">{c?.title ?? (newUi ? t("copilotChat.empty.newUi") : fallbackTitle)}</p>
         <p className="mt-1.5 text-[13.5px] leading-relaxed text-muted-foreground">{c?.blurb ?? fallbackBlurb}</p>
       </div>
-      <div className="flex w-full flex-col gap-2" aria-label="Suggestions">
+      <div className="flex w-full flex-col gap-2" aria-label={t("copilotChat.suggestions")}>
         {chips.map((chip, i) => {
           const Icon = chipIcon(chip);
           return (
@@ -922,7 +938,7 @@ function EmptyState({
               <span className={cn("grid size-8 shrink-0 place-items-center rounded-full", i === 0 ? "bg-accent text-accent-foreground" : "bg-muted text-accent-dim")}>
                 <Icon className="size-4" aria-hidden />
               </span>
-              <span className="min-w-0 flex-1">{chip.label}</span>
+              <span className="min-w-0 flex-1">{chipLabel(chip)}</span>
             </button>
           );
         })}
@@ -933,8 +949,9 @@ function EmptyState({
 
 /** Three hopping dots in a Scribe bubble; with a tool label when Scribe is looking something up. */
 function TypingBubble({ label }: { label?: string }) {
+  const { t } = useI18n();
   return (
-    <div className="animate-chat-pop inline-flex items-center gap-2.5 rounded-[18px] rounded-tl-[6px] bg-[var(--accent-tint,var(--accent-soft))] px-4 py-3" role="status" aria-label={label ?? "Scribe is typing"}>
+    <div className="animate-chat-pop inline-flex items-center gap-2.5 rounded-[18px] rounded-tl-[6px] bg-[var(--accent-tint,var(--accent-soft))] px-4 py-3" role="status" aria-label={label ?? t("copilotChat.typing")}>
       <span className="flex items-center gap-1" aria-hidden>
         {[0, 1, 2].map((i) => (
           <span key={i} className="typing-dot size-2 rounded-full bg-accent" style={{ "--i": i } as React.CSSProperties} />
@@ -963,6 +980,7 @@ function AssistantMessage({
   picked?: string;
   onPick: (letter: string, text: string) => void;
 }) {
+  const { t } = useI18n();
   const textPart = msg.parts.find((p): p is TextPart => p.kind === "text");
   const waiting = msg.parts.length === 0 || (!!textPart && !textPart.done && !textPart.text);
   const check = textPart?.done && latest ? parseQuickCheck(textPart.text) : null;
@@ -1005,7 +1023,7 @@ function AssistantMessage({
         )}
         {check && (
           <div className="animate-chat-pop w-full rounded-2xl border border-border bg-card p-2.5" style={{ "--i": 2 } as React.CSSProperties}>
-            <p className="px-1 pb-2 text-[12.5px] font-semibold text-muted-foreground">{picked ? "Sent. Scribe will mark it." : "Tap your answer"}</p>
+            <p className="px-1 pb-2 text-[12.5px] font-semibold text-muted-foreground">{picked ? t("copilotChat.check.sent") : t("copilotChat.check.tap")}</p>
             <div className="flex flex-col gap-1.5">
               {check.options.map((o) => (
                 <button
@@ -1037,6 +1055,7 @@ function AssistantMessage({
 }
 
 function ReplyBubbles({ part, hint, check, animate }: { part: TextPart; hint?: number; check: QuickCheck | null; animate: boolean }) {
+  const { t } = useI18n();
   const text = check ? [check.stem, check.after].filter(Boolean).join("\n\n") : part.text;
   const chunks = chunkReply(text);
   return (
@@ -1057,7 +1076,7 @@ function ReplyBubbles({ part, hint, check, animate }: { part: TextPart; hint?: n
             {hint && i === 0 && (
               <p className="mb-1 flex items-center gap-1.5 text-[12.5px] font-bold text-accent-dim">
                 <Lightbulb className="size-3.5" aria-hidden />
-                Hint {hint} of {MAX_HINTS}
+                {t("copilotChat.hint.label").replace("{n}", String(hint)).replace("{max}", String(MAX_HINTS))}
                 <span className="ml-1 flex gap-1" aria-hidden>
                   {Array.from({ length: MAX_HINTS }, (_, k) => (
                     <span key={k} className={cn("h-1.5 w-3 rounded-full", k < hint ? "bg-accent" : "bg-accent/20")} />
@@ -1246,10 +1265,12 @@ function CopilotBubble({
  * shows a sliver of the next line).
  */
 function PinnedQuestion({ text, status }: { text: string; status: ItemStatus }) {
+  const { t } = useI18n();
   const [open, setOpen] = useState(false);
-  // "Question 3 · A parcel classifier…": the label as a tag, the question after it.
-  const m = text.match(/^(Question\s+\S+)\s*[·:]\s*([\s\S]*)$/);
-  const tag = status === "right" ? "Got it" : status === "wrong" ? "Not yet" : null;
+  // "Question 3 · A parcel classifier…" ("Pregunta 3 · …", "第 3 题 · …"): the
+  // short label before the first " · " as a tag, the question after it.
+  const m = text.match(/^([^·\n]{1,24}?)\s+·\s+([\s\S]*)$/);
+  const tag = status === "right" ? t("copilotChat.gotIt") : status === "wrong" ? t("copilotChat.notYet") : null;
   return (
     <button
       type="button"
@@ -1260,7 +1281,7 @@ function PinnedQuestion({ text, status }: { text: string; status: ItemStatus }) 
     >
       <span className="mb-1 flex items-center gap-1.5">
         <span className="rounded-full bg-[var(--accent-tint,var(--accent-soft))] px-2 py-0.5 text-[12px] font-bold text-accent-dim">
-          {m ? m[1] : "This question"}
+          {m ? m[1] : t("copilotChat.thisQuestion")}
         </span>
         {tag && (
           <span className={cn("rounded-full px-2 py-0.5 text-[12px] font-bold", status === "right" ? "bg-green-50 text-green-700" : "bg-rose-50 text-rose-700")}>
