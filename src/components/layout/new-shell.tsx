@@ -132,8 +132,8 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         className={cn(
           // Desktop: a shelf out from the left wall. Flush with the window's left
           // edge, inset 8px top and bottom, rounded and hairlined only on the sides
-          // you can see, on the light neutral tint, with a soft shadow to the right.
-          "fixed inset-y-0 left-0 z-50 flex w-[256px] shrink-0 flex-col border-r border-border bg-white px-3.5 py-5 transition-transform md:static md:my-2 md:translate-x-0 md:rounded-r-[var(--r-card)] md:border md:border-l-0 md:bg-white md:shadow-[4px_0_16px_-12px_rgba(22,22,26,0.18)]",
+          // you can see, on the light neutral tint, with no shadow.
+          "fixed inset-y-0 left-0 z-50 flex w-[256px] shrink-0 flex-col border-r border-border bg-white px-3.5 py-5 transition-transform md:static md:my-2 md:translate-x-0 md:rounded-r-[var(--r-card)] md:border md:border-l-0 md:bg-white",
           mobileOpen ? "translate-x-0" : "-translate-x-full",
           rail && "md:w-[68px] md:px-2.5",
         )}
