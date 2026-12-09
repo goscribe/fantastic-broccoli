@@ -427,3 +427,97 @@ export function finishWorking(text: string, transcript: string, notation: Notati
   // A worked line ending the answer drops the full stop after it: long maths wraps as a block, and the stop was left alone on a line.
   return out !== text ? out.replace(/(=[^$]*\$)\.\s*$/, "$1") : out;
 }
+
+/* ------------------------------ working layout ------------------------------ */
+
+/** A chain shorter than this (in characters a reader sees) stays on one line. */
+const MIN_CHAIN_CHARS = 24;
+
+/** Split maths on its top-level "=" (not inside braces or brackets, not part of <=, >=, !=, ==). */
+export function splitTopEquals(latex: string): string[] {
+  const sides: string[] = [];
+  let depth = 0;
+  let cur = "";
+  for (let i = 0; i < latex.length; i++) {
+    const c = latex[i];
+    if (c === "\\" && i + 1 < latex.length) {
+      // \{ \} \( are characters, not groups.
+      cur += c + latex[++i];
+      continue;
+    }
+    if ("{([".includes(c)) depth++;
+    else if ("})]".includes(c)) depth = Math.max(0, depth - 1);
+    if (c === "=" && depth === 0 && !"<>!:=".includes(latex[i - 1] ?? "") && latex[i + 1] !== "=") {
+      sides.push(cur);
+      cur = "";
+      continue;
+    }
+    cur += c;
+  }
+  sides.push(cur);
+  return sides.map((s) => s.trim());
+}
+
+/** Roughly how many characters the maths shows: \times is one, \frac's braces none. */
+const visibleLength = (latex: string) =>
+  latex
+    .replace(/\\(?:times|cdot|div|pm|sum|le|ge|neq|approx)\b/g, "#")
+    .replace(/\\[,;! ]/g, "")
+    .replace(/\\[a-zA-Z]+/g, "")
+    .replace(/[{}\s]/g, "").length;
+
+/** One chain of working as aligned lines, or null when it stays on one line (a single or short equation). */
+function alignChain(latex: string): string | null {
+  if (/\\begin\{|\\\\|(?<!\\)&/.test(latex)) return null;
+  const sides = splitTopEquals(latex);
+  if (sides.length < 3 || sides.slice(1).some((s) => !s) || visibleLength(latex) < MIN_CHAIN_CHARS) return null;
+  const [first, ...rest] = sides;
+  return `\\begin{aligned} ${first ? `${first} ` : ""}${rest.map((s) => `&= ${s}`).join(" \\\\ ")} \\end{aligned}`;
+}
+
+/**
+ * Written working, laid out: a long chain "A = B = C = D" becomes one step
+ * per line with the "=" signs aligned (LaTeX aligned, still one `$…$` on one
+ * line of the answer, so the answer box, MarkdownText and marking read it as
+ * any other maths). A chain inside a sentence moves to its own line. A single
+ * equation, a short chain or maths without "=" is left as it is.
+ *
+ * Layout only, after checking and working out: `flattenWorking` undoes it.
+ */
+export function layoutWorking(text: string): string {
+  return text
+    .split("\n")
+    .map((line) => {
+      const parts = line.split(/((?<![\\$])\$[^$]+\$(?!\$))/);
+      if (parts.length < 3) return line;
+      const out: string[] = [];
+      for (const part of parts) {
+        const aligned = /^\$[^$]+\$$/.test(part) ? alignChain(part.slice(1, -1)) : null;
+        if (!aligned) {
+          out.push(part);
+          continue;
+        }
+        // The working on a line of its own: words before it end their line, words after it start the next.
+        const before = out.join("").replace(/\s+$/, "");
+        out.length = 0;
+        if (before) out.push(`${before}\n`);
+        out.push(`$${aligned}$`, "\u0000");
+      }
+      return out
+        .join("")
+        .replace(/\u0000[ \t]*\.?[ \t]*$/, "")
+        .replace(/\u0000[ \t]*[,;:]?[ \t]*/g, "\n");
+    })
+    .join("\n");
+}
+
+/** Working laid out by `layoutWorking`, back on one line: "A &= B \\ &= C" in aligned is "A = B = C". */
+export function flattenWorking(text: string): string {
+  return text.replace(/\\begin\{aligned\}([\s\S]*?)\\end\{aligned\}/g, (_m, body: string) =>
+    body
+      .replace(/\\\\/g, " ")
+      .replace(/(?<!\\)&/g, "")
+      .replace(/\s+/g, " ")
+      .trim(),
+  );
+}

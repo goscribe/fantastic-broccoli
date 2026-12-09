@@ -2,6 +2,9 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { guardContextual } from "./voice-context-guard";
 import { contextualAnswer, conservativeAnswer, partAnswer, type SpokenLine } from "./voice-context";
+import { flattenWorking, layoutWorking } from "./voice-maths";
+import { parseNumeric } from "./worksheet-marking";
+import { answerToDoc, docToAnswer } from "./rich-answer";
 
 const EX_QUESTION = "The discrete random variable $X$ has the probability distribution shown.\n$x$ | 0 | 1 | 2 | 3\n$P(X = x)$ | 0.2 | 0.5 | 0.2 | 0.1\nCalculate $E(X)$. [2]";
 
@@ -18,16 +21,17 @@ const EX: SpokenLine[] = [
 ];
 const said = (lines: SpokenLine[]) => lines.map((l) => l.spoken).join(" ");
 
-test("founder's E(X): one exam-style line, the method as notation, the sum finished by the app", () => {
+/** The founder's E(X) answer as written: one step per line, the "=" signs aligned. */
+const EX_ALIGNED =
+  "$\\begin{aligned} E(X) &= \\sum x\\,P(X=x) \\\\ &= 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$";
+
+test("founder's E(X): exam-style working, the method as notation, the sum finished by the app, a step per line", () => {
   // What the model writes, including its own arithmetic: the guard cuts the results, the app's evaluator redoes them.
   const model = "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$";
   const r = contextualAnswer({ text: model }, EX, EX_QUESTION);
   assert.equal(r.source, "context");
-  assert.equal(
-    r.text,
-    "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
-  );
-  // No filler or off-topic fragment survives, and it is one line, not a numbered list.
+  assert.equal(r.text, EX_ALIGNED);
+  // No filler or off-topic fragment survives, and it is one line of the answer (the steps are maths lines), not a numbered list.
   assert.doesNotMatch(r.text, /Josh|okay|would need|\n/);
 });
 
@@ -35,14 +39,14 @@ test("founder's E(X): a model that stops where they stopped gets the same finish
   const model = "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$";
   const r = contextualAnswer({ text: model }, EX, EX_QUESTION);
   assert.equal(r.source, "context");
-  assert.match(r.text, /= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 = 1\.2\$$/);
+  assert.equal(r.text, EX_ALIGNED);
 });
 
 test("guard: a wrong result the model worked out is cut, and the app's evaluator gives the true value", () => {
   const model = "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 1.3$";
   const r = contextualAnswer({ text: model }, EX, EX_QUESTION);
   assert.doesNotMatch(r.text, /1\.3/);
-  assert.match(r.text, /= 1\.2\$$/);
+  assert.match(r.text, /&= 1\.2 \\end\{aligned\}\$$/);
 });
 
 test("guard: a result the student said themselves is kept, even a wrong one, and not 'corrected'", () => {
@@ -149,14 +153,15 @@ test("naming the method: a formula for a method they never described fails", () 
 });
 
 test("fallback: the server could not compose, or the check failed: the old phrase-by-phrase lines", () => {
-  assert.deepEqual(contextualAnswer(null, EX, EX_QUESTION), { text: conservativeAnswer(EX), source: "fallback", reason: "server" });
+  assert.deepEqual(contextualAnswer(null, EX, EX_QUESTION), { text: layoutWorking(conservativeAnswer(EX)), source: "fallback", reason: "server" });
   assert.equal(contextualAnswer({ text: "", fallback: true }, EX, EX_QUESTION).source, "fallback");
   const bad = contextualAnswer({ text: "$E(X) = 1.2$" }, EX, EX_QUESTION);
   assert.equal(bad.source, "fallback");
   assert.equal(bad.reason, "number");
   assert.equal(
     bad.text,
-    "To calculate the value of $E(X)$, you would need to multiply 0, 1, 2, 3 with its probability. To Josh, maybe it's a while. Then you add them up, so you do $0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
+    "To calculate the value of $E(X)$, you would need to multiply 0, 1, 2, 3 with its probability. To Josh, maybe it's a while. Then you add them up, so you do\n" +
+      "$\\begin{aligned} 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
   );
   // Nothing said: nothing written.
   assert.deepEqual(contextualAnswer({ text: "anything" }, [], EX_QUESTION), { text: "", source: "context" });
@@ -183,4 +188,36 @@ test("Edit: a hand-edited answer stays as edited, what is said after it goes und
   assert.equal(partAnswer("My edit", ""), "My edit");
   assert.equal(partAnswer("My edit", "and then more"), "My edit\nand then more");
   assert.equal(partAnswer("My edit", "more", true), "My edit more");
+});
+
+test("layout: guarding sees one chain; a model that sent aligned working passes the same check", () => {
+  // The guard never sees the layout tokens (\\begin, &, \\\\): it would read "aligned" as an unsaid word.
+  assert.equal(guardContextual(EX_ALIGNED, said(EX), EX_QUESTION).ok, false);
+  assert.equal(guardContextual(flattenWorking(EX_ALIGNED), said(EX), EX_QUESTION).ok, true);
+  const r = contextualAnswer({ text: EX_ALIGNED }, EX, EX_QUESTION);
+  assert.equal(r.source, "context");
+  assert.equal(r.text, EX_ALIGNED);
+});
+
+test("layout: a one-line box gets the chain on one line", () => {
+  const model = "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$";
+  const r = contextualAnswer({ text: model }, EX, EX_QUESTION, true);
+  assert.doesNotMatch(r.text, /aligned|&|\n/);
+  assert.match(r.text, /= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 = 1\.2\$$/);
+});
+
+test("layout: explanations are unchanged", () => {
+  const lines: SpokenLine[] = [{ spoken: "the water goes into the cell by osmosis", wrote: "", math: false }];
+  const r = contextualAnswer({ text: "The water goes into the cell by osmosis." }, lines, "Explain why the cell swells.");
+  assert.equal(r.text, "The water goes into the cell by osmosis.");
+});
+
+test("layout: the aligned answer survives the answer box and marking", () => {
+  // The answer box keeps it as one maths chip on one line, and saves it back unchanged.
+  const doc = answerToDoc(EX_ALIGNED);
+  assert.equal(doc.content.length, 1);
+  assert.deepEqual(doc.content[0], { type: "paragraph", content: [{ type: "inlineMath", attrs: { latex: EX_ALIGNED.slice(1, -1) } }] });
+  assert.equal(docToAnswer(doc), EX_ALIGNED);
+  // Local marking reads the result after the last "=".
+  assert.equal(parseNumeric(EX_ALIGNED), 1.2);
 });

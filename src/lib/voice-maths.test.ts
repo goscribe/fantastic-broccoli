@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishWorking, formatRational, mapSpokenNotation, notationIn, workOut } from "./voice-maths";
+import { finishWorking, flattenWorking, formatRational, layoutWorking, mapSpokenNotation, notationIn, splitTopEquals, workOut } from "./voice-maths";
 
 const steps = (s: string) => workOut(s)?.steps ?? null;
 
@@ -133,4 +133,53 @@ test("finishWorking: ambiguous runs, lone numbers and words are left alone", () 
 test("finishWorking: spoken number words count as said", () => {
   const n = notationIn("Work out the total.");
   assert.equal(finishWorking("$\\frac{4}{10} \\times \\frac{3}{9}$", "four over ten times three over nine", n), "$\\frac{4}{10} \\times \\frac{3}{9} = \\frac{2}{15}$");
+});
+
+test("layout: a long chain is a step per line, '=' aligned, first line E(X) = \\sum x P(X=x)", () => {
+  const chain = "$E(X) = \\sum x P(X=x) = 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$";
+  const out = layoutWorking(chain);
+  assert.equal(
+    out,
+    "$\\begin{aligned} E(X) &= \\sum x P(X=x) \\\\ &= 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
+  );
+  // The "=" inside P(X=x) is not a step.
+  assert.equal(out.split("\\\\").length, 4);
+  // Undone exactly (up to spacing), and idempotent.
+  assert.equal(flattenWorking(out), "$E(X) = \\sum x P(X=x) = 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$");
+  assert.equal(layoutWorking(out), out);
+});
+
+test("layout: a single equation, a short chain, maths without '=' and prose stay on one line", () => {
+  for (const s of [
+    "$E(X) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$",
+    "$x = 2 + 3 = 5$",
+    "$0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$",
+    "Area $= 6 \\times 4 = 24\\text{ cm}^2$",
+    "$P(X \\le 2) = 0.7$ and $a \\ne b$",
+    "The water goes into the cell by osmosis, so it swells.",
+    "",
+  ]) {
+    assert.equal(layoutWorking(s), s, s);
+  }
+});
+
+test("layout: braces, brackets, <= and == are not steps", () => {
+  assert.deepEqual(splitTopEquals("f(x=1) = \\frac{a=b}{2} = [y=3]"), ["f(x=1)", "\\frac{a=b}{2}", "[y=3]"]);
+  assert.deepEqual(splitTopEquals("a <= b == c >= d"), ["a <= b == c >= d"]);
+});
+
+test("layout: working in a sentence moves to its own line; the words after it start the next", () => {
+  const s = "So you do $0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$, which is the mean.";
+  assert.equal(
+    layoutWorking(s),
+    "So you do\n$\\begin{aligned} 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$\nwhich is the mean.",
+  );
+  // A full stop after the working goes (it would sit alone on a line).
+  assert.match(layoutWorking(s.replace(", which is the mean.", ".")), /\\end\{aligned\}\$$/);
+});
+
+test("layout: the exact evaluator still appends '= result' to the one-line chain it lays out", () => {
+  const finished = finishWorking("$E(X) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$", "0 times 0.2 plus 1 times 0.5 plus 2 times 0.2 plus 3 times 0.1", notationIn("Calculate $E(X)$."));
+  assert.match(finished, /= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 = 1\.2\$$/);
+  assert.match(layoutWorking(finished), /&= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 \\\\ &= 1\.2 \\end\{aligned\}\$$/);
 });

@@ -10,10 +10,13 @@
  *    exact evaluator, and spoken notation set the question's way.
  * 3. When the check fails (or the server could not compose), the answer is
  *    the conservative phrase-by-phrase cleanup, as before.
+ * 4. `layoutWorking`: last, and only for layout, a long chain of working is
+ *    set one step per line with its "=" aligned (not in a one-line box).
+ *    The check and the evaluator always see the chain on one line.
  */
 
 import { guardContextual, type ContextFailure } from "./voice-context-guard";
-import { finishWorking, notationIn } from "./voice-maths";
+import { finishWorking, flattenWorking, layoutWorking, notationIn } from "./voice-maths";
 import { appendWritten } from "./voice-scribe";
 
 /** One standing (not crossed-out) phrase: what was said, and its conservative line. */
@@ -51,17 +54,19 @@ export function contextualAnswer(
   question: string,
   singleLine = false,
 ): Contextual {
-  const fallback = (reason: Contextual["reason"]): Contextual => ({ text: conservativeAnswer(lines, singleLine), source: "fallback", reason });
+  const layout = (text: string) => (singleLine ? text : layoutWorking(text));
+  const fallback = (reason: Contextual["reason"]): Contextual => ({ text: layout(conservativeAnswer(lines, singleLine)), source: "fallback", reason });
   if (!lines.length) return { text: "", source: "context" };
   if (!reply || reply.fallback) return fallback("server");
   const transcript = spokenTranscript(lines);
-  const checked = guardContextual(reply.text, transcript, question);
+  // Working the model already laid out is checked as the one chain it is.
+  const checked = guardContextual(flattenWorking(reply.text), transcript, question);
   if (!checked.ok) return fallback(checked.reason);
   // Nothing to write from a merged answer while the phrases say something: keep their lines.
   if (!checked.text) return lines.some((l) => l.wrote.trim()) ? fallback("server") : { text: "", source: "context" };
   let text = finishWorking(checked.text, transcript, notationIn(question)).trim();
   if (singleLine) text = text.replace(/\s*\n\s*/g, " ");
-  return { text, source: "context" };
+  return { text: layout(text), source: "context" };
 }
 
 /**
