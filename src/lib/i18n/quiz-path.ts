@@ -7,6 +7,9 @@ import { registerTranslations } from "@/lib/i18n";
 
 const english = {
   "quizPath.signupSubtitle": "Then upload your notes and get your first quiz",
+  // From the grade calculator, with a course named (?intent=course).
+  "quizPath.courseSignupSubtitle": "Then your free 5-question check on {course} starts straight away",
+  "quizPath.courseSignupSubtitleAny": "Then your free 5-question check on your course starts straight away",
   "quizPath.uploadTitle": "Upload your notes for your first quiz",
   "quizPath.uploadLead": "A PDF, slides, a doc or a photo of your notes. Scribe reads them and writes 5 questions on what's in them.",
   "quizPath.moreWays": "More ways to start",

@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
+import { signupCourseFromQuery } from "./known-course";
 import {
+  courseSignupHref,
   firstRunMode,
+  GRADE_LANDING_PATH,
+  signupIntentFromQuery,
   isQuizKeyword,
   isQuizLandingPage,
   isQuizPathSession,
@@ -109,4 +113,38 @@ test("isQuizPathSession: only the first quiz's own end screen", () => {
   assert.equal(isQuizPathSession(started, "s1"), true);
   assert.equal(isQuizPathSession(started, "s2"), false);
   assert.equal(isQuizPathSession(null, "s1"), false);
+});
+
+// ---------- ?intent=course (the grade calculator) ----------
+
+test("signupIntentFromQuery: quiz, course with a valid id, nothing else", () => {
+  assert.deepEqual(signupIntentFromQuery("?intent=quiz", NOW), { kind: "quiz", at: NOW });
+  assert.deepEqual(signupIntentFromQuery("?intent=course&course=ib-biology", NOW), { kind: "course", courseId: "ib-biology", at: NOW });
+  assert.deepEqual(signupIntentFromQuery("?intent=COURSE&course=ap-calculus-ab&utm_source=x", NOW), { kind: "course", courseId: "ap-calculus-ab", at: NOW });
+  assert.equal(signupIntentFromQuery("?intent=course", NOW), null);
+  assert.equal(signupIntentFromQuery("?intent=course&course=../etc", NOW), null);
+  assert.equal(signupIntentFromQuery("?course=ib-biology", NOW), null);
+  assert.equal(signupIntentFromQuery("", NOW), null);
+});
+
+test("courseSignupHref: carries a valid course, plain /signup otherwise", () => {
+  assert.equal(courseSignupHref("ib-chemistry"), "/signup?intent=course&course=ib-chemistry");
+  assert.deepEqual(signupIntentFromQuery(courseSignupHref("ib-chemistry").split("?")[1], NOW), { kind: "course", courseId: "ib-chemistry", at: NOW });
+  // The known-course path reads the same link.
+  assert.deepEqual(signupCourseFromQuery(courseSignupHref("ib-chemistry").split("?")[1], NOW), { courseId: "ib-chemistry", at: NOW });
+  assert.equal(courseSignupHref(null), "/signup");
+  assert.equal(courseSignupHref(""), "/signup");
+  assert.equal(courseSignupHref("Bad Id!"), "/signup");
+});
+
+test("wantsQuizPath: a course chosen after the quiz intent wins; an older one doesn't", () => {
+  const quiz = { at: NOW - 1000 };
+  assert.equal(wantsQuizPath({ stored: quiz, course: { courseId: "ib-biology", at: NOW } }, NOW), false);
+  assert.equal(wantsQuizPath({ stored: quiz, course: { courseId: "ib-biology", at: NOW - 5000 } }, NOW), true);
+  // The quiz landing page in the attribution doesn't override a named course.
+  assert.equal(wantsQuizPath({ attribution: { landingPage: "/quiz-generator" }, course: { courseId: "ib-biology", at: NOW } }, NOW), false);
+  // A stale course says nothing.
+  assert.equal(wantsQuizPath({ attribution: { landingPage: "/quiz-generator" }, course: { courseId: "ib-biology", at: NOW - QUIZ_INTENT_TTL_MS - 1 } }, NOW), true);
+  // The grade calculator is not the quiz landing page.
+  assert.equal(wantsQuizPath({ attribution: { landingPage: GRADE_LANDING_PATH } }, NOW), false);
 });

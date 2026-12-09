@@ -13,11 +13,18 @@
  *   its landing page was /quiz-generator, or its ad keyword asks for a quiz
  *   generator.
  *
+ * A second intent, `?intent=course&course=<id>`, comes from the grade
+ * calculator (/grade-calculator): the visitor named a catalogue course there,
+ * so the first run starts that course's Quick 5 without asking (the
+ * known-course path, lib/known-course, which keeps `course` from the signup
+ * link). It also retires an older quiz intent: the newest choice wins.
+ *
  * Everything is read from this browser; nothing new is sent anywhere. Pure
  * functions plus a few guarded readers, so the rules are tested
  * (quiz-intent.test.ts).
  */
 import type { Attribution } from "./attribution";
+import { KNOWN_COURSE_TTL_MS, SIGNUP_COURSE_KEY, signupCourseFromQuery, parseSignupCourse, type SignupCourse } from "./known-course";
 
 /** The landing page for "ai quiz generator" searches. */
 export const QUIZ_LANDING_PATH = "/quiz-generator";
@@ -26,6 +33,30 @@ export const QUIZ_INTENT_PARAM = "intent";
 export const QUIZ_INTENT_VALUE = "quiz";
 /** Signup link from the landing page. */
 export const QUIZ_SIGNUP_HREF = `/signup?${QUIZ_INTENT_PARAM}=${QUIZ_INTENT_VALUE}`;
+
+/** `?intent=course&course=<id>`: start this catalogue course's Quick 5 after signup. */
+export const COURSE_INTENT_VALUE = "course";
+/** The grade calculator page. */
+export const GRADE_LANDING_PATH = "/grade-calculator";
+
+/** What a signup link asks for: a quiz from their notes, or a named course. */
+export type SignupIntent = { kind: "quiz"; at: number } | { kind: "course"; courseId: string; at: number };
+
+/** Reads `?intent=` (and, for a course, a valid `course=` id) from a query string. */
+export function signupIntentFromQuery(search: string, now: number): SignupIntent | null {
+  const quiz = quizIntentFromQuery(search, now);
+  if (quiz) return { kind: "quiz", at: quiz.at };
+  const value = new URLSearchParams(search).get(QUIZ_INTENT_PARAM)?.trim().toLowerCase();
+  if (value !== COURSE_INTENT_VALUE) return null;
+  const course = signupCourseFromQuery(search, now);
+  return course ? { kind: "course", courseId: course.courseId, at: now } : null;
+}
+
+/** Signup link for a named course (`/signup?intent=course&course=<id>`); plain `/signup` without one. */
+export function courseSignupHref(courseId: string | null | undefined): string {
+  if (!courseId || !signupCourseFromQuery(`course=${encodeURIComponent(courseId)}`, 0)) return "/signup";
+  return `/signup?${QUIZ_INTENT_PARAM}=${COURSE_INTENT_VALUE}&course=${encodeURIComponent(courseId)}`;
+}
 
 /** localStorage: `{ at }` when the visitor asked for a quiz from their notes. */
 export const QUIZ_INTENT_KEY = "scribe.quizIntent.v1";
@@ -109,6 +140,8 @@ export interface QuizSignals {
   attribution?: Pick<Attribution, "landingPage" | "utmTerm" | "utmContent" | "utmCampaign"> | null;
   /** The first quiz was already started from this browser: the path is done. */
   started?: QuizSession | null;
+  /** A course a signup link named (lib/known-course): asked for after the quiz, it wins. */
+  course?: SignupCourse | null;
 }
 
 /**
@@ -120,6 +153,9 @@ export interface QuizSignals {
 export function wantsQuizPath(signals: QuizSignals, now: number): boolean {
   if (signals.started) return false;
   const s = signals.stored;
+  // A named course (the grade calculator, a note page) chosen since the quiz intent: its Quick 5 starts instead.
+  const c = signals.course;
+  if (c && now - c.at >= 0 && now - c.at <= KNOWN_COURSE_TTL_MS && (!s || c.at >= s.at)) return false;
   if (s && now - s.at >= 0 && now - s.at <= QUIZ_INTENT_TTL_MS) return true;
   const a = signals.attribution;
   if (!a) return false;
@@ -161,6 +197,42 @@ export function rememberQuizIntent(search?: string): void {
   }
 }
 
+/**
+ * Called by /signup with its query: `?intent=quiz` keeps the quiz intent;
+ * `?intent=course` retires it (the course itself is kept by
+ * `rememberSignupCourse`, which reads the same `course=`).
+ */
+export function rememberSignupIntent(search: string): void {
+  const intent = signupIntentFromQuery(search, Date.now());
+  if (intent?.kind === "quiz") rememberQuizIntent(search);
+  else if (intent?.kind === "course") forgetQuizIntent();
+}
+
+/**
+ * Called by the grade calculator before it leaves for Google (or /signup):
+ * keeps the course, the same way a signup link's `course=` is kept, so the
+ * first run starts its Quick 5 after the round trip.
+ */
+export function rememberCourseIntent(courseId: string): void {
+  if (typeof window === "undefined") return;
+  const found = signupCourseFromQuery(`course=${encodeURIComponent(courseId)}`, Date.now());
+  if (!found) return;
+  try {
+    window.localStorage.setItem(SIGNUP_COURSE_KEY, JSON.stringify(found));
+  } catch {
+    // Storage blocked: the email link still carries ?course=.
+  }
+  forgetQuizIntent();
+}
+
+function forgetQuizIntent(): void {
+  try {
+    window.localStorage.removeItem(QUIZ_INTENT_KEY);
+  } catch {
+    // nothing to forget
+  }
+}
+
 /** Everything this browser knows, for `wantsQuizPath`. */
 export function readQuizSignals(attribution: Attribution | null): QuizSignals {
   if (typeof window === "undefined") return {};
@@ -168,6 +240,7 @@ export function readQuizSignals(attribution: Attribution | null): QuizSignals {
     stored: parseQuizIntent(read(QUIZ_INTENT_KEY)),
     attribution,
     started: parseQuizSession(read(QUIZ_SESSION_KEY)),
+    course: parseSignupCourse(read(SIGNUP_COURSE_KEY)),
   };
 }
 

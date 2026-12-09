@@ -3,6 +3,8 @@ export const PUBLIC_PATHS = [
   "/landing",
   // The "ai quiz generator" search's landing page.
   "/quiz-generator",
+  // The IB points / "what do I need?" calculator.
+  "/grade-calculator",
   "/login",
   "/signup",
   "/forgot-password",

@@ -118,6 +118,7 @@ export function LandingFooter() {
               links: [
                 ...navLinks.filter((l) => l.href !== "/landing"),
                 { label: "Questions", href: "/landing/faq" },
+                { label: "Grade calculator", href: "/grade-calculator" },
               ],
             },
             {
