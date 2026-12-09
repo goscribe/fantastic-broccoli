@@ -21,9 +21,9 @@ const EX: SpokenLine[] = [
 ];
 const said = (lines: SpokenLine[]) => lines.map((l) => l.spoken).join(" ");
 
-/** The founder's E(X) answer as written: one step per line, the "=" signs aligned. */
+/** The founder's E(X) answer as written: one step per line, the "=" signs aligned, a long step's terms carried onto indented rows. */
 const EX_ALIGNED =
-  "$\\begin{aligned} E(X) &= \\sum x\\,P(X=x) \\\\ &= 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$";
+  "$\\begin{aligned} E(X) &= \\sum x\\,P(X=x) \\\\ &= 0 \\times 0.2 + 1 \\times 0.5 \\\\ &\\quad {}+ 2 \\times 0.2 \\\\ &\\quad {}+ 3 \\times 0.1 \\\\ &= 0 + 0.5 \\\\ &\\quad {}+ 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$";
 
 test("founder's E(X): exam-style working, the method as notation, the sum finished by the app, a step per line", () => {
   // What the model writes, including its own arithmetic: the guard cuts the results, the app's evaluator redoes them.
@@ -161,7 +161,7 @@ test("fallback: the server could not compose, or the check failed: the old phras
   assert.equal(
     bad.text,
     "To calculate the value of $E(X)$, you would need to multiply 0, 1, 2, 3 with its probability. To Josh, maybe it's a while. Then you add them up, so you do\n" +
-      "$\\begin{aligned} 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
+      "$\\begin{aligned} &0 \\times 0.2 + 1 \\times 0.5 \\\\ &\\quad {}+ 2 \\times 0.2 + 3 \\times 0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
   );
   // Nothing said: nothing written.
   assert.deepEqual(contextualAnswer({ text: "anything" }, [], EX_QUESTION), { text: "", source: "context" });
@@ -193,6 +193,8 @@ test("Edit: a hand-edited answer stays as edited, what is said after it goes und
 test("layout: guarding sees one chain; a model that sent aligned working passes the same check", () => {
   // The guard never sees the layout tokens (\\begin, &, \\\\): it would read "aligned" as an unsaid word.
   assert.equal(guardContextual(EX_ALIGNED, said(EX), EX_QUESTION).ok, false);
+  // Flattening restores the one-line chain, continuation rows included.
+  assert.equal(flattenWorking(EX_ALIGNED), "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$");
   assert.equal(guardContextual(flattenWorking(EX_ALIGNED), said(EX), EX_QUESTION).ok, true);
   const r = contextualAnswer({ text: EX_ALIGNED }, EX, EX_QUESTION);
   assert.equal(r.source, "context");

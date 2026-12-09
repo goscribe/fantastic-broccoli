@@ -1,6 +1,18 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { finishWorking, flattenWorking, formatRational, layoutWorking, mapSpokenNotation, notationIn, splitTopEquals, workOut } from "./voice-maths";
+import {
+  ROW_EM,
+  finishWorking,
+  flattenWorking,
+  formatRational,
+  layoutWorking,
+  mapSpokenNotation,
+  mathWidth,
+  notationIn,
+  splitTopEquals,
+  splitTopTerms,
+  workOut,
+} from "./voice-maths";
 
 const steps = (s: string) => workOut(s)?.steps ?? null;
 
@@ -135,15 +147,15 @@ test("finishWorking: spoken number words count as said", () => {
   assert.equal(finishWorking("$\\frac{4}{10} \\times \\frac{3}{9}$", "four over ten times three over nine", n), "$\\frac{4}{10} \\times \\frac{3}{9} = \\frac{2}{15}$");
 });
 
-test("layout: a long chain is a step per line, '=' aligned, first line E(X) = \\sum x P(X=x)", () => {
+test("layout: a long chain is a step per line, '=' aligned, long steps carried onto indented rows; first line E(X) = \\sum x P(X=x)", () => {
   const chain = "$E(X) = \\sum x P(X=x) = 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$";
   const out = layoutWorking(chain);
   assert.equal(
     out,
-    "$\\begin{aligned} E(X) &= \\sum x P(X=x) \\\\ &= 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
+    "$\\begin{aligned} E(X) &= \\sum x P(X=x) \\\\ &= 0\\times0.2 + 1\\times0.5 \\\\ &\\quad {}+ 2\\times0.2 \\\\ &\\quad {}+ 3\\times0.1 \\\\ &= 0 + 0.5 \\\\ &\\quad {}+ 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$",
   );
-  // The "=" inside P(X=x) is not a step.
-  assert.equal(out.split("\\\\").length, 4);
+  // The "=" inside P(X=x) is not a step: four steps, each starting "&=".
+  assert.equal(out.match(/&= /g)?.length, 4);
   // Undone exactly (up to spacing), and idempotent.
   assert.equal(flattenWorking(out), "$E(X) = \\sum x P(X=x) = 0\\times0.2 + 1\\times0.5 + 2\\times0.2 + 3\\times0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$");
   assert.equal(layoutWorking(out), out);
@@ -172,7 +184,7 @@ test("layout: working in a sentence moves to its own line; the words after it st
   const s = "So you do $0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$, which is the mean.";
   assert.equal(
     layoutWorking(s),
-    "So you do\n$\\begin{aligned} 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$\nwhich is the mean.",
+    "So you do\n$\\begin{aligned} &0 \\times 0.2 + 1 \\times 0.5 \\\\ &\\quad {}+ 2 \\times 0.2 + 3 \\times 0.1 \\\\ &= 0 + 0.5 + 0.4 + 0.3 \\\\ &= 1.2 \\end{aligned}$\nwhich is the mean.",
   );
   // A full stop after the working goes (it would sit alone on a line).
   assert.match(layoutWorking(s.replace(", which is the mean.", ".")), /\\end\{aligned\}\$$/);
@@ -181,5 +193,47 @@ test("layout: working in a sentence moves to its own line; the words after it st
 test("layout: the exact evaluator still appends '= result' to the one-line chain it lays out", () => {
   const finished = finishWorking("$E(X) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1$", "0 times 0.2 plus 1 times 0.5 plus 2 times 0.2 plus 3 times 0.1", notationIn("Calculate $E(X)$."));
   assert.match(finished, /= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 = 1\.2\$$/);
-  assert.match(layoutWorking(finished), /&= 0 \+ 0\.5 \+ 0\.4 \+ 0\.3 \\\\ &= 1\.2 \\end\{aligned\}\$$/);
+  assert.match(layoutWorking(finished), /&= 0 \+ 0\.5 \\\\ &\\quad \{\}\+ 0\.4 \+ 0\.3 \\\\ &= 1\.2 \\end\{aligned\}\$$/);
+});
+
+/** Each row of laid-out working and how wide it renders (em): the label's column, then the row. */
+function rowWidths(laid: string): number[] {
+  const body = /\\begin\{aligned\}([\s\S]*)\\end\{aligned\}/.exec(laid)![1];
+  const rows = body.split("\\\\");
+  const label = mathWidth(rows[0].split("&")[0]);
+  return rows.map((r) => label + mathWidth(r.split("&")[1].replace(/^\\quad \{\}/, "\\quad ")));
+}
+
+test("layout: every row fits a 390px phone's answer box (ROW_EM), for long steps and long labels", () => {
+  for (const chain of [
+    "$E(X) = \\sum x\\,P(X=x) = 0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
+    "$Var(X) = E(X^2) - (E(X))^2 = 0 \\times 0.2 + 1 \\times 0.5 + 4 \\times 0.2 + 9 \\times 0.1 - 1.2^2 = 2.2 - 1.44 = 0.76$",
+    "$0 \\times 0.2 + 1 \\times 0.5 + 2 \\times 0.2 + 3 \\times 0.1 = 0 + 0.5 + 0.4 + 0.3 = 1.2$",
+    "$P = \\frac{4}{10} \\times \\frac{3}{9} + \\frac{6}{10} \\times \\frac{5}{9} = \\frac{12}{90} + \\frac{30}{90} = \\frac{42}{90} = \\frac{7}{15}$",
+  ]) {
+    const laid = layoutWorking(chain);
+    assert.match(laid, /aligned/, chain);
+    for (const w of rowWidths(laid)) assert.ok(w <= ROW_EM, `${w.toFixed(2)}em > ${ROW_EM}em in ${laid}`);
+    // Guarding and marking see the chain they always saw.
+    assert.equal(flattenWorking(laid), chain);
+  }
+});
+
+test("layout: the widths are KaTeX's (measured in Chromium at any font size)", () => {
+  // Measured: 6.33, 7.22, 8.00 and 5.22em.
+  assert.ok(Math.abs(mathWidth("\\sum x\\,P(X=x)") - 6.33) < 0.1);
+  assert.ok(Math.abs(mathWidth("0 \\times 0.2 + 1 \\times 0.5") - 7.22) < 0.1);
+  assert.ok(Math.abs(mathWidth("0+0.5+0.4+0.3") - 8) < 0.1);
+  assert.ok(Math.abs(mathWidth("\\quad {}+ 2 \\times 0.2") - 5.22) < 0.1);
+  // \times written straight against a number is still a times sign.
+  assert.equal(mathWidth("2\\times0.2"), mathWidth("2 \\times 0.2"));
+});
+
+test("layout: a step breaks only at a top-level + or − between terms", () => {
+  assert.deepEqual(splitTopTerms("0 \\times 0.2 + 1 \\times 0.5 - 2"), ["0 \\times 0.2", "+ 1 \\times 0.5", "- 2"]);
+  // Not inside braces or brackets, not a sign.
+  assert.deepEqual(splitTopTerms("\\frac{1+2}{3} + (4 - 5) \\times -3 + e^{-x}"), ["\\frac{1+2}{3}", "+ (4 - 5) \\times -3", "+ e^{-x}"]);
+  assert.deepEqual(splitTopTerms("-1 + 2"), ["-1", "+ 2"]);
+  // A step that fits, or that has no + or − to break at, stays whole.
+  assert.equal(layoutWorking("$E(X) = 1.2 = \\frac{6}{5} = 1.20000000000000000$").includes("\\quad"), false);
 });
