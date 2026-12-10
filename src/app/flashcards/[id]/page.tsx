@@ -16,7 +16,7 @@ import {
   studySessionApi,
 } from "@/lib/api/study-session";
 import { toastError } from "@/lib/toast";
-import { createStudySession } from "@/lib/api/study";
+import { startSubjectSession } from "@/lib/start-session";
 import { Button } from "@/components/ui/button";
 import { deckEntries } from "@/components/bank/bank-content";
 import { DeckCardsView } from "@/components/flashcards/deck-cards-view";
@@ -26,7 +26,6 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { cn } from "@/lib/utils";
 import { useI18n, type TranslationKey } from "@/lib/i18n";
 import { ArrowLeft } from "lucide-react";
-import { prepareStart } from "@/lib/start-step-client";
 
 type DeckMode = "cards" | "learn" | "test";
 
@@ -94,24 +93,16 @@ function FlashcardDeck() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [requestedMode, item?.id]);
 
-  const startSession = useMutation({
-    mutationFn: async () =>
-      createStudySession(
-        await prepareStart({
-          workspaceId,
-          title: item!.title,
-          depth: "moderate" as const,
-          durationMinutes: 30,
-          topics: item!.topic ?? item!.title,
-        }),
+  // Straight to the one wait (lib/session-wait.ts): no spinning button while the session is made.
+  const startSession = {
+    isPending: false,
+    mutate: () =>
+      startSubjectSession(
+        router,
+        { workspaceId, title: item!.title, depth: "moderate" as const, durationMinutes: 30, topics: item!.topic ?? item!.title },
+        { prepare: true },
       ),
-    onSuccess: (session) => {
-      if (session) {
-        router.push(`/workspace/${workspaceId}/session/${session.id}`);
-      }
-    },
-    onError: (err) => toastError(err, t("fc.startSessionError")),
-  });
+  };
 
   const qc = useQueryClient();
   const deckEmpty = !item || !deck || deck.entries.length === 0;

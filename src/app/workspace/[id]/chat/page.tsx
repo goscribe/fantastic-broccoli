@@ -1,13 +1,12 @@
 "use client";
 
 import { Copilot } from "@/components/ai/copilot";
-import { toastStartError } from "@/lib/no-materials";
 import "@/lib/i18n/session";
 import { useNewUi } from "@/lib/new-ui";
 
 import { useEffect, useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import Image from "next/image";
 import Link from "next/link";
 import { ArrowLeft,
@@ -27,7 +26,8 @@ import { ArrowLeft,
   X,
 } from "lucide-react";
 import { fetchWorkspace } from "@/lib/api/workspace";
-import { createStudySession, fetchStudySessions } from "@/lib/api/study";
+import { fetchStudySessions } from "@/lib/api/study";
+import { startSubjectSession } from "@/lib/start-session";
 import { StudyNowCard } from "@/components/session/study-now-card";
 import { fetchMasteryMatrix, studySessionApi } from "@/lib/api/study-session";
 import { fetchPodcastEpisodes } from "@/lib/api/podcast";
@@ -62,7 +62,6 @@ import "@/lib/i18n/workspace";
 import "@/lib/i18n/misc";
 import { toast, toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
-import { prepareStart } from "@/lib/start-step-client";
 
 interface ChatMessage {
   role: "user" | "bot";
@@ -246,26 +245,16 @@ function WorkspaceChatPage() {
     refetchInterval: (query) =>
       query.state.data?.some((s) => s.generating) ? 4000 : false,
   });
-  const startQuick5 = useMutation({
-    mutationFn: async () =>
-      createStudySession(
-        await prepareStart({
-          workspaceId,
-          title: workspace?.title ?? "Quick 5",
-          depth: "light" as const,
-          durationMinutes: 5,
-          quickStart: true,
-        }),
+  // Straight to the one wait (lib/session-wait.ts): the start step and the create run there.
+  const startQuick5 = {
+    isPending: false,
+    mutate: () =>
+      startSubjectSession(
+        router,
+        { workspaceId, title: workspace?.title ?? "Quick 5", depth: "light" as const, durationMinutes: 5, quickStart: true },
+        { prepare: true, after: () => void queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] }) },
       ),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({
-        queryKey: ["study-sessions", workspaceId],
-      });
-      if (created) router.push(`/workspace/${workspaceId}/session/${created.id}`);
-    },
-    onError: (error) =>
-      toastStartError(error, t("ws.studyNow.startFailed"), { workspaceId, addLabel: t("session.addMaterial"), open: (href) => router.push(href) }),
-  });
+  };
   const { data: masteryMatrix = [] } = useQuery({
     queryKey: ["mastery-matrix", workspaceId],
     queryFn: () => fetchMasteryMatrix(workspaceId),

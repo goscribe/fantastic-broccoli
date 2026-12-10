@@ -1,6 +1,6 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import Link from "next/link";
 import { Layers } from "lucide-react";
 import { useRouter } from "next/navigation";
@@ -10,7 +10,8 @@ import { uploadFiles, analyzeFiles } from "@/lib/api/materials";
 import { startWorkspaceFromUploads, workspaceTitleFromFiles, fileBasename } from "@/lib/start-from-uploads";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { emitTreeChanged } from "@/lib/tree-events";
-import { toastError } from "@/lib/toast";
+import { launchStart, sessionResult } from "@/lib/pending-start";
+import { fileWaitLabel } from "@/lib/session-wait";
 import { useDaypart } from "@/lib/use-daypart";
 import type { Daypart } from "@/lib/daypart";
 import type { HomeSummary } from "@/lib/home-action";
@@ -62,19 +63,20 @@ export function HomeView({ summary }: { summary: HomeSummary }) {
   const router = useRouter();
   const greeting = useGreeting();
   const fileRef = useRef<HTMLInputElement>(null);
-  const [uploading, setUploading] = useState(false);
+  const uploading = false;
 
-  /** From home an upload is the first win: 5 questions on it, not a half-hour plan. */
-  const onFiles = async (files: FileList | null) => {
+  /**
+   * From home an upload is the first win: 5 questions on it, not a half-hour plan. The tap goes straight to the
+   * one wait (lib/session-wait.ts); the upload and the start run while it is on screen.
+   */
+  const onFiles = (files: FileList | null) => {
     if (!files?.length) return;
     const list = Array.from(files);
-    setUploading(true);
-    try {
-      const target = summary.subjects[0]?.id;
+    const target = summary.subjects[0]?.id;
+    launchStart(router, { title: fileWaitLabel(list[0].name), source: "file", quickStart: true, workspaceId: target }, async () => {
       if (!target) {
         const created = await startWorkspaceFromUploads(list);
-        router.push(created.session ? `/workspace/${created.workspaceId}/session/${created.session.id}` : `/workspace/${created.workspaceId}`);
-        return;
+        return sessionResult(created.workspaceId, created.session);
       }
       const fileIds = await uploadFiles(target, list);
       analyzeFiles(target, fileIds).catch(() => {});
@@ -89,11 +91,8 @@ export function HomeView({ summary }: { summary: HomeSummary }) {
           topics: list.map((f) => fileBasename(f.name)).filter(Boolean).join(", ").slice(0, 2000) || undefined,
         }),
       );
-      router.push(session ? `/workspace/${target}/session/${session.id}` : `/workspace/${target}`);
-    } catch (e) {
-      toastError(e, "Upload failed");
-      setUploading(false);
-    }
+      return sessionResult(target, session);
+    });
   };
 
   // Nothing uploaded and never studied: home is the upload action and nothing else.

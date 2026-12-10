@@ -4,7 +4,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useState } from "react";
-import { useInfiniteQuery, useMutation, useQuery } from "@tanstack/react-query";
+import { useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { Check, ChevronDown, Loader2, Play, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -21,7 +21,7 @@ import {
 import { fixMinutes, mistakeSessionHref, mistakeTopicHref, mixedRoundSubjects } from "@/lib/mistakes";
 import { coursesApi } from "@/lib/api/courses";
 import { createStudySessionQuietly } from "@/lib/api/study";
-import { toastError } from "@/lib/toast";
+import { beginMistakesWait, launchStart, sessionResult } from "@/lib/pending-start";
 import "@/lib/i18n/purpose";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/mistakes";
@@ -105,18 +105,17 @@ function AnswerRow({ ok, label, children }: { ok: boolean; label: string; childr
 function PractiseTopic({ m }: { m: Mistake }) {
   const { t } = useI18n();
   const router = useRouter();
-  const start = useMutation({
-    mutationFn: async () => {
-      if (m.courseTopic) {
-        const r = await coursesApi.startTopic({ courseId: m.courseTopic.courseId, topicId: m.courseTopic.topicId });
-        return `/workspace/${r.workspaceId}/session/${r.sessionId}`;
-      }
-      const s = await createStudySessionQuietly({ workspaceId: m.workspaceId, title: m.label, topics: m.label, depth: "light", durationMinutes: 5, quickStart: true });
-      return s ? `/workspace/${m.workspaceId}/session/${s.id}` : `/workspace/${m.workspaceId}`;
-    },
-    onSuccess: (href) => router.push(href),
-    onError: (e) => toastError(e, t("debrief.nextTopicFailed")),
-  });
+  // Straight to the one wait (lib/session-wait.ts): no spinner on the link while the round is made.
+  const start = {
+    isPending: false,
+    isSuccess: false,
+    mutate: () =>
+      launchStart(router, { title: m.label, quickStart: true, workspaceId: m.workspaceId }, async () => {
+        if (m.courseTopic) return coursesApi.startTopic({ courseId: m.courseTopic.courseId, topicId: m.courseTopic.topicId });
+        const s = await createStudySessionQuietly({ workspaceId: m.workspaceId, title: m.label, topics: m.label, depth: "light", durationMinutes: 5, quickStart: true });
+        return sessionResult(m.workspaceId, s);
+      }),
+  };
   return (
     <button
       type="button"
@@ -342,7 +341,7 @@ export function MistakesView({
             <MistakeSummaryBar counts={summary.counts} />
             {summary.open > 0 ? (
               <div className="mt-5 flex flex-wrap items-center gap-x-4 gap-y-2">
-                <Link href={practiceHref({ workspaceId })} className="w-full sm:w-auto">
+                <Link href={practiceHref({ workspaceId })} onClick={() => beginMistakesWait()} className="w-full sm:w-auto">
                   <Button size="lg" className="btn-chunky h-[52px] w-full rounded-[var(--r-button)] px-7 text-[16px] font-extrabold sm:w-auto">
                     <Play className="mr-2 size-4 fill-current" />
                     {t("mistakes.practice")}

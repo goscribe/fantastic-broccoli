@@ -88,6 +88,7 @@ export function WaitScreen({
   children,
   className,
   compact = false,
+  oneLineTitle = false,
 }: {
   pose?: MascotPose;
   /** What is being made: "Osmosis", "Your flashcards". */
@@ -104,13 +105,15 @@ export function WaitScreen({
   className?: string;
   /** Inside a dialog or a list: a smaller cat and less air. */
   compact?: boolean;
+  /** The title on one line, cut with an ellipsis (a topic, a file name). */
+  oneLineTitle?: boolean;
 }) {
   // A start question (the start step) is open over this: the sheet comes first, the wait after it.
   const asking = useStartStepRequest() !== null;
   return (
     <section className={cn("mx-auto flex w-full max-w-[440px] flex-col items-center text-center", compact ? "py-6" : "py-10 sm:py-14", asking && "invisible", className)} role="status" aria-live="polite">
       <Mascot key={pose} pose={pose} className={cn("cat-float", compact ? "h-[72px]" : "h-[96px] sm:h-[112px]")} />
-      <h2 className={cn("text-balance font-extrabold leading-tight [overflow-wrap:anywhere]", compact ? "mt-4 text-[18px]" : "mt-5 text-[22px] sm:text-[24px]")}>{title}</h2>
+      <h2 className={cn("font-extrabold leading-tight", oneLineTitle ? "w-full truncate" : "text-balance [overflow-wrap:anywhere]", compact ? "mt-4 text-[18px]" : "mt-5 text-[22px] sm:text-[24px]")}>{title}</h2>
       {status && <p className="mt-1.5 line-clamp-2 text-ui font-semibold text-muted-foreground">{status}</p>}
       <WaitBar pct={pct} className="mt-5 max-w-[280px]" />
       {time && <p className="mt-4 max-w-[360px] text-balance text-small text-muted-foreground">{time}</p>}

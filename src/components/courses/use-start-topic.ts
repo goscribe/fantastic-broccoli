@@ -1,12 +1,13 @@
 "use client";
 
-import { useRef, useState } from "react";
+import { useRef } from "react";
 import { useRouter } from "next/navigation";
 import { coursesApi, type CatalogTopic, type Course, type CourseLevel } from "@/lib/api/courses";
 import { emitTreeChanged } from "@/lib/tree-events";
-import { toastError } from "@/lib/toast";
-import { useI18n } from "@/lib/i18n";
-import "@/lib/i18n/courses";
+import { isPlanLimitError } from "@/lib/api/plan-limit";
+import { launchStart } from "@/lib/pending-start";
+import { topicPregenKey } from "@/lib/pregen-on-view";
+import { pregeneratedOnView } from "@/components/session/use-pregen-on-view";
 import { prepareTopicStart, type TopicStart } from "@/lib/start-step-client";
 import { MAX_SELECTED_TOPICS, mixedSessionMinutes } from "@/lib/topic-select";
 
@@ -49,68 +50,78 @@ export async function startPickedTopics(
 
 /**
  * Starts a Quick 5 on a catalog topic (the server reuses or creates the
- * course's subject) and opens the session; `startMany` does the same for
- * several picked topics as one mixed session. One start at a time.
+ * course's subject); `startMany` does the same for several picked topics as
+ * one mixed session. The tap goes straight to the one wait
+ * (lib/session-wait.ts): the start step and the start run there, not behind
+ * a spinning button. One start at a time.
  */
 export function useStartCourseTopic(opts: { onStarted?: (workspaceId: string) => void; onError?: (message: string) => void } = {}) {
-  const { t } = useI18n();
   const router = useRouter();
-  const [busyTopicId, setBusyTopicId] = useState<string | null>(null);
-  const [busyMode, setBusyMode] = useState<"quick5" | "session" | null>(null);
-  const [startingMany, setStartingMany] = useState(false);
   const started = useRef(false);
-
-  const start = async (course: Course, topic: CatalogTopic, level?: CourseLevel, mode?: "quick5" | "session") => {
-    if (started.current) return;
+  // Navigating away: the guard only stops a double tap (a later visit to this screen is a new one).
+  const guard = () => {
+    if (started.current) return false;
     started.current = true;
-    setBusyTopicId(topic.id);
-    setBusyMode(mode ?? "quick5");
-    try {
-      // One screen first, once per course: practice or just study, and how confident they are.
-      const step = await prepareTopicStart({
-        courseId: course.id,
-        topics: [{ id: topic.id, name: topic.name }],
-        quickStart: mode !== "session",
-        durationMinutes: mode === "session" ? 30 : 15,
-        askLength: false,
-      });
-      const { workspaceId, sessionId } = await coursesApi.startTopic({
-        courseId: course.id,
-        topicId: topic.id,
-        ...(level ? { level } : {}),
-        ...(step.mode ? { mode: step.mode } : mode ? { mode } : {}),
-        ...(step.startCheck ? { startCheck: step.startCheck } : {}),
-      });
-      step.started(workspaceId);
-      emitTreeChanged();
-      opts.onStarted?.(workspaceId);
-      router.push(`/workspace/${workspaceId}/session/${sessionId}`);
-    } catch (err) {
-      started.current = false;
-      setBusyTopicId(null);
-      setBusyMode(null);
-      const message = toastError(err, t("course.errorStart"));
-      opts.onError?.(message);
+    window.setTimeout(() => (started.current = false), 1500);
+    return true;
+  };
+  /** A refusal the caller handles itself (the notes page sends a locked topic to its paywall). */
+  const refused = async (err: unknown): Promise<never> => {
+    if (opts.onError && isPlanLimitError(err)) {
+      opts.onError((err as Error).message);
+      // The caller is leaving for its own page.
+      return new Promise<never>(() => {});
     }
+    throw err;
+  };
+
+  const start = (course: Course, topic: CatalogTopic, level?: CourseLevel, mode?: "quick5" | "session") => {
+    if (!guard()) return;
+    const quick = mode !== "session";
+    launchStart(router, { title: topic.name, quickStart: quick, likelyReady: quick && pregeneratedOnView(topicPregenKey(course.id, topic.id)) }, async (update) => {
+      try {
+        // One screen first, once per course: practice or just study, and how confident they are (over the wait).
+        const step = await prepareTopicStart({
+          courseId: course.id,
+          topics: [{ id: topic.id, name: topic.name }],
+          quickStart: quick,
+          durationMinutes: quick ? 15 : 30,
+          askLength: false,
+        });
+        if (step.mode === "study") update({ studyOnly: true, quickStart: false, likelyReady: false });
+        const out = await coursesApi.startTopic({
+          courseId: course.id,
+          topicId: topic.id,
+          ...(level ? { level } : {}),
+          ...(step.mode ? { mode: step.mode } : mode ? { mode } : {}),
+          ...(step.startCheck ? { startCheck: step.startCheck } : {}),
+        });
+        step.started(out.workspaceId);
+        emitTreeChanged();
+        opts.onStarted?.(out.workspaceId);
+        return out;
+      } catch (err) {
+        return refused(err);
+      }
+    });
   };
 
   /** Several topics picked together: one mixed session over them. */
-  const startMany = async (course: Course, topics: CatalogTopic[], level?: CourseLevel) => {
-    if (started.current || topics.length === 0) return;
-    started.current = true;
-    setStartingMany(true);
-    try {
-      const { workspaceId, sessionId } = await startPickedTopics({ courseId: course.id, topicIds: topics.map((x) => x.id), level, topicNames: Object.fromEntries(topics.map((x) => [x.id, x.name])) });
-      emitTreeChanged();
-      opts.onStarted?.(workspaceId);
-      router.push(`/workspace/${workspaceId}/session/${sessionId}`);
-    } catch (err) {
-      started.current = false;
-      setStartingMany(false);
-      const message = toastError(err, t("course.errorStart"));
-      opts.onError?.(message);
-    }
+  const startMany = (course: Course, topics: CatalogTopic[], level?: CourseLevel) => {
+    if (topics.length === 0 || !guard()) return;
+    const several = topics.length > 1;
+    launchStart(router, { title: several ? course.title : topics[0].name, quickStart: !several }, async () => {
+      try {
+        const out = await startPickedTopics({ courseId: course.id, topicIds: topics.map((x) => x.id), level, topicNames: Object.fromEntries(topics.map((x) => [x.id, x.name])) });
+        emitTreeChanged();
+        opts.onStarted?.(out.workspaceId);
+        return out;
+      } catch (err) {
+        return refused(err);
+      }
+    });
   };
 
-  return { start, busyTopicId, busyMode, startMany, startingMany };
+  // Nothing spins on the screen that was tapped any more: the wait is the next screen.
+  return { start, busyTopicId: null as string | null, busyMode: null as "quick5" | "session" | null, startMany, startingMany: false };
 }

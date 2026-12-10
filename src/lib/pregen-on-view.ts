@@ -42,6 +42,21 @@ export class PregenMemory {
   /** The call failed or was refused: a later view may ask again. */
   forget(key: string): void {
     this.asked.delete(key);
+    this.written.delete(key);
+  }
+
+  private written = new Map<string, number>();
+
+  /** The server took it (a session is being written ahead): a start on it opens on the question, not on the wait. */
+  markWritten(key: string, now: number): void {
+    this.written.set(key, now);
+  }
+
+  /** Whether a start on `key` will most likely claim a session written ahead (asked, taken, and still claimable). */
+  wasWritten(key: string | null | undefined, now: number): boolean {
+    if (!key) return false;
+    const at = this.written.get(key);
+    return at !== undefined && now - at < ASKED_TTL_MS;
   }
 }
 

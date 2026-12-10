@@ -27,11 +27,11 @@ import { LoadError } from "@/components/ui/load-error";
 import { buttonClass } from "@/components/ui/button";
 import { inputBoxClass, bareInputClass } from "@/components/ui/input";
 import { fetchWorkspaceTree } from "@/lib/api/workspace";
-import { fetchStudySessions, createStudySession } from "@/lib/api/study";
+import { fetchStudySessions } from "@/lib/api/study";
 import { depthToApi, studySessionApi } from "@/lib/api/study-session";
 import { coursesApi } from "@/lib/api/courses";
 import { subjectPregenKey, topicPregenKey } from "@/lib/pregen-on-view";
-import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
+import { pregeneratedOnView, usePregenerateOnView } from "@/components/session/use-pregen-on-view";
 import { fetchPlanToday } from "@/lib/api/exam-planner";
 import { subjectReview, type ReviewSummary } from "@/lib/api/review";
 import { fetchUploadPreviews, uploadFiles, analyzeFiles } from "@/lib/api/materials";
@@ -46,7 +46,8 @@ import { cn, formatRelativeDate } from "@/lib/utils";
 import { dataSelector, linkTarget, revealTarget } from "@/lib/link-target";
 import type { Folder, Material, StudySession, Workspace } from "@/types";
 import "@/app/design/design.css";
-import { prepareStart } from "@/lib/start-step-client";
+import { startSubjectSession } from "@/lib/start-session";
+import { beginMistakesWait } from "@/lib/pending-start";
 import { PaperPicker } from "@/components/session/paper-picker";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/practice-paper";
@@ -264,31 +265,29 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       setBusy(null);
     }
   };
-  const openSession = (s: { id: string } | undefined) => {
-    if (!s) throw new Error("Could not start a session");
-    router.push(`/workspace/${workspaceId}/session/${s.id}`);
-  };
 
   const startReview = (r: ReviewSummary["nextAction"]) => {
-    if (r.kind === "mistakes") return router.push(practiceHref({ workspaceId }));
+    if (r.kind === "mistakes") {
+      beginMistakesWait();
+      return router.push(practiceHref({ workspaceId }));
+    }
     if (r.kind === "cards") return router.push("/flashcards/review");
     if (r.kind === "review_items")
-      return run(
-        "review",
-        async () => {
-          // A full session in this subject: the server adds its due questions as review activities.
-          const labels = Array.from(new Set((review.data?.queue ?? []).filter((q) => q.type === "item").map((q) => q.label)));
-          openSession(
-            await createStudySession(await prepareStart({ workspaceId, title: `Review: ${title}`.slice(0, 200), depth: "light" as const, durationMinutes: 10, topics: (labels.length ? labels : [title]).join(", ").slice(0, 2000) })),
-          );
-        },
-        "Couldn't start the review",
+    {
+      // A full session in this subject: the server adds its due questions as review activities.
+      const labels = Array.from(new Set((review.data?.queue ?? []).filter((q) => q.type === "item").map((q) => q.label)));
+      startSubjectSession(
+        router,
+        { workspaceId, title: `Review: ${title}`.slice(0, 200), depth: "light" as const, durationMinutes: 10, topics: (labels.length ? labels : [title]).join(", ").slice(0, 2000) },
+        { prepare: true },
       );
+    }
   };
 
   const startNext = () => {
     switch (next.kind) {
       case "mistakes":
+        beginMistakesWait();
         return router.push(practiceHref({ workspaceId }));
       case "plan":
         return void planStarter.start(next.taskId);
@@ -307,54 +306,44 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
         if (topic) void startCourseTopic.start(course.course, topic, course.level);
         return;
       }
-      case "quick5":
-        return void run(
-          "next",
-          async () => {
-            const s = scope([]);
-            openSession(await createStudySession(await prepareStart({ workspaceId, title: title || "Quick 5", depth: "light" as const, durationMinutes: 5, quickStart: true, topics: s.topics })));
-          },
-          "Couldn't start your 5 questions",
+      case "quick5": {
+        // Straight to the one wait; written ahead on view, the question's outline instead (lib/session-wait.ts).
+        const s = scope([]);
+        startSubjectSession(
+          router,
+          { workspaceId, title: title || "Quick 5", depth: "light" as const, durationMinutes: 5, quickStart: true, topics: s.topics },
+          { prepare: true, likelyReady: pregeneratedOnView(subjectPregenKey(workspaceId, title || "Quick 5", s.topics)) },
         );
+        return;
+      }
     }
   };
   const nextBusy = busy === "next" || busy === "review" || !!planStarter.startingId || !!startCourseTopic.busyTopicId;
 
   /** "Just study the topic": a notes-only session (readings, no questions), always one tap away. */
-  const studyTopic = () =>
-    run(
-      "study",
-      async () => {
-        const s = scope(materials.filter((m) => selected.has(m.id)).map((m) => m.title));
-        openSession(await createStudySession({ workspaceId, title: s.title, depth: "moderate" as const, durationMinutes: 20, topics: s.topics, mode: "study" }));
-      },
-      "Couldn't start that",
-    );
+  const studyTopic = () => {
+    const s = scope(materials.filter((m) => selected.has(m.id)).map((m) => m.title));
+    startSubjectSession(router, { workspaceId, title: s.title, depth: "moderate" as const, durationMinutes: 20, topics: s.topics, mode: "study" });
+  };
 
   // ----- composer -----
   const ask = (q: string) => {
     const text = q.trim();
     if (!text) return;
-    void run(
-      "ask",
-      async () => {
-        const picked = materials.filter((m) => selected.has(m.id)).map((m) => m.title);
-        openSession(
-          await createStudySession(
-            await prepareStart({
-              workspaceId,
-              title: text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text,
-              description: text,
-              depth: "moderate" as const,
-              durationMinutes: 25,
-              topics: [text, ...picked].join("\n").slice(0, 2000),
-            }),
-          ),
-        );
-        setPrompt("");
+    const picked = materials.filter((m) => selected.has(m.id)).map((m) => m.title);
+    startSubjectSession(
+      router,
+      {
+        workspaceId,
+        title: text.length > 60 ? `${text.slice(0, 57).trimEnd()}…` : text,
+        description: text,
+        depth: "moderate" as const,
+        durationMinutes: 25,
+        topics: [text, ...picked].join("\n").slice(0, 2000),
       },
-      "Could not start a session",
+      { prepare: true },
     );
+    setPrompt("");
   };
   const latest = latestUpload(materials, (m) => attached.notes.has(m.id) || !!noteOf(m));
   const chips = subjectChips({ latestUploadTitle: latest?.title ?? null, openMistakes: review.data?.mistakes ?? 0 });
@@ -384,18 +373,16 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       return out;
     });
   const picked = materials.filter((m) => selected.has(m.id));
-  const newSession = () =>
-    run(
-      "session",
-      async () => {
-        const s = scope(picked.map((m) => m.title));
-        const created = await createStudySession(await prepareStart({ workspaceId, title: s.title, depth: "moderate" as const, durationMinutes: 25, topics: s.topics }));
-        const fromNotes = picked.filter((m) => attached.notes.has(m.id)).length;
+  const newSession = () => {
+    const s = scope(picked.map((m) => m.title));
+    const fromNotes = picked.filter((m) => attached.notes.has(m.id)).length;
+    startSubjectSession(router, { workspaceId, title: s.title, depth: "moderate" as const, durationMinutes: 25, topics: s.topics }, {
+      prepare: true,
+      after: () => {
         if (fromNotes > 0) trackFunnel("notes.attached_session_started", { from: "subject", noteCount: fromNotes }, workspaceId);
-        openSession(created);
       },
-      "Couldn't start that",
-    );
+    });
+  };
 
   const onFiles = async (files: FileList | null) => {
     if (!files?.length) return;

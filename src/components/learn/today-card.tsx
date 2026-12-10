@@ -9,7 +9,6 @@ import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { CalendarDays, Check, Loader2, Play, Settings2 } from "lucide-react";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
-import { createStudySession } from "@/lib/api/study";
 import { fetchPlannerWeek } from "@/lib/api/planner";
 import { mistakesApi } from "@/lib/api/mistakes";
 import { useStartTask } from "@/components/planner/plan-task";
@@ -21,16 +20,17 @@ import { useStreak } from "@/lib/rewards";
 import { mixedRoundSubjects } from "@/lib/mistakes";
 import { weekdayNames } from "@/lib/exam-planner-view";
 import { track } from "@/lib/funnel";
-import { toastError } from "@/lib/toast";
+import { openingSession } from "@/lib/start-handoff";
+import { beginMistakesWait } from "@/lib/pending-start";
 import { useI18n } from "@/lib/i18n";
 import { useDaypart } from "@/lib/use-daypart";
 import { useAfterFirstPaint } from "@/lib/use-after-paint";
 import { canConnectCalendar, examCountdown } from "@/lib/deferred-load";
 import { cn } from "@/lib/utils";
-import { prepareStart } from "@/lib/start-step-client";
+import { startSubjectSession } from "@/lib/start-session";
 import { depthToApi, studySessionApi } from "@/lib/api/study-session";
 import { subjectPregenKey } from "@/lib/pregen-on-view";
-import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
+import { pregeneratedOnView, usePregenerateOnView } from "@/components/session/use-pregen-on-view";
 
 /** Big enough for a thumb on a phone (≥ 44px); the page's one purple button. */
 const primaryBtn =
@@ -218,25 +218,19 @@ function TodayAction({ action }: { action: Exclude<HomeAction, { kind: "upload" 
   const go = async () => {
     track("home.today_tapped", { action: funnelKind(action) }, ("workspaceId" in action && action.workspaceId) || undefined);
     if (action.kind === "plan") return void starter.start(action.taskId);
-    setBusy(true);
-    if (action.kind !== "quick5") return router.push(action.href);
-    try {
-      const created = await createStudySession(
-        await prepareStart({
-          workspaceId: action.workspaceId,
-          title: action.subject || t("today.quick5Cta"),
-          depth: "light" as const,
-          durationMinutes: 5,
-          quickStart: true,
-          // No notes yet (a topic-only subject): the subject name is the topic.
-          topics: action.topics ?? undefined,
-        }),
-      );
-      router.push(created ? `/workspace/${action.workspaceId}/session/${created.id}` : `/workspace/${action.workspaceId}`);
-    } catch (e) {
-      toastError(e, t("today.startFailed"));
-      setBusy(false);
+    if (action.kind !== "quick5") {
+      // An existing session: no spinner, its question's outline while the session page loads.
+      if (action.kind === "continue" || action.kind === "next") openingSession(action.sessionId, { title: action.title, likelyReady: true });
+      // A mistakes round is built on the one wait from here on (app/mistakes/practice).
+      else if (action.kind === "mistakes") beginMistakesWait();
+      else setBusy(true);
+      return router.push(action.href);
     }
+    if (!quick5Input) return;
+    // Straight to the one wait (lib/session-wait.ts): no spinning button while it is made.
+    // Written ahead on view (pregen): the question's outline instead, then question 1.
+    const pregenKey = subjectPregenKey(quick5Input.workspaceId, quick5Input.title, quick5Input.topics);
+    startSubjectSession(router, quick5Input, { prepare: true, likelyReady: pregeneratedOnView(pregenKey) });
   };
   const pending = busy || !!starter.startingId;
 

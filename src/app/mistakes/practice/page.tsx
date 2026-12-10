@@ -5,7 +5,10 @@ import Link from "next/link";
 import { Suspense, useEffect, useRef, useState } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Button } from "@/components/ui/button";
-import { WaitScreen } from "@/components/ui/wait-screen";
+import { SessionWaitPage } from "@/components/session/session-wait";
+import { carryWait, sessionWaitKey } from "@/lib/session-wait";
+import { clearActiveWait, openingSession } from "@/lib/start-handoff";
+import { mistakesWaitKey, waitStorage } from "@/lib/pending-start";
 import { mistakesApi } from "@/lib/api/mistakes";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/mistakes";
@@ -16,7 +19,8 @@ type State = { kind: "building" } | { kind: "empty" } | { kind: "failed" };
  * "Practice my mistakes" deep link (end screen, Mistakes page, comeback
  * email): builds a short round from the open mistakes — one subject
  * (`?workspace=`), one finished session's (`?session=`), or the subject with
- * most — and opens it in the session player.
+ * most — and opens it in the session player. The round is being built on
+ * the same one wait every start shows (lib/session-wait.ts).
  */
 function PracticeInner() {
   const { t } = useI18n();
@@ -27,6 +31,8 @@ function PracticeInner() {
   const [state, setState] = useState<State>({ kind: "building" });
   const [attempt, setAttempt] = useState(0);
   const started = useRef(-1);
+  // The tap that opened this already started the wait (Home, the end screen): its bar carries on here, then on the session.
+  const [waitKey] = useState(() => mistakesWaitKey());
 
   useEffect(() => {
     // Once per attempt (StrictMode runs effects twice; a second call would replace the first round).
@@ -35,18 +41,24 @@ function PracticeInner() {
     mistakesApi
       .startPractice({ workspaceId, sessionId })
       .then((r) => {
-        if (r.sessionId && r.workspaceId) router.replace(`/workspace/${r.workspaceId}/session/${r.sessionId}`);
-        else setState({ kind: "empty" });
+        if (r.sessionId && r.workspaceId) {
+          carryWait(waitStorage(), waitKey, sessionWaitKey(r.sessionId), Date.now());
+          openingSession(r.sessionId, { mistakes: true });
+          router.replace(`/workspace/${r.workspaceId}/session/${r.sessionId}`);
+        } else {
+          clearActiveWait(waitKey);
+          setState({ kind: "empty" });
+        }
       })
-      .catch(() => setState({ kind: "failed" }));
-  }, [attempt, workspaceId, sessionId, router]);
+      .catch(() => {
+        clearActiveWait(waitKey);
+        setState({ kind: "failed" });
+      });
+  }, [attempt, workspaceId, sessionId, router, waitKey]);
 
   if (state.kind === "building") {
-    return (
-      <main className="mx-auto flex min-h-[70vh] w-full max-w-md flex-col items-center justify-center px-6">
-        <WaitScreen pose="book" title={t("mistakes.building").replace(/…$/, "")} />
-      </main>
-    );
+    // The one wait (lib/session-wait.ts), the same screen the session page shows while it opens.
+    return <SessionWaitPage waitKey={waitKey} info={{ mistakes: true }} onClose={() => router.back()} />;
   }
 
   return (

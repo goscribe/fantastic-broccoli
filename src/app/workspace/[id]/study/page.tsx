@@ -8,8 +8,8 @@ import { useRef, useState } from "react";
 import { useParams, useRouter, useSearchParams } from "next/navigation";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWorkspace } from "@/lib/api/workspace";
+import { startSubjectSession } from "@/lib/start-session";
 import {
-  createStudySession,
   type CreateSessionInput,
   deleteStudySession,
   fetchStudySessions,
@@ -36,7 +36,6 @@ import "@/lib/i18n/workspace";
 import { Plus, Sparkles, ArrowRight } from "lucide-react";
 import { ListRowsSkeleton, Skeleton } from "@/components/ui/skeleton";
 import { EmptyScene } from "@/components/graphics/floating-decor";
-import { prepareStart } from "@/lib/start-step-client";
 
 function WorkspaceStudyPage() {
   const params = useParams();
@@ -71,19 +70,14 @@ function WorkspaceStudyPage() {
     queryKey: ["bank", workspaceId],
     queryFn: () => studySessionApi.listBank({ workspaceId }),
   });
-  const createSession = useMutation({
-    mutationFn: (input: CreateSessionInput) => createStudySession(input),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({
-        queryKey: ["study-sessions", workspaceId],
-      });
+  // Straight to the one wait (lib/session-wait.ts): no spinning button while the session is made.
+  const createSession = {
+    isPending: false,
+    mutate: (input: CreateSessionInput, prepare = false) => {
       setShowCreateWizard(false);
-      if (created) {
-        router.push(`/workspace/${workspaceId}/session/${created.id}`);
-      }
+      startSubjectSession(router, input, { prepare, after: () => void queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] }) });
     },
-    onError: (error) => toastError(error, t("ws.studyNow.startFailed")),
-  });
+  };
 
   const retrySession = useMutation({
     mutationFn: retryStudySession,
@@ -110,16 +104,18 @@ function WorkspaceStudyPage() {
   const materials = workspace?.materials ?? [];
   const openSession = (id: string) =>
     router.push(`/workspace/${workspaceId}/session/${id}`);
-  const startQuick5 = async () =>
+  const startQuick5 = () =>
     createSession.mutate(
-      await prepareStart({
+      {
         workspaceId,
         title: workspace?.title ?? t("ws.studyNow.quick5"),
         depth: "light" as const,
         durationMinutes: 5,
         quickStart: true,
-      }),
+      },
+      true,
     );
+
   const addYoutube = async (url: string) => {
     try {
       const result = await importYoutube(workspaceId, url);
