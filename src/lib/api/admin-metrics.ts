@@ -335,6 +335,19 @@ export interface WhyInactiveMetrics {
   comments: Array<{ answer: string | null; text: string; createdAt: Date }>;
 }
 
+/** admin.getFrustration: client frustration signals (rage/dead clicks, JS errors, long waits, quick backs, clipped content). */
+export type FrustrationDays = 7 | 14;
+export interface FrustrationReadout {
+  days: FrustrationDays;
+  from: Date;
+  to: Date;
+  bySignal: Array<{ signal: string; events: number; users: number }>;
+  byRoute: Array<{ signal: string; route: string; events: number; users: number }>;
+  topSelectors: Array<{ signal: string; route: string; selector: string; events: number; users: number }>;
+  topErrors: Array<{ msgHash: string; msg: string; events: number; users: number }>;
+  users: number;
+}
+
 const q = <T,>(path: string, days: MetricDays) => rpc<T>(`admin.${path}`, "query", { days });
 
 export const adminMetricsApi = {
@@ -351,6 +364,7 @@ export const adminMetricsApi = {
   firstScores: (days: MetricDays) => q<FirstScores>("getMetricsFirstScores", days),
   deletions: (days: MetricDays) => q<DeletionReasons>("getMetricsDeletions", days),
   whyInactive: (days: MetricDays) => q<WhyInactiveMetrics>("getMetricsWhyInactive", days),
+  frustration: (days: FrustrationDays) => rpc<FrustrationReadout>("admin.getFrustration", "query", { days }),
   users: (input: { list: MetricUserList; key: string; days: MetricDays; missed?: boolean }) =>
     rpc<MetricUsers>("admin.getMetricUsers", "query", input),
 };

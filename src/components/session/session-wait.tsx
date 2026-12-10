@@ -85,7 +85,7 @@ export function SessionWait({
 export function SessionWaitFrame({ onClose, children }: { onClose?: () => void; children: React.ReactNode }) {
   const { t } = useI18n();
   return (
-    <div className="flex h-dvh min-h-0 w-full flex-1 flex-col overflow-hidden bg-background" aria-busy="true" data-session-wait>
+    <div className="flex h-dvh min-h-0 w-full flex-1 flex-col overflow-hidden bg-background" aria-busy="true" data-session-wait data-wait="session">
       {/* The session page's own top bar and column (page.tsx, new UI), so nothing moves when it takes over. */}
       <div className="shrink-0 border-b border-border bg-background px-4 pt-[env(safe-area-inset-top)] sm:px-10">
         <div className="mx-auto flex h-[calc(3.5rem-1px)] w-full max-w-2xl items-center gap-1.5">
