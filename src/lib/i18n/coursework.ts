@@ -3,7 +3,7 @@
 // back to these strings (i18n.tsx `translate`). `{n}`, `{m}`, `{name}`,
 // `{title}`, `{a}`, `{b}` are replaced by the caller.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "cw.nav": "Coursework",

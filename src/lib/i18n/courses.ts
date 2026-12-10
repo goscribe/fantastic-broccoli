@@ -2,7 +2,7 @@
 // progress on home and in a course subject). Course, unit and topic names
 // come from the catalog and stay in English. Imported for side effect.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "course.optPick": "Pick your course",

@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Study session player strings. Imported for side effect by the session
 // page and the components under src/components/session/.

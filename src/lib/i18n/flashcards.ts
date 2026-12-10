@@ -1,4 +1,5 @@
-import { registerTranslations, type TranslationKey } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
+import type { TranslationKey } from "@/lib/i18n";
 
 /**
  * Strings for the flashcards, shared, marketplace and export surfaces.

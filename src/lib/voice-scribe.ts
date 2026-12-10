@@ -6,6 +6,8 @@
  * would, so each activity's own onChange, drafts and marking keep working.
  */
 
+import { detectContentLanguage } from "./content-language";
+
 export type VoiceTarget = "notepad" | "answer";
 
 /** What the server sends back for one phrase. */
@@ -138,10 +140,16 @@ export function spokenCommand(transcript: string): "undo" | "newline" | null {
   return null;
 }
 
-/** BCP-47 tag for recognition: the device's own variant when it speaks the UI language (en-GB, not en-US). */
-export function recognitionLang(locale: string, deviceLanguages: readonly string[] = []): string {
-  const own = deviceLanguages.find((l) => l.toLowerCase().split("-")[0] === locale.toLowerCase());
-  return own ?? locale;
+/**
+ * BCP-47 tag for recognition: the language the on-screen question is written
+ * in when it is clearly one language (French notes with an English UI are
+ * answered in French), else the UI language; the device's own variant when it
+ * has one (en-GB, not en-US).
+ */
+export function recognitionLang(locale: string, deviceLanguages: readonly string[] = [], questionText = ""): string {
+  const lang = detectContentLanguage(questionText) ?? locale.toLowerCase().split("-")[0];
+  const own = deviceLanguages.find((l) => l.toLowerCase().split("-")[0] === lang);
+  return own ?? (lang === locale.toLowerCase().split("-")[0] ? locale : lang);
 }
 
 /* ------------------------- speech recognition ------------------------- */

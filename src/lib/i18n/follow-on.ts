@@ -1,7 +1,7 @@
 // Strings for a finished Quick 5 carrying on into its follow-on (lib/follow-on.ts).
 // Imported for side effect by the end screen.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "followOn.cta": "Keep going",

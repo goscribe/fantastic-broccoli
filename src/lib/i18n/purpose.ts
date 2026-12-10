@@ -3,7 +3,7 @@
 // streak freeze line. `{n}`, `{m}`, `{query}`, `{session}`, `{date}`, `{p}`
 // are replaced by the caller. Imported for side effect.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "purpose.skipActivity": "Skip this activity",

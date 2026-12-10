@@ -587,7 +587,12 @@ export function VoiceScribe({
   const startListening = () => {
     const l = speechSupported()
       ? listen({
-          lang: recognitionLang(locale, typeof navigator === "undefined" ? [] : (navigator.languages ?? [])),
+          // The question's own language when it is clear (French notes, English UI), else the UI locale.
+          lang: recognitionLang(
+            locale,
+            typeof navigator === "undefined" ? [] : (navigator.languages ?? []),
+            questionContext(lastFocused.current ?? null, scope.current),
+          ),
           onPhrase: (text) => handlers.current.handlePhrase(text),
           onInterim: (text) => handlers.current.onInterim(text),
           onError: (reason) => toast.error(t(reason === "denied" ? "voice.denied" : "voice.failed"), { id: "voice-error" }),

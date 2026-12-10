@@ -2,7 +2,7 @@
 // the plan row and cancelling). Imported for side effect by the settings page.
 // Placeholders like {name}, {plan} and {count} are substituted by the caller.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "set.subtitle": "Your name, language, reminders and plan.",

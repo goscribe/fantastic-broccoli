@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // The one wait from a start to the first question (src/components/session/session-wait.tsx,
 // src/lib/session-wait.ts). A Quick 5's line is "quick5Wait.writing" (quick5-confidence.ts);

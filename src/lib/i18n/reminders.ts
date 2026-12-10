@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Study-time reminders: the end-screen ask ("When do you want to study
 // tomorrow?", then "Get the reminder as a notification" before the browser's

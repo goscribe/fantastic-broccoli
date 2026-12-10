@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Day-0 habit nudges (end-of-session "one more small step": flashcards from
 // the same notes, a one-tap Copilot question) and the lighter worksheet

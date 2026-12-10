@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Exam import (/planner: from Google Calendar, an .ics file or any timetable
 // file). `{n}`, `{day}`, `{title}`… are replaced by the caller.

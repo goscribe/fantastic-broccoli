@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Finishable written work: answer-length guides, help (hint, first step),
 // per-part checking, model answers, and the short comprehension check.

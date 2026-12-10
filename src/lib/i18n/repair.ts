@@ -1,7 +1,7 @@
 // Strings for the broken-content "Fix it" popup. Imported for side effect by
 // the components that use these keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "repair.diagramBroken": "This diagram couldn't be drawn.",

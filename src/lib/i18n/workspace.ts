@@ -1,7 +1,7 @@
 // Workspace-surface strings (tabs, study, bank, recall, materials, dialogs).
 // Imported for side effect by the components that use the "ws." keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   // Shell

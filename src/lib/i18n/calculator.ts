@@ -3,7 +3,7 @@
 // The calculator's own strings are in calculator-panel.ts, loaded with it.
 // Other locales fall back to English.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 registerTranslations(
   {

@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Long-answer questions (src/components/session/long-answer-activity.tsx). Imported for side effect.
 const en = {

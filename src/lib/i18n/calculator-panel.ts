@@ -2,7 +2,7 @@
 // (lazy-loaded) components. Other locales fall back to English. The
 // engine's error messages live with it, in src/lib/calculator/engine.ts.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 import "./calculator";
 
 registerTranslations(

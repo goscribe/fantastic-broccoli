@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // A Quick 5's wait screen (src/app/workspace/[id]/session/[sessionId]/page.tsx),
 // its confidence question when it is switched on (src/components/session/wait-confidence.tsx,
