@@ -35,6 +35,22 @@ export interface ContentRepairScope {
 
 const ContentRepairContext = createContext<ContentRepairScope | null>(null);
 
+/**
+ * True while the content inside is still arriving (a streaming chat reply).
+ * Half-arrived LaTeX or mermaid is not broken, just early: it is drawn as
+ * best it can be and never reported (lib/render-report.ts). When the reply
+ * is final the blocks re-check and only real defects are reported.
+ */
+const StreamingContext = createContext(false);
+
+export function StreamingContent({ streaming, children }: { streaming: boolean; children: React.ReactNode }) {
+  return <StreamingContext.Provider value={streaming}>{children}</StreamingContext.Provider>;
+}
+
+export function useContentStreaming(): boolean {
+  return useContext(StreamingContext);
+}
+
 export function ContentRepairProvider({
   scope,
   children,
@@ -111,24 +127,31 @@ export function BrokenBlock({
   const [open, setOpen] = useState(false);
   const [showSource, setShowSource] = useState(false);
 
-  // Widgets report their own script errors from the iframe harness.
+  const streaming = useContentStreaming();
+
+  // Widgets report their own script errors from the iframe harness. Nothing
+  // is reported while the text is still streaming in.
   useEffect(() => {
     if (kind === "widget") return;
-    reportRenderIssue({
-      surface: "markdown",
-      kind,
-      detail: error ?? `${kind} block failed to render`,
-      snippet: source,
-      workspaceId: scope?.workspaceId,
-    });
-  }, [kind, source, error, scope?.workspaceId]);
+    reportRenderIssue(
+      {
+        surface: "markdown",
+        kind,
+        detail: error ?? `${kind} block failed to render`,
+        snippet: source,
+        workspaceId: scope?.workspaceId,
+      },
+      { streaming },
+    );
+  }, [kind, source, error, scope?.workspaceId, streaming]);
 
   const fixed = repair?.of === source ? repair.fixed : null;
   if (fixed !== null && fixed !== source && renderFixed)
     return <>{renderFixed(fixed)}</>;
 
   const canFix = !!scope;
-  if (!canFix && fallback !== undefined) return <>{fallback}</>;
+  // Still streaming: draw what there is (KaTeX's own error-tolerant render), no "broken" notice yet.
+  if ((streaming || !canFix) && fallback !== undefined) return <>{fallback}</>;
 
   return (
     <span

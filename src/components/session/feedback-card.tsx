@@ -5,11 +5,13 @@ import { useCountUp } from "@/lib/use-count-up";
 import { MarkBadge } from "@/components/session/play-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { MARK_STYLE, type MarkTone } from "@/lib/mark-display";
 import "@/app/design/design.css";
 
 /** Floating result card shown under an answered question (redesign): cheering cat + points on a correct answer. */
 export function FeedbackCard({
   ok,
+  tone: toneProp,
   title,
   message,
   primary,
@@ -21,6 +23,8 @@ export function FeedbackCard({
   aside,
 }: {
   ok: boolean;
+  /** Part marks: amber, a "some marks" glyph, no points burst. Defaults to ok ? correct : wrong. */
+  tone?: MarkTone;
   title: string;
   message?: React.ReactNode;
   primary: string;
@@ -33,6 +37,7 @@ export function FeedbackCard({
   /** A quiet text action beside the button (e.g. "Why?"), not a second button. */
   aside?: { label: string; onClick: () => void };
 }) {
+  const tone: MarkTone = toneProp ?? (ok ? "correct" : "wrong");
   const xpShown = useCountUp(ok ? xp : 0, 600);
   return (
     <div className="relative pb-2 pt-3">
@@ -43,9 +48,9 @@ export function FeedbackCard({
           className={cn("pointer-events-none absolute right-0 top-0 h-[58px] sm:h-[76px]", ok && "cat-cheer")}
         />
         <div className="relative flex items-center gap-3 pr-16 sm:pr-20">
-          <MarkBadge ok={ok} />
+          <MarkBadge ok={ok} tone={tone} />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
-            <span className={cn("text-[20px] font-extrabold", ok ? "text-emerald-800" : "text-rose-800")}>{title}</span>
+            <span className={cn("text-[20px] font-extrabold", MARK_STYLE[tone].text)}>{title}</span>
             {ok && (
               <span className="text-small font-extrabold tabular-nums text-emerald-800/80">+{xpShown} pts</span>
             )}

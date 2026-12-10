@@ -240,6 +240,12 @@ function handleProc(path, input) {
       // ADMIN=1 signs the demo user in as a System Admin so /admin renders.
       if (process.env.ADMIN === "1") return { user: { ...user, role: { name: "System Admin" } } };
       return { user };
+    case "rating.getPrompt":
+      // RATING=1 shows the monthly rating card (bottom right) so the overflow audit sees it over the page.
+      return { due: process.env.RATING === "1" };
+    case "reminders.get":
+    case "reminders.setStudyTime":
+      return { studyReminderMinute: input && "minute" in input ? input.minute : 7 * 60, pushAvailable: true, timezone: "UTC" };
     case "admin.getTrends":
       return trendsFixture(input?.range);
     case "admin.generationEvalSummary":
@@ -620,14 +626,68 @@ function handleProc(path, input) {
       if (process.env.STATS_FAIL) throw new Error("stats unavailable");
       if (process.env.STATS_NULL) return null;
       return { artifacts: 2345, activities: 512, countries: 23, minutes: 8900 };
+    // Pages the layout audit (e2e/overflow) visits. Synthetic data only.
+    case "home.summary": {
+      const subj = (id, title, family, done, total) => ({ id, title, folderId: null, subjectFamily: family, createdAt: "2026-01-10T09:00:00.000Z", lastActivityAt: "2026-03-03T18:00:00.000Z", materialCount: 3, sessionsTotal: total, sessionsDone: done, next: { sessionId: "ses-1", title: "Quiz: Hess's law", generating: false } });
+      return {
+        version: 1,
+        action: { kind: "continue", workspaceId: "ws-1", subject: "Chemistry HL", sessionId: "ses-1", title: "Quiz: Hess's law", activityTitle: "Enthalpy cycles", quick: false, minutes: 12, href: "/workspace/ws-1/session/ses-1" },
+        subjects: [subj("ws-1", "Chemistry HL", "science", 3, 8), subj("ws-2", "History of the Twentieth Century: Authoritarian States and the Cold War", "humanities", 1, 5)],
+        due: { mistakes: 3, questions: 5, cards: 12, questionsWorkspaceId: "ws-1" },
+        streak: { current: 4, todayDone: false },
+        nextExam: { id: "ex-1", title: "Paper 1", subject: "Chemistry HL", date: "2026-05-04", daysLeft: 61 },
+      };
+    }
+    case "notifications.unreadCount":
+      return 0;
+    case "notifications.list":
+      return [];
+    case "streak.get":
+      return { current: 4, longest: 9, goalMin: 20, todayMinutes: 12, todayDone: false, todayGoalMet: false, freezes: 1, week: [] };
+    case "rewards.get":
+      return { balance: 120, earned: 160, spent: 40, freezes: 1, maxFreezes: 2, owned: [], theme: null, outfit: null, catalog: [] };
+    case "payment.getPlanCaps":
+      return { paid: false, caps: {}, used: {}, trialDays: 0, trialEndsAt: null, completedSessions: 3 };
+    case "course.mine":
+    case "proficiency.list":
+    case "publicNotes.courses":
+    case "coursework.documents":
+    case "coursework.rubrics":
+      return [];
+    case "coursework.status":
+      return { tier: "free", allowed: true, reason: null, limit: 2, period: "month", usedThisMonth: 0, remainingThisMonth: 2, usedToday: 0, remainingToday: 2, resetsAt: new Date("2026-04-01T00:00:00Z").toISOString(), timezone: "UTC", access: true, creditsLeft: 0, useCredit: false, ultraAvailable: false, ultraPlanId: null };
+    case "myNotes.list":
+      return { notes: [], max: 50 };
+    case "mistakes.summary":
+      return {
+        counts: { NEVER_CORRECTED: 2, CORRECTED: 1, STILL_INCORRECT: 1 },
+        open: 3, total: 4, practiceMinutes: 4,
+        subjects: [{ workspaceId: "ws-1", title: "Chemistry HL", open: 3, total: 4 }],
+      };
+    case "mistakes.list": {
+      const base = { yourAnswer: "Exothermic", rightAnswer: "Endothermic", explanation: "Bond breaking absorbs energy, so ΔH is positive.", detail: {}, wrongCount: 2, lastWrongAt: "2026-03-02T09:00:00.000Z", correctedAt: null, workspaceId: "ws-1", workspaceTitle: "Chemistry HL", session: null, courseTopic: null, note: null, hasNote: false };
+      return {
+        items: [
+          { ...base, id: "m1", kind: "mcq", state: "NEVER_CORRECTED", label: "Energetics", prompt: "Is breaking the O=O bond exothermic or endothermic?" },
+          { ...base, id: "m2", kind: "part", state: "STILL_INCORRECT", label: "Hess's law and enthalpy cycles for combustion of long-chain alkanes", prompt: "Use Hess's law to calculate the standard enthalpy change of formation of ethanol from the enthalpies of combustion given in the data booklet, showing every step of the cycle.", yourAnswer: "-235 kJ mol⁻¹", rightAnswer: "-277 kJ mol⁻¹", detail: { achieved: 1, total: 3 } },
+          { ...base, id: "m3", kind: "card", state: "NEVER_CORRECTED", label: "Kinetics", prompt: "Define activation energy.", yourAnswer: "The energy released", rightAnswer: "The minimum energy colliding particles need to react" },
+          { ...base, id: "m4", kind: "mcq", state: "CORRECTED", label: "Bonding", prompt: "Which molecule is polar: CO₂ or H₂O?", yourAnswer: "CO₂", rightAnswer: "H₂O", correctedAt: "2026-03-03T09:00:00.000Z" },
+        ],
+        nextCursor: null,
+      };
+    }
     default:
+      // Set MOCK_LOG_MISSING=1 to list procedures with no fixture.
+      if (process.env.MOCK_LOG_MISSING) console.log(`[mock] no fixture: ${path}`);
       return null; // generic fallback
   }
 }
 
 const server = http.createServer((req, res) => {
   const url = new URL(req.url, "http://x");
-  res.setHeader("Access-Control-Allow-Origin", "http://localhost:3000");
+  // Any localhost port (the overflow audit runs the app on its own port).
+  const origin = req.headers.origin;
+  res.setHeader("Access-Control-Allow-Origin", origin && /^http:\/\/(localhost|127\.0\.0\.1):\d+$/.test(origin) ? origin : "http://localhost:3000");
   res.setHeader("Access-Control-Allow-Credentials", "true");
   res.setHeader("Access-Control-Allow-Headers", "content-type");
   res.setHeader("Access-Control-Allow-Methods", "GET,POST,PUT,OPTIONS");
@@ -735,4 +795,5 @@ const server = http.createServer((req, res) => {
   res.end("not found");
 });
 
-server.listen(4600, () => console.log("mock trpc on 4600"));
+const PORT = Number(process.env.MOCK_PORT || 4600);
+server.listen(PORT, () => console.log(`mock trpc on ${PORT}`));

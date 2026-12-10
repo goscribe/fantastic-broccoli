@@ -480,7 +480,7 @@ export function SessionPrecheck({
                     className={cn(
                       HERO_KEY,
                       isCorrect
-                        ? "bg-accent text-white"
+                        ? "bg-emerald-600 text-white"
                         : wrong
                           ? "bg-rose text-white"
                           : isPicked
@@ -491,7 +491,7 @@ export function SessionPrecheck({
                     {isCorrect ? <Check className="size-4" strokeWidth={3} /> : wrong ? <X className="size-4" strokeWidth={3} /> : i + 1}
                   </span>
                 )}
-                {!hero && isCorrect && <Check className="h-3.5 w-3.5 shrink-0 text-accent" />}
+                {!hero && isCorrect && <Check className="h-3.5 w-3.5 shrink-0 text-emerald-600" />}
                 {!hero && wrong && <X className="h-3.5 w-3.5 shrink-0 text-rose" />}
                 <span className="min-w-0 flex-1">
                   <McqOptionBody text={option} figures={item.figures} />
@@ -508,12 +508,12 @@ export function SessionPrecheck({
           className={cn(
             "animate-fade-up flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between",
             hero ? "mt-3 rounded-[var(--r-control)] px-3.5 py-2.5" : "mt-2.5 rounded-xl px-3 py-2",
-            result.correct ? "bg-accent-soft/70" : "bg-rose-500/8",
+            result.correct ? "bg-emerald-50" : "bg-rose-500/8",
           )}
           aria-live="polite"
         >
           <div className={cn("min-w-0 flex-1 text-muted-foreground", hero ? "text-small" : "text-xs")}>
-            <p className={cn("mb-0.5 font-bold", hero && "text-ui", result.correct ? "text-accent" : "text-rose-600 [html.dark:not(.new-ui)_&]:text-rose-300")}>
+            <p className={cn("mb-0.5 font-bold", hero && "text-ui", result.correct ? "text-emerald-800 [html.dark:not(.new-ui)_&]:text-emerald-300" : "text-rose-600 [html.dark:not(.new-ui)_&]:text-rose-300")}>
               {result.correct ? t("prof.correct") : t("prof.notQuite")}
             </p>
             {result.explanation && <MarkdownText text={result.explanation} />}

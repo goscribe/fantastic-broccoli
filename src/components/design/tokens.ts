@@ -10,6 +10,7 @@ export const T = {
   text3: "#8a8a96",
   red: "#dc2626",
   green: "#16a34a",
+  amber: "#f59e0b",
   orange: "#f0994c",
   blue: "#3b82f6",
   sky: "#0ea5e9",

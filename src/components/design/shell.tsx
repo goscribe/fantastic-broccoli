@@ -19,7 +19,7 @@ const COURSES = [
 
 export function Sidebar({ active = "Learn" }: { active?: string }) {
   return (
-    <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-white px-3 py-5">
+    <aside className="flex h-full w-[232px] shrink-0 flex-col border-r border-border bg-white px-3 py-5 max-md:hidden">
       <Link href="/design" className="mb-5 flex items-center gap-2.5 px-2">
         <Image src="/brand/scribe-hp-head.svg" alt="Scribe" width={28} height={28} />
         <span className="text-[17px] font-bold tracking-tight">Scribe</span>
@@ -54,9 +54,9 @@ export function Sidebar({ active = "Learn" }: { active?: string }) {
 
 export function TopBar() {
   return (
-    <header className="flex h-[72px] items-center gap-3 px-8">
-      <label className="flex h-10 w-[300px] items-center gap-2.5 rounded-xl bg-muted px-3.5 text-[13.5px] text-faint"><Search className="size-4" />Search notes, sessions, cards…</label>
-      <div className="ml-auto flex items-center gap-2.5">
+    <header className="flex h-[72px] items-center gap-3 px-4 sm:px-8">
+      <label className="flex h-10 min-w-0 w-[300px] shrink items-center gap-2.5 rounded-xl bg-muted px-3.5 text-[13.5px] text-faint"><Search className="size-4 shrink-0" /><span className="truncate max-sm:sr-only">Search notes, sessions, cards…</span></label>
+      <div className="ml-auto flex shrink-0 items-center gap-2.5">
         <button className="grid size-10 place-items-center rounded-xl text-foreground/60 hover:bg-muted"><Bell className="size-[18px]" /></button>
         <span className="flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-[14px] font-semibold"><FlameIcon size={22} />12</span>
         <span className="flex h-10 items-center gap-1.5 rounded-xl border border-border bg-white px-3 text-[14px] font-semibold"><Sparkles className="size-[18px] text-accent" fill="currentColor" />1,240<span className="font-medium text-faint">XP</span></span>

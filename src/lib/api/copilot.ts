@@ -1,6 +1,7 @@
 import { api } from "./trpc-client";
 import { apiUrl } from "./config";
 import { rpc } from "./study-session";
+import { createRenderReporter, type RenderReportState } from "../render-report";
 
 /**
  * Data layer for the copilot chat, backed by the server's `copilot` tRPC
@@ -346,17 +347,13 @@ export interface RenderIssueReport {
   path?: string;
 }
 
-const reported = new Set<string>();
-
 /**
  * Tells the server a generated block rendered broken on this screen (raw
  * LaTeX left in a visualization, a widget script error, a block the
- * renderer rejected). Fire-and-forget; deduplicated per page load.
+ * renderer rejected). Fire-and-forget; deduplicated per page load. Nothing
+ * is sent while the content is still streaming (lib/render-report.ts).
  */
-export function reportRenderIssue(input: RenderIssueReport): void {
-  const key = `${input.surface}|${input.kind}|${input.snippet.slice(0, 400)}`;
-  if (reported.has(key)) return;
-  reported.add(key);
+const sendRenderIssue = createRenderReporter<RenderIssueReport>((input) => {
   const path =
     input.path ??
     (typeof window !== "undefined" ? window.location.pathname : undefined);
@@ -369,4 +366,8 @@ export function reportRenderIssue(input: RenderIssueReport): void {
     workspaceId,
     path: path?.slice(0, 300),
   }).catch(() => {});
+});
+
+export function reportRenderIssue(input: RenderIssueReport, state?: RenderReportState): void {
+  sendRenderIssue(input, state);
 }

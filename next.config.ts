@@ -1,6 +1,11 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  // The visual suite and overflow audit (e2e/) start a throwaway dev server:
+  // NEXT_DEV_FS_CACHE=0 keeps it from writing ~1 GB of Turbopack cache to .next.
+  experimental: {
+    turbopackFileSystemCacheForDev: process.env.NEXT_DEV_FS_CACHE !== "0",
+  },
   // Crawlers get <title>, description, canonical and robots in the initial
   // <head> instead of streamed into <body>: Next's default HTML-limited bot
   // list, plus Googlebot (the public /notes pages depend on canonical + noindex).

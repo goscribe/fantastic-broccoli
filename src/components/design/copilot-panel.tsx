@@ -25,7 +25,7 @@ export function CopilotPanel({ messages = [], defaultWidth = 380, defaultOpen = 
 
   if (!open) {
     return (
-      <aside className="flex w-14 shrink-0 flex-col items-center gap-3.5 border-l border-border pt-5">
+      <aside className="flex w-14 shrink-0 flex-col items-center gap-3.5 border-l border-border pt-5 max-md:hidden">
         <button onClick={() => setOpen(true)} className="grid size-8 place-items-center rounded-lg border border-border text-muted-foreground hover:bg-muted" aria-label="Open Copilot"><ChevronLeft className="size-4" /></button>
         <span className="grid size-9 place-items-center overflow-hidden rounded-full bg-accent-soft"><Image src="/design/cat3-wave.webp" alt="" width={352} height={400} className="cat-wiggle h-7 w-auto" /></span>
         <span className="text-[12px] font-semibold text-muted-foreground [writing-mode:vertical-rl]">Copilot</span>
@@ -35,7 +35,8 @@ export function CopilotPanel({ messages = [], defaultWidth = 380, defaultOpen = 
   }
 
   return (
-    <aside className="relative flex shrink-0 flex-col border-l border-border bg-white" style={{ width }}>
+    // Docked beside the question from md up; on a phone it would squeeze the question off the screen.
+    <aside className="relative flex shrink-0 flex-col border-l border-border bg-white max-md:hidden" style={{ width }}>
       <div onPointerDown={onPointerDown} onPointerMove={onPointerMove} onPointerUp={onPointerUp} className="absolute inset-y-0 -left-[7px] flex w-[14px] cursor-col-resize items-center justify-center" aria-label="Resize Copilot"><span className="h-11 w-1 rounded-sm bg-border" /></div>
       <div className="flex items-center gap-2.5 border-b border-border py-3.5 pl-[22px] pr-[18px]">
         <div className="text-[14px] font-bold">Copilot</div>
@@ -56,7 +57,7 @@ export function CopilotPanel({ messages = [], defaultWidth = 380, defaultOpen = 
           <p className="text-[12.5px] leading-relaxed text-faint">I can see what you&apos;re working on and your notes. One chat for the whole session.</p>
         </div>
       )}
-      <div className="flex gap-1.5 overflow-hidden pb-2 pl-[22px] pr-[18px]">
+      <div className="flex flex-wrap gap-1.5 pb-2 pl-[22px] pr-[18px]">
         {["Give me a hint", "Explain the concept", "Show a worked example"].map((c) => <button key={c} className="whitespace-nowrap rounded-full border border-border px-2.5 py-1.5 text-[12px] font-medium text-muted-foreground hover:bg-muted">{c}</button>)}
       </div>
       <div className="pb-4 pl-[22px] pr-[18px]">

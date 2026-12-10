@@ -40,6 +40,7 @@ export function StudyTimePicker({
   presetsOnly = false,
   disabled = false,
   label,
+  wide = false,
 }: {
   value: number | null;
   onChange: (minute: number) => void;
@@ -50,6 +51,8 @@ export function StudyTimePicker({
   disabled?: boolean;
   /** The question the chips answer, for screen readers (default: "When do you usually study?"). */
   label?: string;
+  /** Fill a wide container: the four times in one row from md up (Settings), instead of a 2×2 block. */
+  wide?: boolean;
 }) {
   const { t, locale } = useI18n();
   const id = useId();
@@ -59,7 +62,7 @@ export function StudyTimePicker({
 
   return (
     <div className={className}>
-      <div role="radiogroup" aria-label={label ?? t("remind.studyTitle")} className="grid grid-cols-2 gap-2.5">
+      <div role="radiogroup" aria-label={label ?? t("remind.studyTitle")} className={cn("grid grid-cols-2 gap-2.5", wide && "md:grid-cols-4")}>
         {STUDY_TIME_PRESET_ORDER.map((p) => {
           const minute = STUDY_TIME_PRESETS[p];
           const selected = !custom && preset === p;
@@ -107,7 +110,9 @@ export function StudyTimePicker({
       {!presetsOnly && (
         <div
           className={cn(
-            "mt-2.5 flex min-h-[56px] items-center gap-3 rounded-2xl border py-2 pl-2 pr-3.5 transition-colors",
+            // relative: contains the sr-only label below (absolute), which
+            // otherwise lands against the page and makes it scroll past the shell.
+            "relative mt-2.5 flex min-h-[56px] items-center gap-3 rounded-2xl border py-2 pl-2 pr-3.5 transition-colors",
             custom ? "border-accent bg-accent-soft shadow-[0_0_0_1px_var(--accent)]" : "border-border bg-card",
           )}
         >

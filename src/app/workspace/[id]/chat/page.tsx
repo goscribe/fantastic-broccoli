@@ -55,6 +55,7 @@ import {
 import { HtmlWidget } from "@/components/interactive/html-widget";
 import { WorkspaceShell } from "@/components/workspace/workspace-shell";
 import { MarkdownText } from "@/components/ui/markdown-text";
+import { StreamingContent } from "@/components/content/content-repair";
 import { Skeleton } from "@/components/ui/skeleton";
 import { emitTreeChanged } from "@/lib/tree-events";
 import { useI18n } from "@/lib/i18n";
@@ -842,7 +843,10 @@ function WorkspaceChatPage() {
                   </div>
                 )}
                 {m.role === "bot" && m.text ? (
-                  <MarkdownText text={m.text} />
+                  // The last reply is still arriving while busy: no render reports for half-written math.
+                  <StreamingContent streaming={busy && i === messages.length - 1}>
+                    <MarkdownText text={m.text} />
+                  </StreamingContent>
                 ) : null}
                 {m.role !== "bot" && m.text}
                 {!m.text && m.role === "bot" && (

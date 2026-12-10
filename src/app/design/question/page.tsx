@@ -23,11 +23,11 @@ export default async function QuestionPreview({ searchParams }: { searchParams: 
   switch (type) {
     case "text":
       return frame({ tag: "Worksheet · Osmosis · Text · 6 marks", qi: 5, qn: 7, question: "Explain, using water potential, why a red blood cell shrinks in 0.3 M NaCl. [6]",
-        bottom: fb ? <FeedbackCard ok title="4 of 6 marks" message="M5 and M6 missing: name the solution (hypertonic) and quote Ψ = Ψs + Ψp. Hover a highlight to see which point it earned." secondary="Improve answer" primary="Continue" /> : actions("Mark my answer"),
+        bottom: fb ? <FeedbackCard tone="partial" title="4 of 6 marks" message="M5 and M6 missing: name the solution (hypertonic) and quote Ψ = Ψs + Ψp. Hover a highlight to see which point it earned." secondary="Improve answer" primary="Continue" /> : actions("Mark my answer"),
         children: <div className="flex flex-col gap-4"><AnswerBox marked={fb} showTip={tip === "1"} />{fb ? <div className="grid grid-cols-[1fr_1.4fr] gap-3"><ScoreCard num={4} den={6} title="Good answer" sub="2 marks missing · see below" /><Markscheme /></div> : <SideHint title="Markscheme · 6 marks" open={hint}>Cover: definition, units, direction of movement, effect on the cell, correct term for the solution.<div className="mt-3 flex flex-wrap gap-1.5">{["Define", "Direction", "Effect", "Term"].map((c) => <span key={c} className="rounded-[7px] border border-border bg-white px-2 py-1 text-[12px] font-semibold text-muted-foreground">{c}</span>)}</div></SideHint>}</div> });
     case "sketch":
       return frame({ tag: "Worksheet · Osmosis · Sketch", qi: 6, qn: 7, question: "Sketch a red blood cell before and after it is placed in 0.3 M NaCl. Show the direction of water movement.",
-        bottom: fb ? <FeedbackCard ok title="3 of 4 features" message="Your shrunken cell and arrows match; add an H₂O label to the arrows." secondary="Keep drawing" primary="Continue" /> : actions("Submit drawing"),
+        bottom: fb ? <FeedbackCard tone="partial" title="3 of 4 features" message="Your shrunken cell and arrows match; add an H₂O label to the arrows." secondary="Keep drawing" primary="Continue" /> : actions("Submit drawing"),
         children: <div className="flex flex-col gap-4"><div><Sketch overlay={fb} /><DrawToolbar /></div>{fb ? <div className="grid grid-cols-[1fr_1.4fr] gap-3"><ScoreCard num={3} den={4} title="Nearly there" sub="Compared with the model answer" /><Checklist items={[["Cell smaller after", true], ["Water arrows point outwards", true], ["Membrane intact", true], ["Label the direction of H₂O", false]]} /></div> : <SideHint title="What we check" open={hint}><ol className="flex flex-col gap-1.5">{["Cell drawn smaller after", "Arrows show water leaving", "Membrane stays intact (animal cell)", "Labels: H₂O direction"].map((c, i) => <li key={c} className="flex gap-2"><span className="font-bold text-accent">{i + 1}</span>{c}</li>)}</ol><p className="mt-3 text-[12px] text-faint">Draw with mouse, finger or stylus. Photo of paper also works.</p></SideHint>}</div> });
     case "numeric":
       return frame({ tag: "Worksheet · Osmosis · Numeric · 2 marks", qi: 2, qn: 7, question: "A potato cylinder's mass changes from 2.40 g to 2.13 g in 0.5 M sucrose. Calculate the percentage change in mass. [2]",
@@ -39,15 +39,15 @@ export default async function QuestionPreview({ searchParams }: { searchParams: 
         children: <TrueFalseBody marked={fb} hint={hint} /> });
     case "matching":
       return frame({ tag: "Worksheet · Osmosis · Matching · 4 marks", qi: 3, qn: 7, question: "Match each solution to what happens to an animal cell placed in it.",
-        bottom: fb ? <FeedbackCard ok title="3 of 4 matched" message="Isotonic ↔ no net change was swapped with hypotonic. Everything else is right." secondary="Fix the mismatch" primary="Continue" /> : actions("Check matches"),
+        bottom: fb ? <FeedbackCard tone="partial" title="3 of 4 matched" message="Isotonic ↔ no net change was swapped with hypotonic. Everything else is right." secondary="Fix the mismatch" primary="Continue" /> : actions("Check matches"),
         children: <MatchingBody marked={fb} hint={hint} /> });
     case "cloze":
       return frame({ tag: "Cloze · 3.2 Transport · Fill in the blank", qi: 2, qn: 6, question: "Complete the passage from your notes.",
-        bottom: fb ? <FeedbackCard ok title="5 of 6 blanks" message="“permeable” was “selectively permeable” in your notes — the qualifier is the mark." secondary="Review blanks" primary="Continue" /> : actions("Check blanks"),
+        bottom: fb ? <FeedbackCard tone="partial" title="5 of 6 blanks" message="“permeable” was “selectively permeable” in your notes — the qualifier is the mark." secondary="Review blanks" primary="Continue" /> : actions("Check blanks"),
         children: <ClozeBody marked={fb} hint={hint} /> });
     case "summary":
       return frame({ tag: "Comprehension check · 3.2 Transport · Summary", qi: 7, qn: 9, question: "In 2–3 sentences, summarise how substances cross a membrane and what decides which route they take.",
-        bottom: fb ? <FeedbackCard ok title="Covers 3 of 4 ideas" message="You named the routes and the role of size/polarity; add the energy distinction (passive vs active)." secondary="Add a sentence" primary="Continue" /> : actions("Check summary"),
+        bottom: fb ? <FeedbackCard tone="partial" title="Covers 3 of 4 ideas" message="You named the routes and the role of size/polarity; add the energy distinction (passive vs active)." secondary="Add a sentence" primary="Continue" /> : actions("Check summary"),
         children: <SummaryBody marked={fb} hint={hint} /> });
     case "explain":
       return frame({ tag: "Explain aloud · 3.2 Transport", qi: 8, qn: 9, question: "Explain to a Year 9 student why a red blood cell bursts in pure water. Speak for about 45 seconds.",

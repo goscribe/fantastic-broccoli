@@ -55,6 +55,7 @@ import type {
   CopilotVisualization,
 } from "@/lib/api/copilot";
 import { InlineMarkdown, MarkdownText } from "@/components/ui/markdown-text";
+import { StreamingContent } from "@/components/content/content-repair";
 import {
   MAX_HINTS,
   chipsFor,
@@ -1085,7 +1086,9 @@ function ReplyBubbles({ part, hint, check, animate }: { part: TextPart; hint?: n
               </p>
             )}
             {/* While streaming, the caret sits at the end of the last line (chat-caret, globals.css). */}
-            <MarkdownText text={chunk} className={cn("block space-y-2", last && !part.done && !part.status && "chat-caret")} />
+            <StreamingContent streaming={!part.done}>
+              <MarkdownText text={chunk} className={cn("block space-y-2", last && !part.done && !part.status && "chat-caret")} />
+            </StreamingContent>
             {last && !part.done && part.status && (
               <p className="mt-2 flex items-center gap-2 text-[13px] font-semibold text-muted-foreground" role="status">
                 <span className="size-1.5 shrink-0 rounded-full bg-accent animate-pulse-dot" aria-hidden />

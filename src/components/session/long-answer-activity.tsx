@@ -1,7 +1,7 @@
 "use client";
 
 import { useEffect, useRef, useState } from "react";
-import { ArrowRight, Check, ChevronDown, Loader2, Pause, Play, Timer, X } from "lucide-react";
+import { ArrowRight, ChevronDown, Loader2, Pause, Play, Timer } from "lucide-react";
 import type { PartMarking, WorksheetContent, WritingBrief } from "@/types";
 import { markWorksheetAnswer } from "@/lib/api/study";
 import { restoredDraft, useActivityDraft } from "@/lib/use-activity-draft";
@@ -9,7 +9,8 @@ import { toast } from "@/lib/toast";
 import { MarkdownText, MathText } from "@/components/ui/markdown-text";
 import { RichAnswerField } from "@/components/ui/rich-answer-field";
 import { hasAnswerBlocks } from "@/lib/rich-answer";
-import { PlayPrimary, playLink } from "@/components/session/play-ui";
+import { MarkIcon, PlayPrimary, playLink } from "@/components/session/play-ui";
+import { markLabel, markTone } from "@/lib/mark-display";
 import { wordCount } from "@/components/session/paper-parts";
 import { aimWords, answerSegments, groupPoints, needsReview, promptParts } from "@/lib/long-answer";
 import { useI18n } from "@/lib/i18n";
@@ -256,7 +257,7 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
           </div>
         </>
       ) : (
-        <Marked answer={answer} marking={marking} modelAnswer={part.answer} onContinue={onComplete} timing={timing} kept={timedMinutes > 0} />
+        <LongAnswerMarked answer={answer} marking={marking} modelAnswer={part.answer} onContinue={onComplete} timing={timing} kept={timedMinutes > 0} />
       )}
     </div>
   );
@@ -313,7 +314,7 @@ function TimerBar({ timer, now, minutes, onStart, onPause }: { timer: WritingTim
   );
 }
 
-function Marked({ answer, marking, modelAnswer, onContinue, timing, kept }: { answer: string; marking: PartMarking; modelAnswer?: string; onContinue: () => void; timing?: SubmittedTiming | null; kept?: boolean }) {
+export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, timing, kept }: { answer: string; marking: PartMarking; modelAnswer?: string; onContinue: () => void; timing?: SubmittedTiming | null; kept?: boolean }) {
   const { t } = useI18n();
   const { hit, missed } = groupPoints(marking);
   const segments = answerSegments(answer, marking.points);
@@ -321,8 +322,8 @@ function Marked({ answer, marking, modelAnswer, onContinue, timing, kept }: { an
   return (
     <div className="life-rise space-y-6" role="status">
       <div>
-        <p className="text-[28px] font-extrabold leading-none tabular-nums text-foreground" data-testid="laq-score">
-          {marking.achievedPoints}/{marking.totalPoints}
+        <p className="text-[28px] font-extrabold leading-none tabular-nums text-foreground" data-testid="laq-score" data-score-tone={markTone(marking.achievedPoints, marking.totalPoints)}>
+          {markLabel(marking.achievedPoints, marking.totalPoints)}
           <span className="ml-2 text-[16px] font-bold text-muted-foreground">{t("laq.marks")}</span>
         </p>
         {marking.summary && <p className="mt-2.5 text-read text-foreground">{marking.summary}</p>}
@@ -389,14 +390,12 @@ function Marked({ answer, marking, modelAnswer, onContinue, timing, kept }: { an
           <ul className="mt-2.5 space-y-3">
             {hit.map((p, i) => (
               <li key={i} className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-emerald-600 text-white">
-                  <Check className="size-3.5" strokeWidth={3.5} aria-hidden />
-                </span>
+                <MarkIcon tone="correct" className="mt-0.5" />
                 <div className="min-w-0 flex-1 text-ui">
                   <MarkdownText text={p.requirements} />
                   {p.quote && <p className="mt-1 text-ui italic text-muted-foreground">“{p.quote}”</p>}
                 </div>
-                <span className="shrink-0 text-small font-bold tabular-nums text-muted-foreground">{p.achievedPoints}/{p.point}</span>
+                <span className="shrink-0 text-small font-bold tabular-nums text-muted-foreground">{markLabel(p.achievedPoints, p.point)}</span>
               </li>
             ))}
           </ul>
@@ -411,15 +410,14 @@ function Marked({ answer, marking, modelAnswer, onContinue, timing, kept }: { an
           <ul className="mt-2.5 space-y-3">
             {missed.map((p, i) => (
               <li key={i} className="flex items-start gap-3">
-                <span className="mt-0.5 grid size-6 shrink-0 place-items-center rounded-full bg-rose-500 text-white">
-                  <X className="size-3.5" strokeWidth={3.5} aria-hidden />
-                </span>
+                {/* Part of a point (1 of 2) is amber, not a red cross beside a score that says marks were earned. */}
+                <MarkIcon tone={markTone(p.achievedPoints, p.point)} className="mt-0.5" />
                 <div className="min-w-0 flex-1 text-ui">
                   <MarkdownText text={p.requirements} />
                   {p.feedback && <p className="mt-1 text-ui text-muted-foreground"><MarkdownText text={p.feedback} /></p>}
                   {p.quote && p.achievedPoints > 0 && <p className="mt-1 text-ui italic text-muted-foreground">“{p.quote}”</p>}
                 </div>
-                <span className="shrink-0 text-small font-bold tabular-nums text-muted-foreground">{p.achievedPoints}/{p.point}</span>
+                <span className="shrink-0 text-small font-bold tabular-nums text-muted-foreground">{markLabel(p.achievedPoints, p.point)}</span>
               </li>
             ))}
           </ul>

@@ -7,6 +7,7 @@ import { SparkleBurst } from "@/components/graphics/sparkle-burst";
 import { Button } from "@/components/ui/button";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
+import { MARK_ICON_PATH, MARK_STYLE, type MarkTone } from "@/lib/mark-display";
 export { runOfRight } from "@/lib/session-result";
 import "@/lib/i18n/session";
 import "@/lib/i18n/finish";
@@ -78,14 +79,46 @@ export function RunBadge({ run, className }: { run: number; className?: string }
   );
 }
 
-/** The round badge that says right or wrong: the tick draws itself, the cross just appears. */
-export function MarkBadge({ ok, className }: { ok: boolean; className?: string }) {
+/**
+ * A small round mark beside a mark-scheme point, a quiz option or a cell:
+ * the tone decides the colour AND the glyph together (lib/mark-display.ts),
+ * so a red badge can never hold a tick and a part-earned point is amber.
+ */
+export function MarkIcon({ tone, size = "sm", className }: { tone: MarkTone; size?: "sm" | "md"; className?: string }) {
+  const style = MARK_STYLE[tone];
   return (
-    <span className={cn("relative grid size-10 shrink-0 place-items-center rounded-full text-white", ok ? "design-pop bg-emerald-600" : "bg-rose-600", className)}>
-      {ok && <SparkleBurst burst={1} />}
-      <svg viewBox="0 0 24 24" className={cn("size-6", ok && "play-tick")} fill="none" aria-hidden>
-        <path d={ok ? "M5 12.5l4.5 4.5L19 7.5" : "M7 7l10 10M17 7L7 17"} stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
-      </svg>
+    <span
+      data-mark-tone={tone}
+      data-mark-icon={style.icon}
+      className={cn("grid shrink-0 place-items-center rounded-full", size === "md" ? "size-8" : "size-6", style.badge, className)}
+    >
+      {style.icon !== "none" && (
+        <svg viewBox="0 0 24 24" className={size === "md" ? "size-5" : "size-3.5"} fill="none" aria-hidden>
+          <path d={MARK_ICON_PATH[style.icon]} stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
+      <span className="sr-only">{style.spoken}</span>
+    </span>
+  );
+}
+
+/** The round badge that says right or wrong (or, with `tone`, part right): the tick draws itself, the cross just appears. */
+export function MarkBadge({ ok, tone: toneProp, className }: { ok: boolean; tone?: MarkTone; className?: string }) {
+  const tone: MarkTone = toneProp ?? (ok ? "correct" : "wrong");
+  const style = MARK_STYLE[tone];
+  const right = tone === "correct";
+  return (
+    <span
+      data-mark-tone={tone}
+      data-mark-icon={style.icon}
+      className={cn("relative grid size-10 shrink-0 place-items-center rounded-full", style.badge, right && "design-pop", className)}
+    >
+      {right && <SparkleBurst burst={1} />}
+      {style.icon !== "none" && (
+        <svg viewBox="0 0 24 24" className={cn("size-6", right && "play-tick")} fill="none" aria-hidden>
+          <path d={MARK_ICON_PATH[style.icon]} stroke="currentColor" strokeWidth={3.5} strokeLinecap="round" strokeLinejoin="round" />
+        </svg>
+      )}
     </span>
   );
 }

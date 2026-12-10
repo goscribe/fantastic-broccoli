@@ -39,11 +39,12 @@ import "@/lib/i18n/voice";
 import { VoiceAnswerButton } from "@/components/session/voice-scribe";
 import "@/lib/i18n/written-work";
 import { cn } from "@/lib/utils";
-import { ItemDots, PlayPrimary, playField, playLink } from "@/components/session/play-ui";
+import { ItemDots, MarkIcon, PlayPrimary, playField, playLink } from "@/components/session/play-ui";
 import { LongAnswerActivity } from "@/components/session/long-answer-activity";
 import { ConjugationActivity } from "@/components/session/conjugation-activity";
 import { isLongAnswer } from "@/lib/long-answer";
-import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Loader2, PenLine, SkipForward, Undo2, X } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Loader2, Minus, PenLine, SkipForward, Undo2, X } from "lucide-react";
+import { MARK_STYLE, markLabel, markTone } from "@/lib/mark-display";
 
 interface WorksheetActivityProps {
   activityId: string;
@@ -436,9 +437,15 @@ function WorksheetQuestions({
                     <p className={newUi ? "pt-0.5 text-read font-semibold" : "text-ui"}>
                       <MarkdownText text={promptWithoutMarks(part.prompt, part.marks ?? 1)} />
                     </p>
-                    <span className={newUi ? "shrink-0 text-small font-bold tabular-nums text-muted-foreground" : "text-caption text-faint shrink-0 tabular-nums"}>
+                    <span
+                      data-part-score={isMarked ? markTone(marking.achievedPoints, marking.totalPoints) : undefined}
+                      className={cn(
+                        newUi ? "shrink-0 text-small font-bold tabular-nums" : "text-caption shrink-0 tabular-nums",
+                        isMarked ? MARK_STYLE[markTone(marking.achievedPoints, marking.totalPoints)].text : newUi ? "text-muted-foreground" : "text-faint",
+                      )}
+                    >
                       {isMarked
-                        ? `${marking.achievedPoints}/${marking.totalPoints}`
+                        ? markLabel(marking.achievedPoints, marking.totalPoints)
                         : `[${part.marks ?? 1}]`}
                     </span>
                   </div>
@@ -528,7 +535,7 @@ function WorksheetQuestions({
                                   : correct
                                     ? "bg-emerald-50 ring-2 ring-emerald-500 disabled:text-emerald-900"
                                     : partial
-                                      ? "bg-card ring-2 ring-[var(--edge)]"
+                                      ? MARK_STYLE.partial.field
                                       : "bg-rose-50 ring-2 ring-rose-400"),
                             )
                           : cn(
@@ -662,19 +669,19 @@ function WorksheetQuestions({
                     <div className="life-rise mt-4" role="status">
                       <p className="text-small font-extrabold text-foreground">
                         {t("session.markScheme")}
-                        <span className="ml-2 font-bold tabular-nums text-muted-foreground">
-                          {marking.achievedPoints}/{marking.totalPoints} {t("session.marks")}
+                        <span className={cn("ml-2 font-bold tabular-nums", MARK_STYLE[markTone(marking.achievedPoints, marking.totalPoints)].text)}>
+                          {markLabel(marking.achievedPoints, marking.totalPoints)} {t("session.marks")}
                         </span>
                       </p>
                       <ul className="mt-2 space-y-2.5">
                         {marking.points.map((point, j) => {
-                          const earned = point.achievedPoints >= point.point;
+                          // 1 of 2 on a point is amber, not a red cross beside marks that were earned.
+                          const tone = markTone(point.achievedPoints, point.point);
+                          const earned = tone === "correct";
                           return (
-                            <li key={j} className="flex items-start gap-3">
-                              <span className={cn("mt-0.5 grid size-6 shrink-0 place-items-center rounded-full text-white", earned ? "bg-emerald-600" : "bg-rose-500")}>
-                                {earned ? <Check className="size-3.5" strokeWidth={3.5} /> : <X className="size-3.5" strokeWidth={3.5} />}
-                                <span className="sr-only">{point.achievedPoints}/{point.point}</span>
-                              </span>
+                            <li key={j} className="flex items-start gap-3" data-mark-point={markLabel(point.achievedPoints, point.point)}>
+                              <MarkIcon tone={tone} className="mt-0.5" />
+                              <span className="sr-only">{markLabel(point.achievedPoints, point.point)}</span>
                               <div className="min-w-0 flex-1 text-ui">
                                 <MarkdownText text={point.requirements} />
                                 {/* Earned points say why too: error carried forward, or a unit to add. */}
@@ -714,7 +721,8 @@ function WorksheetQuestions({
                       </div>
                       <div className="divide-y divide-border bg-card">
                         {marking.points.map((point, j) => {
-                          const earned = point.achievedPoints >= point.point;
+                          const pointTone = markTone(point.achievedPoints, point.point);
+                          const earned = pointTone === "correct";
                           return (
                             <div key={j} className={newUi ? "px-4 py-3" : "px-3 py-2"}>
                               <div className="flex items-start gap-2.5">
@@ -723,7 +731,9 @@ function WorksheetQuestions({
                                     newUi ? "mt-0.5 shrink-0 h-6 rounded-md px-2 text-[11px] font-bold tabular-nums flex items-center" : "mt-0.5 shrink-0 h-4.5 rounded px-1.5 text-[10px] font-bold tabular-nums flex items-center",
                                     earned
                                       ? "bg-success/10 text-green-700 dark:text-green-400"
-                                      : "bg-red-500/10 text-red-600 dark:text-red-400",
+                                      : pointTone === "partial"
+                                        ? "bg-amber/10 text-amber"
+                                        : "bg-red-500/10 text-red-600 dark:text-red-400",
                                   )}
                                 >
                                   M{j + 1}
@@ -734,6 +744,8 @@ function WorksheetQuestions({
                                 <span className="shrink-0 flex items-center gap-1 text-caption font-semibold tabular-nums">
                                   {earned ? (
                                     <Check className="h-3.5 w-3.5 text-green-700 dark:text-green-400" />
+                                  ) : pointTone === "partial" ? (
+                                    <Minus className="h-3.5 w-3.5 text-amber" />
                                   ) : (
                                     <X className="h-3.5 w-3.5 text-red-600 dark:text-red-400" />
                                   )}

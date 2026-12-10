@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState } from "react";
+import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
 import {
   reportRenderIssue,
   type RenderIssueSurface,
@@ -77,7 +77,7 @@ function tailwindScript(): string {
   );
   return (
     `<script src="https://cdn.tailwindcss.com"></script>` +
-    `<script>tailwind.config={theme:{extend:{colors:${JSON.stringify(colors)}}}}</script>`
+    `<script>if(window.tailwind)tailwind.config={theme:{extend:{colors:${JSON.stringify(colors)}}}}</script>`
   );
 }
 
@@ -255,6 +255,8 @@ const FIGURE_FONT_LINK =
   `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
   `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700&display=swap">`;
 
+const noopSubscribe = () => () => {};
+
 function themeStyle(): string {
   const root = getComputedStyle(document.documentElement);
   const vars = THEME_TOKENS.map(
@@ -402,8 +404,13 @@ export function HtmlWidget({
     return () => window.removeEventListener("message", onMessage);
   }, [frameId, html, surface]);
 
+  // The frame's document reads the page's theme tokens (getComputedStyle), so
+  // it is built in the browser only: on the server it threw and the whole
+  // page fell back to client rendering.
+  const inBrowser = useSyncExternalStore(noopSubscribe, () => true, () => false);
   const srcDoc = useMemo(
     () =>
+      !inBrowser ? undefined :
       errorScript(frameId) +
       tailwindScript() +
       lucideScript() +
@@ -411,7 +418,7 @@ export function HtmlWidget({
       themeStyle() +
       prerenderFigureMath(html, renderTex) +
       resizeScript(frameId),
-    [html, frameId],
+    [html, frameId, inBrowser],
   );
   const error = scriptError?.html === html ? scriptError.message : null;
 

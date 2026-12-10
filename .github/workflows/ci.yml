@@ -7,6 +7,12 @@ on:
   pull_request:
   push:
     branches: [main]
+  workflow_dispatch:
+    inputs:
+      update_snapshots:
+        description: Re-record the visual baselines on this runner and commit them to the branch
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -50,3 +56,79 @@ jobs:
 
       - name: Tests
         run: npm test
+
+  # Screenshot baselines of every graphic (e2e/visual) and the layout
+  # overflow audit over every route (e2e/overflow), against the mock API
+  # (.agents/skills/testing-scribe-ui/mock-trpc.js): no network, pinned
+  # Chrome build, fonts (e2e/fonts), clock, timezone and no animation.
+  # On failure the diffs, the HTML report and the overflow report (JSON,
+  # markdown, a screenshot per violation) are uploaded as artifacts.
+  visual:
+    permissions:
+      contents: write # only used by the update_snapshots run to commit baselines
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    env:
+      CHROME_VERSION: "153.0.8010.12" # the build the baselines were recorded with
+      TZ: UTC
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22.22.0"
+          cache: npm
+
+      - run: npm ci
+        env:
+          PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD: "1"
+
+      - name: Install pinned Chrome for Testing
+        run: |
+          npx --yes @puppeteer/browsers@3.2.7 install "chrome@$CHROME_VERSION" --path "$RUNNER_TEMP/browsers" > "$RUNNER_TEMP/chrome.txt"
+          echo "CHROME_PATH=$(tail -n1 "$RUNNER_TEMP/chrome.txt" | cut -d' ' -f2-)" >> "$GITHUB_ENV"
+
+      - name: Visual regression
+        if: ${{ !inputs.update_snapshots }}
+        run: npm run test:visual
+
+      - name: Re-record baselines
+        if: ${{ inputs.update_snapshots }}
+        run: npm run test:visual -- --update-snapshots
+
+      - name: Overflow audit
+        if: ${{ !cancelled() }}
+        run: npm run test:overflow
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ failure() }}
+        with:
+          name: visual-diffs
+          path: |
+            e2e/.results/
+            e2e/.report/
+            e2e/.overflow-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ always() }}
+        with:
+          name: overflow-report
+          path: e2e/.overflow-report/
+          if-no-files-found: ignore
+          retention-days: 14
+
+      - uses: actions/upload-artifact@v4
+        if: ${{ inputs.update_snapshots }}
+        with:
+          name: visual-baselines
+          path: e2e/visual/__screenshots__/
+
+      - name: Commit re-recorded baselines
+        if: ${{ inputs.update_snapshots && github.ref != 'refs/heads/main' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/visual/__screenshots__/
+          git diff --cached --quiet || { git commit -m "Re-record visual baselines on the CI runner"; git push origin HEAD:${GITHUB_REF#refs/heads/}; }
