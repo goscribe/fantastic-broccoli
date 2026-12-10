@@ -3,7 +3,7 @@
 // `{subject}`, `{title}` are replaced by the caller. Imported for side effect
 // by the components that use these keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "today.quick5Cta": "Start Quick 5",

@@ -14,26 +14,17 @@ import {
   type ReactNode,
 } from "react";
 
-export const UI_LOCALES = {
-  en: "English",
-  es: "Español",
-  fr: "Français",
-  de: "Deutsch",
-  zh: "中文（简体）",
-  hi: "हिन्दी",
-  tl: "Filipino",
-  ja: "日本語",
-  ko: "한국어",
-  pt: "Português",
-  it: "Italiano",
-  ar: "العربية",
-  ru: "Русский",
-  vi: "Tiếng Việt",
-  id: "Bahasa Indonesia",
-  tr: "Türkçe",
-} as const;
+import {
+  UI_LOCALES,
+  enStore,
+  localeStores,
+  registerTranslations,
+  translate as translateFromRegistry,
+  type Dictionary,
+  type Locale,
+} from "./i18n-registry";
 
-export type Locale = keyof typeof UI_LOCALES;
+export { UI_LOCALES, registerTranslations, type Locale };
 
 export const UI_LOCALE_FLAGS: Record<Locale, string> = {
   en: "🇺🇸",
@@ -86,7 +77,6 @@ const en = {
 
 export type TranslationKey = keyof typeof en | (string & {});
 
-type Dictionary = Record<string, string>;
 
 // Base (chrome) dictionaries. Feature areas register their own key sets via
 // registerTranslations() from files under src/lib/i18n/, imported for side
@@ -294,32 +284,15 @@ export function syncUiLocale(preferredLanguage: string | undefined): void {
   if (locale !== readStoredLocale()) setUiLocale(locale);
 }
 
-// Merged store: base dictionaries + everything registered by feature areas.
-const enStore: Dictionary = { ...en };
-const localeStores: Partial<Record<Locale, Dictionary>> = Object.fromEntries(
-  Object.entries(dictionaries).map(([code, dict]) => [code, { ...dict }]),
-);
-
-/**
- * Registers a feature area's strings. `english` maps key → English source
- * text; `translations` maps locale → key → translated text. Call at module
- * scope in a file under src/lib/i18n/ and import it for side effect from the
- * components that use the keys.
- */
-export function registerTranslations(
-  english: Dictionary,
-  translations: Partial<Record<Locale, Dictionary>>,
-): void {
-  Object.assign(enStore, english);
-  for (const [code, dict] of Object.entries(translations)) {
-    if (!dict) continue;
-    const store = (localeStores[code as Locale] ??= {});
-    Object.assign(store, dict);
-  }
+// Seed the registry with the base (chrome) dictionaries; feature areas add
+// theirs with registerTranslations() (see i18n-registry.ts).
+Object.assign(enStore, en);
+for (const [code, dict] of Object.entries(dictionaries)) {
+  Object.assign((localeStores[code as Locale] ??= {}), dict as Dictionary);
 }
 
 function translate(locale: Locale, key: TranslationKey): string {
-  return localeStores[locale]?.[key] ?? enStore[key] ?? key;
+  return translateFromRegistry(locale, key);
 }
 
 interface I18nValue {

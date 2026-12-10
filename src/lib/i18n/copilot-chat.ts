@@ -7,7 +7,7 @@
 // so the answer guard (chipsFor / chipsAreSafe) and the server see the same
 // requests in every language. "Scribe" in the header is the brand: not here.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   // Chips (lib/copilot-chat.ts chipsFor ids).

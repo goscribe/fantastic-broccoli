@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Exam planner (/planner Today · Plan · Exams, the setup sheet, and the home
 // "Today's plan" card). `{n}`, `{m}`, `{d}`, `{t}`… are replaced by the caller.

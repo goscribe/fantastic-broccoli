@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Practice papers: the paper bar and parts (src/components/session/paper-parts.tsx)
 // and the picker (src/components/session/paper-picker.tsx). Imported for side effect.

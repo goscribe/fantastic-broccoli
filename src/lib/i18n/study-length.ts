@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // "How long do you want to study?" slider and sheet
 // (src/components/session/study-length-*.tsx). Imported for side effect.

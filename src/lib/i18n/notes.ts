@@ -4,7 +4,7 @@
 // subject reviewers, so their strings are English-only (t() falls back).
 // Imported for side effect.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "notes.labelReviewed": "Scribe notes · reviewed",

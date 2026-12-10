@@ -3,7 +3,7 @@
 // effect by the components that use these keys. Other languages fall back to
 // English (the path's traffic is the English "ai quiz generator" search).
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "quizPath.signupSubtitle": "Then upload your notes and get your first quiz",

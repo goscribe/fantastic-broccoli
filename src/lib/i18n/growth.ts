@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Invite a friend (referrals), the /i/<code> landing and public shared
 // quizzes/decks (/s/<token>). `{n}`, `{days}`, `{pts}`, `{name}`, `{date}`

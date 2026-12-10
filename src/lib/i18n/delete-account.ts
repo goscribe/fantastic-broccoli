@@ -10,7 +10,7 @@
 // charge); restoring before then resumes it; at the hard delete anything still
 // running is cancelled immediately with no refund. One-time passes never renew.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "del.title": "Delete account",

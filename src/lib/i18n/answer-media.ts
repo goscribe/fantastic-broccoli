@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Tables and figures in the answer box (components/ui/rich-answer-field.tsx,
 // rich-answer-figure.tsx). Imported for side effect. Other locales fall back to English.

@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // Exam passes, "Ask a parent to pay" (share step) and the public /pay/<token>
 // page. `{price}`, `{year}`, `{date}`, `{name}`, `{n}`, `{days}`, `{url}` and

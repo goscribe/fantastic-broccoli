@@ -1,7 +1,7 @@
 // Strings for the voice scribe (talk to write). Imported for side effect by
 // the components that use these keys. Other locales fall back to English.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "voice.open": "Talk to write",

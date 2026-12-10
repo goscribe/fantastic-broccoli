@@ -2,7 +2,7 @@
 // session's wait screen. Imported for side effect by the components that use
 // these keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "firstRun.hi": "Hi {name}!",

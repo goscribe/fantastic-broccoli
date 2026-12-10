@@ -1,7 +1,7 @@
 // Strings for the monthly star-rating prompt. Imported for side effect by
 // the components that use these keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "rating.title": "How's Scribe been this month?",

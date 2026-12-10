@@ -3,7 +3,7 @@
 // that use these keys. Placeholders like {email}, {query} and {count} are
 // substituted by the caller.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "misc.acceptingInvite": "Accepting your invitation…",

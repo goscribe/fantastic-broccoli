@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // The end-of-session moment (a headline that changes with the result, the
 // score line, the answer dots) and the small in-session cheers (a run of right

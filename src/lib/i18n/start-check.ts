@@ -1,4 +1,4 @@
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 // The start step before a session (src/components/session/start-step-host.tsx),
 // the notes-first screen and the end screen's confidence line. Imported for

@@ -1,7 +1,7 @@
 // Strings for the pre-lesson check, topic levels and the long-term review
 // switch. Imported for side effect by the components that use these keys.
 
-import { registerTranslations } from "@/lib/i18n";
+import { registerTranslations } from "../i18n-registry";
 
 const english = {
   "prof.checkTitle": "Quick check: what do you already know?",

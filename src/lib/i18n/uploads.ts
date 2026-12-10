@@ -1,8 +1,8 @@
 // Strings for uploads that retry, pause in the background, or don't finish
 // (lib/upload-transfer.ts holds the English). Imported for side effect.
 
-import { registerTranslations } from "@/lib/i18n";
-import { UPLOAD_COPY } from "@/lib/upload-transfer";
+import { registerTranslations } from "../i18n-registry";
+import { UPLOAD_COPY } from "../upload-transfer";
 
 registerTranslations(UPLOAD_COPY, {
   es: {
