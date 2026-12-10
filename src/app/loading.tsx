@@ -13,7 +13,7 @@ export default function Loading() {
 
 function PageSkeleton() {
   return (
-    <main className="flex min-h-[60vh] flex-1 items-start justify-center px-6 py-10">
+    <main className="flex min-h-[60vh] flex-1 items-start justify-center px-6 py-10" aria-busy="true" data-wait="route">
       <div className="w-full max-w-6xl space-y-6">
         <div className="flex items-center justify-between">
           <div className="space-y-2">

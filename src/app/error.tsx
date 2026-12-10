@@ -4,6 +4,7 @@ import Link from "next/link";
 import { useEffect } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import Image from "next/image";
+import { reportBoundaryError } from "@/lib/frustration/client";
 
 /**
  * A page crashed while rendering. Replaces the framework's default screen
@@ -19,6 +20,8 @@ export default function AppError({
 }) {
   useEffect(() => {
     console.error(error);
+    // frustration.js_error (message reduced to 120 characters, no numbers, emails or quoted text).
+    reportBoundaryError(error);
   }, [error]);
 
   return (
