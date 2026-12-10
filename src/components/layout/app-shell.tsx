@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePageViewTracking } from "@/lib/use-page-view-tracking";
+import { FrustrationSignals } from "@/components/frustration-signals";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/top-bar";
 import { isPublicPath, useAuthUser } from "@/lib/api/auth";
@@ -36,9 +37,16 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   // A session, and a session being started (/start/<id>: its wait, lib/pending-start.ts), use the session's full-screen frame.
   const isSession = /^\/(?:workspace\/[^/]+\/session|start)\//.test(pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
+  // Rage/dead clicks, JS errors, long waits, quick backs, clipped content (lib/frustration); renders nothing.
+  const signals = <FrustrationSignals signedIn={!loading && user !== null} />;
 
   if (isPublic) {
-    return <>{children}</>;
+    return (
+      <>
+        {children}
+        {signals}
+      </>
+    );
   }
 
   if (loading) {
@@ -51,6 +59,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
         {!BILLING_PAUSED && <SubscribeWall />}
         <ConversionTracker />
+        {signals}
       </div>
     );
   }
@@ -62,6 +71,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         <MonthlyRatingPrompt />
         {!BILLING_PAUSED && <SubscribeWall />}
         <ConversionTracker />
+        {signals}
       </>
     );
   }
@@ -73,6 +83,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
         {children}
         <ConversionTracker />
         {!BILLING_PAUSED && <SubscribeWall />}
+        {signals}
       </div>
     );
   }
@@ -99,6 +110,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
       <MonthlyRatingPrompt />
       {!BILLING_PAUSED && <SubscribeWall />}
       <ConversionTracker />
+      {signals}
     </div>
   );
 }
