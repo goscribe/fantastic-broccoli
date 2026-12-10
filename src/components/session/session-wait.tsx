@@ -69,6 +69,7 @@ export function SessionWait({
       className="!pt-4 sm:!pt-6"
       pose="pencil"
       title={waitTitle(t, info)}
+      oneLineTitle
       status={line ?? waitLine(t, info)}
       pct={pct}
       time={hint ?? waitHint(t, info, stalled)}

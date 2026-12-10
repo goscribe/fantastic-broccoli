@@ -3,7 +3,7 @@
 import { SyllabusMatchCard } from "@/components/courses/syllabus-match-card";
 import { SessionWait, SessionWaitColumn, SessionWaitPage } from "@/components/session/session-wait";
 import { clearActiveWait, settleHandoff, startHandoff } from "@/lib/start-handoff";
-import { sessionWaitKey, type WaitInfo } from "@/lib/session-wait";
+import { sessionWaitKey, withServerTitle, type WaitInfo } from "@/lib/session-wait";
 import { WaitConfidenceCard, useWaitConfidence, type WaitConfidenceState } from "@/components/session/wait-confidence";
 import { countLabel } from "@/lib/plural";
 import { useNewUi } from "@/lib/new-ui";
@@ -575,7 +575,7 @@ export default function SessionDetailPage() {
     const handoff = newUi && (isLoading || workspaceLoading) ? startHandoff(sessionId) : null;
     if (newUi && (isLoading || workspaceLoading)) {
       const info: WaitInfo = session
-        ? { title: handoff?.title || session.title, quickStart: session.quickStart, studyOnly: session.mode === "study", mistakes: !!session.mistakesPractice, likelyReady: !session.generating }
+        ? { ...withServerTitle({ title: handoff?.title, source: handoff?.source }, session.title), quickStart: session.quickStart, studyOnly: session.mode === "study", mistakes: !!session.mistakesPractice, likelyReady: !session.generating }
         : (handoff ?? { likelyReady: true });
       return <SessionWaitPage waitKey={sessionWaitKey(sessionId)} info={info} onClose={() => router.push(`/workspace/${workspaceId}`)} />;
     }
@@ -1232,6 +1232,7 @@ export default function SessionDetailPage() {
                 <GeneratingPlanCard
                   // The name the tap's wait showed, so the hand-over changes nothing on screen.
                   title={startHandoff(sessionId)?.title || session.title}
+                  waitAs={withServerTitle({ title: startHandoff(sessionId)?.title, source: startHandoff(sessionId)?.source }, session.title)}
                   workspaceId={workspaceId}
                   sessionId={sessionId}
                   initial={session.generationProgress}
@@ -1884,6 +1885,7 @@ function progressFraction(state: PlanProgressState): number {
  */
 function GeneratingPlanCard({
   title,
+  waitAs,
   workspaceId,
   sessionId,
   initial,
@@ -1891,6 +1893,8 @@ function GeneratingPlanCard({
   confidence,
   studyOnly = false,
 }: {
+  /** What the one wait names (withServerTitle): the tap's label, or the server's title once that is short. */
+  waitAs?: WaitInfo;
   /** "Just study the topic": no quick check or warm-up questions while it is written. */
   studyOnly?: boolean;
   title: string;
@@ -2002,7 +2006,7 @@ function GeneratingPlanCard({
       <SessionWaitColumn>
         <SessionWait
           waitKey={sessionWaitKey(sessionId)}
-          info={{ title, quickStart, studyOnly }}
+          info={{ ...(waitAs ?? { title }), quickStart, studyOnly }}
           server={percent / 100}
           startedAtFallback={startedAt}
           stalled={stalled}

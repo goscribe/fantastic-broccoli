@@ -66,6 +66,14 @@ export function carryWait(storage: WaitStorage | null, fromKey: string, toKey: s
 /** What is being waited for: a Quick 5, a full session, "Just study", a mistakes round. */
 export interface WaitInfo {
   title?: string;
+  /**
+   * Started from their own material: "notes" (pasted text) is named "your
+   * notes", never the text itself (`title` may hold the subject name the start
+   * sent, never shown); "file" means `title` is already the file's
+   * short label (fileWaitLabel). The server's title replaces either once it is
+   * known and short (withServerTitle).
+   */
+  source?: "notes" | "file";
   quickStart?: boolean;
   studyOnly?: boolean;
   /** "Practice my mistakes": built from the mistakes already made, so quick. */
@@ -113,10 +121,44 @@ export function waitTopic(title: string | null | undefined): string {
   return `${(space > 30 ? cut.slice(0, space) : cut).replace(/[\s,.;:–-]+$/, "")}…`;
 }
 
+/** The longest label a file name or a server title gives the wait. */
+export const WAIT_LABEL_MAX = 40;
+
+/** Cut to `max` characters at a word where one is near, with an ellipsis. */
+export function shortLabel(text: string, max = WAIT_LABEL_MAX): string {
+  const t = text.trim().replace(/\s+/g, " ");
+  if (t.length <= max) return t;
+  const cut = t.slice(0, max - 1);
+  const space = cut.lastIndexOf(" ");
+  return `${(space > max * 0.6 ? cut.slice(0, space) : cut).replace(/[\s,.;:–_-]+$/, "")}…`;
+}
+
+/** "Unit_3-cell biology.final.pdf" → "Unit 3 cell biology.final", at most WAIT_LABEL_MAX characters. */
+export function fileWaitLabel(name: string): string {
+  const base = name.replace(/^.*[\\/]/, "").replace(/\.[A-Za-z0-9]{1,5}$/, "").replace(/[_]+/g, " ").replace(/\s*-\s*/g, " ").trim();
+  return shortLabel(base || name);
+}
+
+/** A wait started from their own notes or a file: the server's session title, once known, when it is short. */
+export function withServerTitle(info: WaitInfo, serverTitle: string | null | undefined): WaitInfo {
+  if (!info.source) return info.title ? info : { ...info, title: serverTitle ?? undefined };
+  const title = (serverTitle ?? "").trim();
+  if (!title || title.length > WAIT_LABEL_MAX) return info;
+  // The title the start sent (a paste's first words) echoed back is not a name: only a title the server gave is.
+  if (info.source === "notes" && title === (info.title ?? "").trim()) return info;
+  return { ...info, title, source: undefined };
+}
+
+/** What the wait is on: "your notes", the file's label, or the topic. */
+function waitSubject(t: Translate, info: WaitInfo): string {
+  if (info.source === "notes") return t("sessionWait.yourNotes");
+  return waitTopic(info.title);
+}
+
 /** The wait's one line: what is being written, on what. */
 export function waitLine(t: Translate, info: WaitInfo): string {
   if (info.mistakes) return t("mistakes.building");
-  const topic = waitTopic(info.title);
+  const topic = waitSubject(t, info);
   const key = info.studyOnly ? "sessionWait.study" : info.quickStart ? "quick5Wait.writing" : "sessionWait.session";
   const bareKey = info.studyOnly ? "sessionWait.studyThis" : info.quickStart ? "quick5Wait.writingThis" : "sessionWait.sessionThis";
   // The topic is already the heading when there is one; the line names it again, as the Quick 5's has since #406.
@@ -132,6 +174,7 @@ export function waitHint(t: Translate, info: WaitInfo, stalled = false): string 
 
 /** The wait's heading: the topic, or what is being made. */
 export function waitTitle(t: Translate, info: WaitInfo): string {
+  if (info.source === "notes") return t("sessionWait.yourNotesTitle");
   const topic = (info.title ?? "").trim();
   if (topic) return topic;
   if (info.mistakes) return t("sessionWait.mistakesTitle");

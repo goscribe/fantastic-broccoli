@@ -15,7 +15,9 @@ import { emitTreeChanged } from "@/lib/tree-events";
 import { toastError } from "@/lib/toast";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
-import { SessionWait } from "@/components/session/session-wait";
+import { createPortal } from "react-dom";
+import { SessionWait, SessionWaitFrame } from "@/components/session/session-wait";
+import { fileWaitLabel, type WaitInfo } from "@/lib/session-wait";
 import { beginInPlaceWait, finishInPlaceWait } from "@/lib/pending-start";
 import { clearActiveWait } from "@/lib/start-handoff";
 import { useI18n } from "@/lib/i18n";
@@ -53,6 +55,8 @@ import "@/lib/i18n/quiz-path";
 interface Making {
   title: string;
   sub?: string;
+  /** Their own notes: the wait names the file, or "your notes" for pasted text, never the text itself. */
+  source?: WaitInfo["source"];
 }
 
 /** "start" is the screen itself ("Pick your course", or "Add a subject"); the others open from its secondary options. */
@@ -160,7 +164,7 @@ export function FirstRun({
    * screen and the same bar, on the session page: its clock starts with the wait and is handed to the session.
    */
   const [waitKey, setWaitKey] = useState<string | null>(null);
-  const waitRef = useRef<{ key: string | null; title?: string }>({ key: null });
+  const waitRef = useRef<{ key: string | null; info: WaitInfo }>({ key: null, info: { quickStart: true } });
 
   useEffect(() => {
     if (!firstRun) return;
@@ -202,8 +206,8 @@ export function FirstRun({
 
   /** The session exists: its page takes the wait over (same words, the bar carrying on). */
   const toSession = (workspaceId: string, sessionId: string, session?: { generating?: boolean }) => {
-    const { key, title } = waitRef.current;
-    if (key) finishInPlaceWait(key, { title, quickStart: true }, sessionId, session);
+    const { key, info } = waitRef.current;
+    if (key) finishInPlaceWait(key, info, sessionId, session);
     router.push(`/workspace/${workspaceId}/session/${sessionId}`);
   };
 
@@ -295,6 +299,8 @@ export function FirstRun({
           trackFunnel("upload.failed", { stage: "analyze", fileCount: fileIds.length }, workspaceId);
           throw err;
         });
+        // A camera photo's name ("IMG 2041") says nothing: those are "your notes".
+        setMaking(uploadSubjectTitle(files.map((f) => f.name), "") ? { title: fileWaitLabel(files[0].name), source: "file" } : { title, source: "notes" });
         await openSession(workspaceId, title, option);
       },
       t("firstRun.errorUpload"),
@@ -331,7 +337,7 @@ export function FirstRun({
       "paste",
       async () => {
         const title = pastedSubjectTitle(pasted, t("firstRun.pastedNotes"));
-        setMaking({ title });
+        setMaking({ title, source: "notes" });
         setBusy("saving");
         const workspaceId = await subjectFor(title);
         await addPastedText(workspaceId, pasted, title);
@@ -546,9 +552,10 @@ export function FirstRun({
 
   const waiting = busy !== null;
   // The wait's clock starts with the wait (adjusting state while rendering: React's "previous renders" pattern).
-  if (waiting && busy !== "uploading" && !waitKey) setWaitKey(beginInPlaceWait({ title: making?.title, quickStart: true }));
+  const waitInfo: WaitInfo = { title: making?.title, source: making?.source, quickStart: true };
+  if (waiting && busy !== "uploading" && !waitKey) setWaitKey(beginInPlaceWait(waitInfo));
   useEffect(() => {
-    waitRef.current = { key: waitKey, title: making?.title };
+    waitRef.current = { key: waitKey, info: { title: making?.title, source: making?.source, quickStart: true } };
   }, [waitKey, making]);
   /** "Start from your notes": its handlers. */
   const ownNotes = {
@@ -579,13 +586,22 @@ export function FirstRun({
         {waiting && busy !== "uploading" && waitKey && (
           // The one wait (lib/session-wait.ts): the same screen, words and bar the session page shows next,
           // so from the tap to question 1 there is one wait that carries on, not a second one.
-          <SessionWait waitKey={waitKey} info={{ title: making?.title, quickStart: true }}>
-            {auto && (
-              <button type="button" onClick={changeCourse} className={cn(quietLink, "mt-4")}>
-                {t("firstRun.changeCourse")}
-              </button>
-            )}
-          </SessionWait>
+          // Over the whole screen (a portal: this column's fade-in transform would pin "fixed" to it) in the session
+          // page's own frame, so nothing moves when that page takes over.
+          createPortal(
+            <div className="fixed inset-0 z-40 flex">
+              <SessionWaitFrame>
+                <SessionWait waitKey={waitKey} info={waitInfo}>
+                  {auto && (
+                    <button type="button" onClick={changeCourse} className={cn(quietLink, "mt-4")}>
+                      {t("firstRun.changeCourse")}
+                    </button>
+                  )}
+                </SessionWait>
+              </SessionWaitFrame>
+            </div>,
+            document.body,
+          )
         )}
         {/* Kept mounted while a session is made, so a start that fails comes back to the same course and picks. */}
         <div className={waiting || resolving ? "hidden" : undefined}>

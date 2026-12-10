@@ -11,6 +11,7 @@ import { startWorkspaceFromUploads, workspaceTitleFromFiles, fileBasename } from
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { emitTreeChanged } from "@/lib/tree-events";
 import { launchStart, sessionResult } from "@/lib/pending-start";
+import { fileWaitLabel } from "@/lib/session-wait";
 import { useDaypart } from "@/lib/use-daypart";
 import type { Daypart } from "@/lib/daypart";
 import type { HomeSummary } from "@/lib/home-action";
@@ -72,7 +73,7 @@ export function HomeView({ summary }: { summary: HomeSummary }) {
     if (!files?.length) return;
     const list = Array.from(files);
     const target = summary.subjects[0]?.id;
-    launchStart(router, { title: workspaceTitleFromFiles(list), quickStart: true, workspaceId: target }, async () => {
+    launchStart(router, { title: fileWaitLabel(list[0].name), source: "file", quickStart: true, workspaceId: target }, async () => {
       if (!target) {
         const created = await startWorkspaceFromUploads(list);
         return sessionResult(created.workspaceId, created.session);

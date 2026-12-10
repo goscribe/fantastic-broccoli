@@ -3,6 +3,9 @@ import assert from "node:assert/strict";
 import {
   carryWait,
   expectedWaitMs,
+  fileWaitLabel,
+  shortLabel,
+  withServerTitle,
   sessionWaitKey,
   START_TIMEOUT_MS,
   startWaitKey,
@@ -42,6 +45,8 @@ const t = (key: string) =>
     "firstRun.waitTitle": "Your first 5 questions",
     "sessionWait.sessionTitle": "Your session",
     "sessionWait.mistakesTitle": "Your mistakes",
+    "sessionWait.yourNotes": "your notes",
+    "sessionWait.yourNotesTitle": "Your notes",
   })[key] ?? key;
 
 test("a wait keeps its start time across screens, and a new one starts now", () => {
@@ -205,4 +210,29 @@ test("a start that never answers fails with a timeout (one clear retry, not a sp
   const state = reg.get(id)?.state;
   assert.equal(state?.status, "failed");
   assert.ok((state as { error: unknown }).error instanceof StartTimeoutError);
+});
+
+test("pasted notes are named \"your notes\", never by the text", () => {
+  const info = { title: "Photosynthesis happens in the chloroplasts. Light-dependent", source: "notes" as const, quickStart: true };
+  assert.equal(waitTitle(t, info), "Your notes");
+  assert.equal(waitLine(t, info), "Writing your 5 questions on your notes…");
+  // The server echoing the start's own title back is not a name; a short title of its own is.
+  assert.deepEqual(withServerTitle(info, info.title), info);
+  assert.equal(waitTitle(t, withServerTitle(info, "Photosynthesis")), "Photosynthesis");
+  assert.equal(waitTitle(t, withServerTitle(info, "A very long title the server made up for these notes of yours")), "Your notes");
+});
+
+test("a file is named by its name, without the extension, cut to about 40 characters", () => {
+  assert.equal(fileWaitLabel("Cell_biology-unit 3.pdf"), "Cell biology unit 3");
+  assert.equal(fileWaitLabel("C:\\notes\\week1.docx"), "week1");
+  const long = fileWaitLabel("The complete and unabridged revision notes for organic chemistry.pdf");
+  assert.ok(long.length <= 40, long);
+  assert.ok(long.endsWith("…"));
+  assert.equal(waitTitle(t, { title: fileWaitLabel("Osmosis.pdf"), source: "file" }), "Osmosis");
+  assert.equal(shortLabel("Short"), "Short");
+});
+
+test("a topic's own title stays; a missing one takes the server's", () => {
+  assert.deepEqual(withServerTitle({ title: "Water" }, "IB Biology"), { title: "Water" });
+  assert.deepEqual(withServerTitle({}, "IB Biology"), { title: "IB Biology" });
 });
