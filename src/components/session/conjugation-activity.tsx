@@ -1,13 +1,13 @@
 "use client";
 
 import { useRef, useState } from "react";
-import { ArrowRight, Check, Loader2, X } from "lucide-react";
+import { ArrowRight, Loader2 } from "lucide-react";
 import type { CellMark, ConjugationTable, PartMarking, WorksheetContent } from "@/types";
 import { markWorksheetAnswer } from "@/lib/api/study";
 import { restoredDraft, useActivityDraft } from "@/lib/use-activity-draft";
 import { accentKeys, insertAtCaret, markTableLocally } from "@/lib/language-answer";
 import { MarkdownText } from "@/components/ui/markdown-text";
-import { PlayPrimary } from "@/components/session/play-ui";
+import { MarkIcon, PlayPrimary } from "@/components/session/play-ui";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/language";
 import { cn } from "@/lib/utils";
@@ -190,17 +190,8 @@ export function ConjugationActivity({ activityId, content, draft, onComplete, ma
                           !tone && "border-border",
                         )}
                       />
-                      {tone && (
-                        <span
-                          className={cn(
-                            "grid size-6 shrink-0 place-items-center rounded-full text-white",
-                            tone === "wrong" ? "bg-rose-500" : tone === "accent" ? "bg-amber-500" : "bg-emerald-600",
-                          )}
-                          aria-hidden
-                        >
-                          {tone === "wrong" ? <X className="size-3.5" strokeWidth={3.5} /> : <Check className="size-3.5" strokeWidth={3.5} />}
-                        </span>
-                      )}
+                      {/* A missing accent is nearly right: amber with the "some marks" glyph, not a tick. */}
+                      {tone && <MarkIcon tone={tone === "wrong" ? "wrong" : tone === "accent" ? "partial" : "correct"} />}
                     </div>
                   )}
                   {cell && (cell.verdict === "wrong" || cell.verdict === "accent") && (

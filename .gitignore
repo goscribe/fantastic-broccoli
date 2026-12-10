@@ -42,3 +42,8 @@ next-env.d.ts
 
 # flashcard generator run reports (scripts/generate-flashcards.mjs)
 /src/data/flashcards/_runs/
+
+# Playwright (visual suite, overflow audit)
+/e2e/.results/
+/e2e/.report/
+/e2e/.overflow-report/

@@ -55,7 +55,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isSession && newUi) {
     return (
-      <div className="design-root app-brand flex h-dvh flex-col overflow-hidden bg-white text-foreground">
+      <div className="design-root app-brand relative flex h-dvh flex-col overflow-hidden bg-white text-foreground">
         {children}
         {!BILLING_PAUSED && <SubscribeWall />}
         <ConversionTracker />
@@ -78,7 +78,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
 
   if (isSession) {
     return (
-      <div className="h-dvh flex flex-col overflow-hidden">
+      <div className="relative h-dvh flex flex-col overflow-hidden">
         <TopBar showLogo />
         {children}
         <ConversionTracker />
@@ -89,7 +89,7 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   }
 
   return (
-    <div className="flex h-dvh overflow-hidden bg-background">
+    <div className="relative flex h-dvh overflow-hidden bg-background">
       <Sidebar
         mobileOpen={sidebarOpen}
         onMobileClose={() => setSidebarOpen(false)}

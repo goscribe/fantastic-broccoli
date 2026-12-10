@@ -74,7 +74,7 @@ export function ReminderSettings() {
         </div>
         {prefs ? (
           <>
-            <StudyTimePicker key={String(minute)} value={minute} onChange={(m) => void setTime(m)} className="mt-3 max-w-md" />
+            <StudyTimePicker key={String(minute)} value={minute} onChange={(m) => void setTime(m)} className="mt-3" wide />
             <p className="mt-2.5 text-[12.5px] text-muted-foreground">
               {minute === null ? (
                 t("remind.defaultTime").replace("{time}", formatStudyTime(DEFAULT_REMINDER_MINUTE, locale))
@@ -86,7 +86,7 @@ export function ReminderSettings() {
             </p>
           </>
         ) : (
-          <div className="mt-3 h-[326px] max-w-md sm:h-[408px] animate-pulse rounded-2xl bg-muted" />
+          <div className="mt-3 h-[326px] sm:h-[408px] md:h-[215px] animate-pulse rounded-2xl bg-muted" />
         )}
 
         {pushRow && (

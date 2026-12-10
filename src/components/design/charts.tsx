@@ -9,7 +9,8 @@ export function Gauge({ pct, value, label, color = T.green, size = 220 }: { pct:
   return (
     <svg width={size} height={size * 0.58} viewBox="0 0 200 116" aria-label={`${label} ${value}`}>
       <path d={`M${x0} ${y0} A${r} ${r} 0 0 1 ${x1} ${y1}`} fill="none" stroke={T.grey} strokeWidth={18} strokeLinecap="round" />
-      <path d={`M${x0} ${y0} A${r} ${r} 0 0 1 ${xa} ${ya}`} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round" />
+      {/* A zero-length arc with a round cap still paints a dot: 0% draws no arc at all. */}
+      {pct > 0 && <path d={`M${x0} ${y0} A${r} ${r} 0 0 1 ${xa} ${ya}`} fill="none" stroke={color} strokeWidth={18} strokeLinecap="round" />}
       {Array.from({ length: 9 }, (_, i) => i * 22.5).map((k) => { const [a1, b1] = pt(k, r - 15), [a2, b2] = pt(k, r - 11); return <line key={k} x1={a1} y1={b1} x2={a2} y2={b2} stroke="#fff" strokeWidth={2} strokeLinecap="round" />; })}
       <line x1={xs} y1={ys} x2={xn} y2={yn} stroke={T.text} strokeWidth={4} strokeLinecap="round" />
       <text x={100} y={94} textAnchor="middle" fontWeight={700} fontSize={28} fill={T.text}>{value}</text>
@@ -24,7 +25,8 @@ export function Ring({ pct, size = 48, stroke = 10, color = T.violet, children }
     <span className="relative inline-flex shrink-0 items-center justify-center" style={{ width: size, height: size }}>
       <svg viewBox="0 0 100 100" className="absolute inset-0 h-full w-full">
         <circle cx={50} cy={50} r={r} fill="none" stroke={T.grey} strokeWidth={stroke} />
-        <circle cx={50} cy={50} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${c * pct} ${c}`} transform="rotate(-90 50 50)" />
+        {/* No arc at 0%: a round cap on a zero-length dash paints a dot at 12 o'clock. */}
+        {pct > 0 && <circle cx={50} cy={50} r={r} fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeDasharray={`${c * Math.min(1, pct)} ${c}`} transform="rotate(-90 50 50)" />}
       </svg>
       <span className="relative flex items-center justify-center">{children}</span>
     </span>

@@ -1,7 +1,7 @@
 "use client";
 
 import { buttonClass } from "@/components/ui/button";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { Star, X } from "lucide-react";
 import { ratingApi } from "@/lib/api/rating";
 import { useAuthUser } from "@/lib/api/auth";
@@ -34,6 +34,24 @@ export function MonthlyRatingPrompt() {
   const [submitted, setSubmitted] = useState(false);
   // Never over a student's way to their first question: nothing to rate before something is finished.
   const { data: streak } = useStreak(!!user);
+  const card = useRef<HTMLDivElement>(null);
+  const shown = due && !isFreshStudent(streak);
+
+  // While the card floats over the page, the app shell adds this much room
+  // under its last row, so the page's last controls can scroll clear of it.
+  useEffect(() => {
+    const el = card.current;
+    if (!shown || !el) return;
+    const root = document.documentElement;
+    const set = () => root.style.setProperty("--floating-card-space", `${Math.ceil(el.getBoundingClientRect().height) + 16}px`);
+    set();
+    const ro = new ResizeObserver(set);
+    ro.observe(el);
+    return () => {
+      ro.disconnect();
+      root.style.removeProperty("--floating-card-space");
+    };
+  }, [shown]);
 
   useEffect(() => {
     if (!user || isSnoozed()) return;
@@ -49,7 +67,7 @@ export function MonthlyRatingPrompt() {
     };
   }, [user]);
 
-  if (!due || isFreshStudent(streak)) return null;
+  if (!shown) return null;
 
   const snooze = () => {
     localStorage.setItem(SNOOZE_KEY, String(Date.now() + SNOOZE_MS));
@@ -79,7 +97,7 @@ export function MonthlyRatingPrompt() {
   };
 
   return (
-    <div className="fixed bottom-4 right-4 z-50 w-[19rem] in-[.new-ui]:max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] rounded-2xl border border-border bg-card p-4 shadow-lg">
+    <div ref={card} className="fixed bottom-4 right-4 z-50 w-[19rem] in-[.new-ui]:max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] rounded-2xl border border-border bg-card p-4 shadow-lg">
       {submitted ? (
         <p className="text-sm font-medium text-foreground">
           {t("rating.thanks")}

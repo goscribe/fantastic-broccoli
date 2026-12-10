@@ -126,8 +126,11 @@ export function NewShell({ children }: { children: React.ReactNode }) {
   const isActive = (href: string) => (href === "/" ? pathname === "/" : pathname.startsWith(href));
   const initial = user?.name?.trim()?.[0]?.toUpperCase() ?? "";
 
+  // relative: the containing block for absolute descendants without a
+  // positioned ancestor (sr-only labels), so overflow-hidden clips them and
+  // they can never stretch the page past the shell (a blank strip below it).
   return (
-    <div className="design-root app-brand flex h-dvh overflow-hidden bg-[var(--page)] text-foreground">
+    <div className="design-root app-brand relative flex h-dvh overflow-hidden bg-[var(--page)] text-foreground">
       <aside
         className={cn(
           // Desktop: a shelf out from the left wall. Flush with the window's left
@@ -285,6 +288,8 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         </header>
         </div>
         {children}
+        {/* Room for a floating card (the monthly rating) so the last row can scroll clear of it. */}
+        <div aria-hidden className="shrink-0" style={{ height: "var(--floating-card-space, 0px)" }} />
         <AppTourHost />
       </div>
 

@@ -100,7 +100,9 @@ export function Markscheme() {
   );
 }
 
-export function ScoreCard({ num, den, title, sub, color = T.green }: { num: number; den: number; title: string; sub: string; color?: string }) {
+export function ScoreCard({ num, den, title, sub, color }: { num: number; den: number; title: string; sub: string; color?: string }) {
+  // Full marks green, part marks amber, none red (lib/mark-display.ts).
+  color ??= num >= den ? T.green : num > 0 ? T.amber : T.red;
   return (
     <div className="flex items-center gap-4 rounded-2xl border border-border bg-white p-4">
       <Ring pct={num / den} size={64} stroke={10} color={color}><span className="text-[15px] font-bold">{num}/{den}</span></Ring>

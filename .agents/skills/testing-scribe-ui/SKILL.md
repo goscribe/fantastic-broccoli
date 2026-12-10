@@ -13,6 +13,12 @@ description: Test the Scribe study UX (fantastic-broccoli) end-to-end — demo m
 1. `cd fantastic-broccoli && npm run dev` (localhost:3000). Build check: `npx tsc --noEmit && npm run lint && npm run build`.
 2. Maximize Chrome (`wmctrl -r :ACTIVE: -b add,maximized_vert,maximized_horz`) before recording.
 
+## Automated graphics and layout checks
+- `npm run test:visual` (Playwright, `e2e/visual`): screenshot baselines of every graphic on `/design/graphics-gallery` (marks in each state, score rings at 0/partial/100%, charts, figures, cats, illustrations) at 390px and 1440px, plus dark mode and two invariant tests (painted mark colour matches its glyph; part scores read marks/total). Baselines live in `e2e/visual/__screenshots__`; re-record with `npm run test:visual -- --update-snapshots` and review the diff.
+- `npm run test:overflow` (`e2e/overflow`): the layout audit over every route at 390x844, 768x1024, 1440x900 and 2000x1100 (sideways page scroll, a page that scrolls past the app shell, clipped text, scrollers that cannot scroll, text spilling out of its box, controls off screen, floating cards over controls, routes that crash into the error page). Report: `e2e/.overflow-report/report.md` (+ JSON, a screenshot per finding). Intentional cases go in `e2e/overflow/allowlist.ts` with a reason. `OVERFLOW_ROUTES=/settings,/ npm run test:overflow` runs a subset.
+- Both start this mock on :4610 (`RATING=1`, the monthly rating card showing) and `next dev` on :3310 with `NEXT_DEV_FS_CACHE=0`, and use Chrome from `CHROME_PATH` (default `/usr/bin/google-chrome`; CI installs Chrome for Testing 153.0.8010.12). Fonts, clock (2026-03-04 10:00 UTC), timezone and animations are pinned in `e2e/pin.ts`. Never `playwright install`.
+- `MOCK_LOG_MISSING=1` makes the mock log every procedure it has no fixture for (they answer `null`, which crashes some pages into the error boundary).
+
 ## Core flows to verify
 - `/login`: demo banner + "Continue in demo mode" → home. Live: real email/password via `auth.login`.
 - Home `/`: greeting includes user name; folder cards from `fetchWorkspaceTree`. Click folder → `/folder/[id]` breadcrumb + subfolders.
