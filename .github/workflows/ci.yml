@@ -10,7 +10,7 @@ on:
   workflow_dispatch:
     inputs:
       update_snapshots:
-        description: Re-record the visual baselines and upload them as an artifact
+        description: Re-record the visual baselines on this runner and commit them to the branch
         type: boolean
         default: false
 
@@ -64,6 +64,8 @@ jobs:
   # On failure the diffs, the HTML report and the overflow report (JSON,
   # markdown, a screenshot per violation) are uploaded as artifacts.
   visual:
+    permissions:
+      contents: write # only used by the update_snapshots run to commit baselines
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     env:
@@ -122,3 +124,11 @@ jobs:
         with:
           name: visual-baselines
           path: e2e/visual/__screenshots__/
+
+      - name: Commit re-recorded baselines
+        if: ${{ inputs.update_snapshots && github.ref != 'refs/heads/main' }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add e2e/visual/__screenshots__/
+          git diff --cached --quiet || { git commit -m "Re-record visual baselines on the CI runner"; git push origin HEAD:${GITHUB_REF#refs/heads/}; }
