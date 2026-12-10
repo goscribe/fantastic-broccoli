@@ -4,7 +4,7 @@ import { Suspense } from "react";
 import { useSearchParams } from "next/navigation";
 import { MessageSquare, X } from "lucide-react";
 import { SessionBuildWait } from "@/components/session/build-wait";
-import { HandoffWait } from "@/components/session/handoff-wait";
+import { SessionWaitPage } from "@/components/session/session-wait";
 import type { BuildStageProps } from "@/components/session/build-stage";
 import type { QuizApi } from "@/components/session/precheck";
 import type { WaitConfidenceState } from "@/components/session/wait-confidence";
@@ -22,7 +22,8 @@ import type { ApiWarmupQuestion } from "@/lib/api/study-session";
  *   ?state=confidence  mid-build, the "How confident are you" question instead
  *   ?state=upload      the one wait after an upload: the notes being read and the Quick 5 written
  *                      (pregenerated during the start step), with a warm-up question to answer meanwhile
- *   ?state=handoff     the session page while it loads right after a start (no skeleton)
+ *   ?state=handoff     the one wait every start shows, from the tap to question 1 (lib/session-wait.ts)
+ *   ?state=ready       the same, for a session written ahead: the question's outline, no "writing" copy
  * Answers: option 1 is right in every fixture.
  */
 const PLANNED = [
@@ -173,7 +174,8 @@ const CONFIDENCE: WaitConfidenceState = {
 
 function Inner() {
   const state = useSearchParams().get("state") ?? "quiz";
-  if (state === "handoff") return <HandoffWait handoff={{ title: "Cell biology notes", quickStart: true, at: 0 }} onClose={noop} />;
+  if (state === "handoff" || state === "ready")
+    return <SessionWaitPage waitKey="start:design-preview" info={{ title: "Cell biology notes", quickStart: true, likelyReady: state === "ready" }} onClose={noop} />;
   const build = state === "upload" ? UPLOAD_BUILD : BUILD[state === "done" ? "done" : "mid"];
   const api = state === "skipped" || state === "nomatch" ? API.none : state === "warmup" ? API.warmup : state === "upload" ? API.upload : API.check;
   return (

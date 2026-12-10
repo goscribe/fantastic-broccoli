@@ -3,6 +3,7 @@
 import { buttonClass } from "@/components/ui/button";
 import "@/lib/i18n/exam-planner";
 import { useEffect, useRef, useState } from "react";
+import { launchStart } from "@/lib/pending-start";
 import { useRouter } from "next/navigation";
 import { useQueryClient } from "@tanstack/react-query";
 import { BookOpen, Check, FileText, Loader2, MoreHorizontal, PenLine, Play, RotateCcw, Zap } from "lucide-react";
@@ -24,22 +25,23 @@ export const KIND_ICON: Record<PlanTaskKind, typeof BookOpen> = {
 /** Every planner query; refreshed after any change. */
 export const PLAN_KEY = ["exam-plan"] as const;
 
-/** Opens a task's session in one tap (the server creates it on first tap). */
+/**
+ * Opens a task's session in one tap (the server creates it on first tap):
+ * straight to the one wait (lib/session-wait.ts), not a spinning button.
+ */
 export function useStartTask() {
   const router = useRouter();
-  const { t } = useI18n();
-  const [startingId, setStartingId] = useState<string | null>(null);
-  const start = async (id: string) => {
-    setStartingId(id);
-    try {
-      const { path } = await startPlanTask(id);
+  const start = (id: string, title?: string) => {
+    launchStart(router, { title, quickStart: false }, async () => {
+      const { path, sessionId } = await startPlanTask(id);
+      const workspaceId = /^\/workspace\/([^/]+)\/session\//.exec(path)?.[1];
+      if (workspaceId && sessionId) return { workspaceId, sessionId };
+      // Not a session page (an older server): go where the server says.
       router.push(path);
-    } catch (err) {
-      toastError(err, t("ep.err.start"));
-      setStartingId(null);
-    }
+      return new Promise<never>(() => {});
+    });
   };
-  return { start, startingId };
+  return { start, startingId: null as string | null };
 }
 
 /** One plan item: tick it off, start it, or move it. `size="row"` is the compact week/month row. */

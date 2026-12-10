@@ -1,12 +1,11 @@
 "use client";
 
 import { SyllabusMatchCard } from "@/components/courses/syllabus-match-card";
-import { SessionBuildWait } from "@/components/session/build-wait";
-import { HandoffWait } from "@/components/session/handoff-wait";
-import { startHandoff } from "@/lib/start-handoff";
+import { SessionWait, SessionWaitColumn, SessionWaitPage } from "@/components/session/session-wait";
+import { clearActiveWait, settleHandoff, startHandoff } from "@/lib/start-handoff";
+import { sessionWaitKey, type WaitInfo } from "@/lib/session-wait";
 import { WaitConfidenceCard, useWaitConfidence, type WaitConfidenceState } from "@/components/session/wait-confidence";
 import { countLabel } from "@/lib/plural";
-import { quick5WaitLine } from "@/lib/quick5-wait";
 import { useNewUi } from "@/lib/new-ui";
 import { initialCopilotOpen, rememberCopilotOpen } from "@/lib/copilot-pref";
 import {
@@ -240,6 +239,12 @@ export default function SessionDetailPage() {
   const waitConfidence = useWaitConfidence(planFailed ? undefined : session);
   // A Quick 5 carries on into more studying: its follow-on is written while it is answered (lib/follow-on.ts).
   useFollowOnPregen({ sessionId, workspaceId, quickStart: !!session?.quickStart, studyOnly, planReady });
+  // The questions are up: the start's wait is over (a later route change shows its own loading screen, not this wait).
+  useEffect(() => {
+    if (planReady || planFailed) settleHandoff(sessionId);
+  }, [planReady, planFailed, sessionId]);
+  // Left while it was still being written: the next screen's loading is its own, not this wait.
+  useEffect(() => () => clearActiveWait(sessionWaitKey(sessionId)), [sessionId]);
 
   // Deep links (e.g. reminder emails) can point at a specific activity.
   const searchParams = useSearchParams();
@@ -565,41 +570,14 @@ export default function SessionDetailPage() {
   };
 
   if (!session || !workspace) {
-    // Just started from a start in this tab: its wait screen, not a skeleton (one wait from the last tap).
-    const handoff = (isLoading || workspaceLoading) && newUi ? startHandoff(sessionId) : null;
-    if (handoff) {
-      return <HandoffWait handoff={handoff} title={session?.title} onClose={() => router.push(`/workspace/${workspaceId}`)} />;
-    }
-    if ((isLoading || workspaceLoading) && newUi) {
-      return (
-        <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background" aria-busy="true">
-          <div className="relative flex min-w-0 flex-1 flex-col">
-            <div className="flex items-center gap-5 px-10 pt-5">
-              <Skeleton className="size-9 rounded-xl" />
-              <Skeleton className="h-2.5 flex-1 rounded-full" />
-              <Skeleton className="h-4 w-28" />
-            </div>
-            <div className="mx-auto mt-12 flex w-full max-w-[760px] flex-col gap-5 px-10">
-              <Skeleton className="h-6 w-24 rounded-full" />
-              <Skeleton className="h-9 w-3/4" />
-              <Skeleton className="h-5 w-1/2" />
-              <div className="mt-6 flex flex-col gap-3">
-                {[0, 1, 2, 3].map((i) => (
-                  <Skeleton key={i} className="h-14 w-full rounded-2xl" />
-                ))}
-              </div>
-            </div>
-            <div className="mt-auto flex items-center justify-between border-t border-border px-10 py-4">
-              <Skeleton className="h-10 w-24 rounded-xl" />
-              <Skeleton className="h-10 w-28 rounded-xl" />
-            </div>
-          </div>
-          <div className="hidden w-[380px] shrink-0 border-l border-border p-5 lg:block">
-            <Skeleton className="h-5 w-20" />
-            <Skeleton className="mt-6 h-24 w-full rounded-2xl" />
-          </div>
-        </div>
-      );
+    // Just started from a start in this tab, or still being written: the one wait (lib/session-wait.ts), not a skeleton.
+    // Already written (pregenerated, a ready follow-on): the question's outline until it opens, no "writing" copy.
+    const handoff = newUi && (isLoading || workspaceLoading) ? startHandoff(sessionId) : null;
+    if (newUi && (isLoading || workspaceLoading)) {
+      const info: WaitInfo = session
+        ? { title: handoff?.title || session.title, quickStart: session.quickStart, studyOnly: session.mode === "study", mistakes: !!session.mistakesPractice, likelyReady: !session.generating }
+        : (handoff ?? { likelyReady: true });
+      return <SessionWaitPage waitKey={sessionWaitKey(sessionId)} info={info} onClose={() => router.push(`/workspace/${workspaceId}`)} />;
     }
     if (isLoading || workspaceLoading) {
       return (
@@ -1200,7 +1178,8 @@ export default function SessionDetailPage() {
               "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 sm:px-10 sm:pt-6",
               // Phones: the Hint / Why? half-sheet covers the bottom half; the answers under it stay reachable.
               planReady && copilotOpen && copilotAsk && "max-sm:pb-[calc(52dvh+1.5rem)]",
-              navDirection === "back" ? "animate-slide-in-left" : "animate-slide-in-right",
+              // The wait comes in as it was on the screen before (the start, the loading screen): no slide.
+              planReady && (navDirection === "back" ? "animate-slide-in-left" : "animate-slide-in-right"),
             )}
           >
             <div ref={contentColumn} className={cn("mx-auto w-full", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
@@ -1251,7 +1230,8 @@ export default function SessionDetailPage() {
                 <SessionPrimer plan={primer.plan} notes={primer.notes} material={primer.material} confidence={primer.confidence} title={session.title} generating={generating} onStart={primer.dismiss} />
               ) : generating ? (
                 <GeneratingPlanCard
-                  title={session.title}
+                  // The name the tap's wait showed, so the hand-over changes nothing on screen.
+                  title={startHandoff(sessionId)?.title || session.title}
                   workspaceId={workspaceId}
                   sessionId={sessionId}
                   initial={session.generationProgress}
@@ -2013,54 +1993,40 @@ function GeneratingPlanCard({
   // Kept once seen: the syllabus-match card stays up after the uploads are read.
   const [fromUploads, setFromUploads] = useState(false);
   if (readingUploads && !fromUploads) setFromUploads(true);
-  // A Quick 5 not written ahead: one calm line ("Writing your 5 questions on X…"), no question, no slider,
-  // no warm-up quiz and no "1 activity planned" row (it is one activity). Uploads being read keep their own steps.
-  const quick5Calm = quickStart && !studyOnly && !readingUploads;
 
   if (newUi) {
+    // The one wait (lib/session-wait.ts): the same screen the start route and the loading screens showed, its bar carrying on.
+    // No quick check, no plan list: one line, one bar. Uploaded notes being read keep their "what happens next" steps
+    // (that part can take minutes, and is not a session being written yet).
     return (
-      <SessionBuildWait
-        workspaceId={workspaceId}
-        sessionId={sessionId}
-        focus={title}
-        confidence={confidence}
-        quiz={!studyOnly && !quickStart}
-        build={{
-          title,
-          pct: percent / 100,
-          label: quick5Calm ? quick5WaitLine(t, title) : (detail ?? t(GENERATION_STAGES[progress.stageIndex].label)),
-          stageIndex: progress.stageIndex,
-          stageCount: GENERATION_STAGES.length,
-          planned: quick5Calm ? undefined : progress.planned,
-          finished: progress.finished,
-          writing: progress.stageIndex >= 2,
-          hint: stalled
-            ? t("session.takingLonger")
-            : readingUploads
-              ? // Uploaded notes can take a few minutes: leaving is fine, the session-ready notification (and email once away) follows.
-                t("upload.readingHint")
-              : quickStart
-                ? // A Quick 5 is ready in about a minute: it opens here by itself.
-                  t("firstRun.busyHint")
-                : t("session.generatingHint"),
-          nextLabel: readingUploads ? t("upload.nextLabel") : undefined,
-          nextSteps: readingUploads
-            ? [
-                { label: detail ?? t("upload.nextRead"), state: "now" },
-                { label: t("upload.nextWrite"), state: "todo" },
-                { label: t("upload.nextOpen"), state: "todo" },
-              ]
-            : undefined,
-        }}
-        extras={
-          <>
-            {/* A Quick 5 the first screen started without asking: the way back to the choice. */}
-            {quickStart && <ChangeCourseLink workspaceId={workspaceId} sessionId={sessionId} />}
-            {/* Uploaded notes matched to a syllabus while the session is written: one tap to confirm the course (never blocks the session). */}
-            {fromUploads && !confidence?.open && <SyllabusMatchCard workspaceId={workspaceId} from="upload" watch className="w-full" />}
-          </>
-        }
-      />
+      <SessionWaitColumn>
+        <SessionWait
+          waitKey={sessionWaitKey(sessionId)}
+          info={{ title, quickStart, studyOnly }}
+          server={percent / 100}
+          startedAtFallback={startedAt}
+          stalled={stalled}
+          line={readingUploads ? (detail ?? undefined) : undefined}
+          hint={stalled ? undefined : readingUploads ? t("upload.readingHint") : undefined}
+          stepsLabel={readingUploads ? t("upload.nextLabel") : undefined}
+          steps={
+            readingUploads
+              ? [
+                  { label: detail ?? t("upload.nextRead"), state: "now" },
+                  { label: t("upload.nextWrite"), state: "todo" },
+                  { label: t("upload.nextOpen"), state: "todo" },
+                ]
+              : undefined
+          }
+        >
+          {/* A Quick 5 the first screen started without asking: the way back to the choice. */}
+          {quickStart && <ChangeCourseLink workspaceId={workspaceId} sessionId={sessionId} />}
+        </SessionWait>
+        {/* The confidence question, when it is switched on (ASK_QUICK5_CONFIDENCE, off by default). */}
+        {confidence?.open && <WaitConfidenceCard state={confidence} />}
+        {/* Uploaded notes matched to a syllabus while the session is written: one tap to confirm the course (never blocks the session). */}
+        {fromUploads && !confidence?.open && <SyllabusMatchCard workspaceId={workspaceId} from="upload" watch className="w-full" />}
+      </SessionWaitColumn>
     );
   }
 

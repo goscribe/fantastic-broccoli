@@ -25,17 +25,18 @@ import type { SessionActivity } from "@/types";
 import "@/lib/i18n/finish";
 import "@/app/design/design.css";
 import { useStreak } from "@/lib/rewards";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useRouter } from "next/navigation";
 import { studySessionApi } from "@/lib/api/study-session";
 import { createStudySession, fetchStudySessions } from "@/lib/api/study";
+import { beginMistakesWait, launchStart, sessionResult } from "@/lib/pending-start";
+import { openingSession } from "@/lib/start-handoff";
+import type { StartResult, WaitInfo } from "@/lib/session-wait";
 import { useFollowOn } from "@/components/session/use-follow-on";
 import { autoAdvances, carryOn, carryOnSessions, countdownLeft, FOLLOW_ON_COUNTDOWN_S, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk } from "@/lib/follow-on";
 import "@/lib/i18n/follow-on";
 import { deckEntries } from "@/components/bank/bank-content";
 import { remainingMinutes } from "@/components/session/session-progress";
-import { toastError } from "@/lib/toast";
-import { toastStartError } from "@/lib/no-materials";
 import { practiceStart } from "@/lib/start-step";
 import type { StudySession } from "@/types";
 import { SESSION_COMPLETED_EVENT, type SessionCompletedDetail } from "@/lib/api/account";
@@ -443,21 +444,30 @@ export function SessionDebrief({
   // The first quiz of the "quiz from my notes" path (lib/quiz-intent): the full session is offered as being on these notes.
   const [quizPath] = useState(() => handOff && isQuizPathSession(readQuizSession(), sessionId));
 
-  // "Ready for practice questions?": a full practice session on what was just read.
-  const startPractice = useMutation({
-    mutationFn: async (): Promise<{ workspaceId: string; sessionId: string } | null> => {
-      const next = practiceStart(studySession!);
-      if (next.kind === "topic") return coursesApi.startTopic({ courseId: next.courseId, topicId: next.topicId, mode: "session" });
-      if (next.kind === "topics") return coursesApi.startTopics({ courseId: next.courseId, topicIds: next.topicIds });
-      const created = await createStudySession({ ...next.input, examBoard: studySession!.examBoard });
-      return created ? { workspaceId: created.workspaceId, sessionId: created.id } : null;
-    },
-    onSuccess: (created) => {
+  // Each next step goes straight to the one wait (lib/session-wait.ts) on the tap: no spinning button while it is made.
+  const [launched, setLaunched] = useState(false);
+  const launch = (info: WaitInfo, run: () => Promise<StartResult | null>) => {
+    if (launched) return;
+    setLaunched(true);
+    launchStart(router, { ...info, workspaceId }, async () => {
+      const out = await run();
       queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] });
-      if (created) router.push(`/workspace/${created.workspaceId}/session/${created.sessionId}`);
-    },
-    onError: (error) => toastStartError(error, t("studyDone.failed"), { workspaceId, addLabel: t("session.addMaterial"), open: (href) => router.push(href) }),
-  });
+      return out;
+    });
+  };
+
+  // "Ready for practice questions?": a full practice session on what was just read.
+  const startPractice = {
+    isPending: launched,
+    mutate: () =>
+      launch({ title: studySession?.title, quickStart: false }, async () => {
+        const next = practiceStart(studySession!);
+        if (next.kind === "topic") return coursesApi.startTopic({ courseId: next.courseId, topicId: next.topicId, mode: "session" });
+        if (next.kind === "topics") return coursesApi.startTopics({ courseId: next.courseId, topicIds: next.topicIds });
+        const created = await createStudySession({ ...next.input, examBoard: studySession!.examBoard });
+        return sessionResult(created?.workspaceId ?? next.input.workspaceId, created);
+      }),
+  };
 
   const { data: subjectSessions, isLoading: sessionsLoading } = useQuery({
     queryKey: ["study-sessions", workspaceId],
@@ -472,30 +482,32 @@ export function SessionDebrief({
       ? fullSession.durationMinutes
       : remainingMinutes(fullSession.activities) || fullSession.durationMinutes
     : FOLLOW_UP_MINUTES;
-  const openSession = (id: string) => router.push(`/workspace/${workspaceId}/session/${id}`);
+  /** An existing session: its question's outline (or its wait, still being written) while the page loads. */
+  const openSession = (s: { id: string; title?: string; generating?: boolean }) => {
+    openingSession(s.id, { title: s.title, quickStart: false, likelyReady: !s.generating });
+    router.push(`/workspace/${workspaceId}/session/${s.id}`);
+  };
   // The follow-on: written while the Quick 5 was answered (session page), asked again here until it is ready.
   const { data: followOn } = useFollowOn(sessionId, handOff && !studyOnly && !!subjectSessions && !fullSession);
   const carry = carryOn({ sessionsLoaded: !!subjectSessions, fullSession, followOn });
-  const startFull = useMutation({
-    // "Keep going": the follow-on on this Quick 5's material (claimed when it was pregenerated). An older server
-    // ignores `followOn` and starts the same 15-minute session as before; at the free limit the wall opens, as before.
-    mutationFn: () =>
-      createStudySession(
-        followOnCreateInput({ workspaceId: workspaceId!, quick5Id: sessionId, fallbackTitle: subjectTitle || t("session.defaultTitle") }),
-      ),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] });
-      if (created) openSession(created.id);
+  // "Keep going": the follow-on on this Quick 5's material (claimed when it was pregenerated: then it opens on question 1,
+  // no wait). An older server ignores `followOn` and starts the same 15-minute session as before; at the free limit the
+  // wall opens, as before.
+  const startFull = {
+    isPending: launched,
+    mutate: () => {
+      const input = followOnCreateInput({ workspaceId: workspaceId!, quick5Id: sessionId, fallbackTitle: subjectTitle || t("session.defaultTitle") });
+      launch({ title: sessionTitle || input.title, quickStart: false, likelyReady: carry.kind === "follow-on" && carry.ready }, async () =>
+        sessionResult(workspaceId!, await createStudySession(input)),
+      );
     },
-    onError: (error) =>
-      toastStartError(error, t("session.quick5StartFailed"), { workspaceId, addLabel: t("session.addMaterial"), open: (href) => router.push(href) }),
-  });
+  };
 
   /** The one next step was tapped (funnel: which kind gets taken). */
   const nextTapped = (kind: DebriefNextKind) => track("debrief.next_tapped", { kind }, workspaceId);
   const keepGoing = () => {
     nextTapped("session");
-    if (fullSession) openSession(fullSession.id);
+    if (fullSession) openSession(fullSession);
     else startFull.mutate();
   };
   // A ready next step starts by itself after a short, visible countdown, unless the student touches the screen or stays.
@@ -549,21 +561,16 @@ export function SessionDebrief({
             .replace("{topic}", sessionTitle || subjectTitle || t("session.defaultTitle"));
 
   // "Next: <weakest topic>": a session on the subject's weakest topic.
-  const startWeakest = useMutation({
-    mutationFn: (topic: string) =>
-      createStudySession({
-        workspaceId: workspaceId!,
-        title: topic,
-        topics: topic,
-        depth: "moderate",
-        durationMinutes: FOLLOW_UP_MINUTES,
-      }),
-    onSuccess: (created) => {
-      queryClient.invalidateQueries({ queryKey: ["study-sessions", workspaceId] });
-      if (created) openSession(created.id);
-    },
-    onError: (error) => toastError(error, t("debrief.nextTopicFailed")),
-  });
+  const startWeakest = {
+    isPending: launched,
+    mutate: (topic: string) =>
+      launch({ title: topic, quickStart: false }, async () =>
+        sessionResult(
+          workspaceId!,
+          await createStudySession({ workspaceId: workspaceId!, title: topic, topics: topic, depth: "moderate", durationMinutes: FOLLOW_UP_MINUTES }),
+        ),
+      ),
+  };
 
   // After a Quick 5: flashcards from the same notes, one tap away.
   const { data: deck } = useQuery({
@@ -869,7 +876,10 @@ export function SessionDebrief({
         <div className="life-rise mt-6 w-full px-1" style={{ ["--i" as string]: 4 }}>
           {fixFirst ? (
             <>
-              <Link href={practiceHref({ sessionId })} className="block w-full sm:w-fit" onClick={() => nextTapped("mistakes")}>
+              <Link href={practiceHref({ sessionId })} className="block w-full sm:w-fit" onClick={() => {
+                nextTapped("mistakes");
+                beginMistakesWait();
+              }}>
                 <Button size="lg" className={mainButton}>
                   <Play className="mr-2 h-4 w-4 fill-current" />
                   {fixTitle}

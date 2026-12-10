@@ -8,7 +8,8 @@ import { toast } from "sonner";
 import { coursesApi, type Course, type CourseLevel, type CourseProgress, type TopicProgress } from "@/lib/api/courses";
 import { fetchNotesOutline, organizeNotes, type NotesOutline, type NotesTopic } from "@/lib/api/notes-outline";
 import { notesApi } from "@/lib/api/notes";
-import { createStudySession } from "@/lib/api/study";
+import { launchStart } from "@/lib/pending-start";
+import { startSubjectSession } from "@/lib/start-session";
 import { masteryPercent, nextTopic, topicTitle, unitProgress, unitTitle, unitsForLevel } from "@/lib/courses";
 import { libraryCourseHref, noteHref } from "@/lib/notes";
 import { courseLookup, filesForCourseTopics } from "@/lib/subject-page";
@@ -23,7 +24,6 @@ import { startPickedTopics, useStartCourseTopic } from "@/components/courses/use
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/courses";
 import type { Material } from "@/types";
-import { prepareStart } from "@/lib/start-step-client";
 import { MAX_SELECTED_TOPICS, groupState, selectedInOrder, toggleGroup, toggleTopic, type SelectChange } from "@/lib/topic-select";
 import { buttonClass } from "@/components/ui/button";
 
@@ -166,12 +166,13 @@ export function SubjectTopics({
   const router = useRouter();
   const { start, busyTopicId } = useStartCourseTopic();
   const [openUnit, setOpenUnit] = useState<string | null>(null);
-  const [starting, setStarting] = useState<string | null>(null);
+  // Nothing spins here any more: a start goes straight to the one wait (lib/session-wait.ts).
+  const starting: string | null = null;
   const startingRef = useRef(false);
   // Picking several course topics: `selectMode` is "Select" pressed; a ticked topic is enough by itself.
   const [selectMode, setSelectMode] = useState(false);
   const [picked, setPicked] = useState<ReadonlySet<string>>(NO_TOPICS);
-  const [startingPicked, setStartingPicked] = useState(false);
+  const startingPicked = false;
   const { outline, loading, working, reorganise } = notes;
   const titleOf = useMemo(() => new Map(materials.map((m) => [m.id, m.title])), [materials]);
 
@@ -199,30 +200,25 @@ export function SubjectTopics({
   );
 
   /** 5 questions on one of the student's own topics, grounded in the files it came from. */
-  const startOutlineTopic = async (topic: NotesTopic) => {
+  const startOutlineTopic = (topic: NotesTopic) => {
     if (startingRef.current) return;
     startingRef.current = true;
-    setStarting(topic.title);
-    try {
-      const files = topic.fileIds.map((id) => titleOf.get(id)).filter(Boolean);
-      const session = await createStudySession(
-        await prepareStart({
-          workspaceId,
-          title: topic.title,
-          description: topic.summary || undefined,
-          depth: "light" as const,
-          durationMinutes: 5,
-          quickStart: true,
-          topics: [topic.title, ...topic.points, ...files].join("\n").slice(0, 2000),
-        }),
-      );
-      if (!session) throw new Error("Could not start a session");
-      router.push(`/workspace/${workspaceId}/session/${session.id}`);
-    } catch (e) {
-      toastError(e, "Could not start a session");
-      startingRef.current = false;
-      setStarting(null);
-    }
+    window.setTimeout(() => (startingRef.current = false), 1500);
+    const files = topic.fileIds.map((id) => titleOf.get(id)).filter(Boolean);
+    // Straight to the one wait (lib/session-wait.ts): the start step and the create run there.
+    startSubjectSession(
+      router,
+      {
+        workspaceId,
+        title: topic.title,
+        description: topic.summary || undefined,
+        depth: "light" as const,
+        durationMinutes: 5,
+        quickStart: true,
+        topics: [topic.title, ...topic.points, ...files].join("\n").slice(0, 2000),
+      },
+      { prepare: true },
+    );
   };
 
   // Ticks for topics that are no longer listed (the level changed) do not count.
@@ -238,21 +234,19 @@ export function SubjectTopics({
   };
 
   /** One session over every picked topic; a single pick is that topic's usual 5 questions. */
-  const startPicked = async () => {
+  const startPicked = () => {
     if (!ready || pickedIds.length === 0 || startingRef.current) return;
     startingRef.current = true;
-    setStartingPicked(true);
-    try {
-      const topicNames = Object.fromEntries(units.flatMap((u) => u.topics.map((x) => [x.id, x.name])));
-      const started = await startPickedTopics({ courseId: ready.course.id, topicIds: pickedIds, level: ready.level, topicNames });
-      clearPicked();
+    window.setTimeout(() => (startingRef.current = false), 1500);
+    const topicNames = Object.fromEntries(units.flatMap((u) => u.topics.map((x) => [x.id, x.name])));
+    const ids = pickedIds;
+    const several = ids.length > 1;
+    clearPicked();
+    launchStart(router, { title: several ? ready.course.title : topicNames[ids[0]], quickStart: !several, workspaceId }, async () => {
+      const started = await startPickedTopics({ courseId: ready.course.id, topicIds: ids, level: ready.level, topicNames });
       emitTreeChanged();
-      router.push(`/workspace/${started.workspaceId}/session/${started.sessionId}`);
-    } catch (e) {
-      toastError(e, t("course.errorStart"));
-      startingRef.current = false;
-      setStartingPicked(false);
-    }
+      return started;
+    });
   };
 
   if (course.state === "loading" || (course.state === "none" && loading)) {

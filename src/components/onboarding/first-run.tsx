@@ -15,7 +15,9 @@ import { emitTreeChanged } from "@/lib/tree-events";
 import { toastError } from "@/lib/toast";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { cn } from "@/lib/utils";
-import { WaitScreen } from "@/components/ui/wait-screen";
+import { SessionWait } from "@/components/session/session-wait";
+import { beginInPlaceWait, finishInPlaceWait } from "@/lib/pending-start";
+import { clearActiveWait } from "@/lib/start-handoff";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/first-run";
 import "@/lib/i18n/courses";
@@ -153,6 +155,12 @@ export function FirstRun({
   /** "Change" was tapped while the known course's session was being made. */
   const autoCancelled = useRef(false);
   const autoWork = useRef<Promise<void> | null>(null);
+  /**
+   * The one wait (lib/session-wait.ts) runs here in place while the session is made, and carries on, the same
+   * screen and the same bar, on the session page: its clock starts with the wait and is handed to the session.
+   */
+  const [waitKey, setWaitKey] = useState<string | null>(null);
+  const waitRef = useRef<{ key: string | null; title?: string }>({ key: null });
 
   useEffect(() => {
     if (!firstRun) return;
@@ -192,6 +200,13 @@ export function FirstRun({
     throw new Error(t("firstRun.errorStart"));
   };
 
+  /** The session exists: its page takes the wait over (same words, the bar carrying on). */
+  const toSession = (workspaceId: string, sessionId: string, session?: { generating?: boolean }) => {
+    const { key, title } = waitRef.current;
+    if (key) finishInPlaceWait(key, { title, quickStart: true }, sessionId, session);
+    router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+  };
+
   /** Where a session was just started: the first session of a first run asks nothing more. */
   const quietFrom = (workspaceId: string) => {
     if (quiet) quietFirstSession(`subject:${workspaceId}`);
@@ -219,11 +234,14 @@ export function FirstRun({
     // The quiz path's first quiz on their notes: its end screen offers the full session on the same notes.
     if (quiz && session && (option === "upload" || option === "camera" || option === "paste")) rememberQuizSession(workspaceId, session.id);
     track("first_run.session_requested", { option }, workspaceId);
-    router.push(session ? `/workspace/${workspaceId}/session/${session.id}` : `/workspace/${workspaceId}`);
+    if (session) toSession(workspaceId, session.id, session);
+    else router.push(`/workspace/${workspaceId}`);
   };
 
   const reset = () => {
     started.current = false;
+    if (waitRef.current.key) clearActiveWait(waitRef.current.key);
+    setWaitKey(null);
     setBusy(null);
     setBusyCourseId(null);
     setMaking(null);
@@ -312,8 +330,9 @@ export function FirstRun({
     void run(
       "paste",
       async () => {
-        setBusy("saving");
         const title = pastedSubjectTitle(pasted, t("firstRun.pastedNotes"));
+        setMaking({ title });
+        setBusy("saving");
         const workspaceId = await subjectFor(title);
         await addPastedText(workspaceId, pasted, title);
         await openSession(workspaceId, title, "paste");
@@ -353,7 +372,7 @@ export function FirstRun({
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
         if (attached > 0) track("notes.attached_session_started", { from: "first_run", courseId: course.id, noteCount: attached }, workspaceId);
         quietFrom(workspaceId);
-        router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+        toSession(workspaceId, sessionId);
       },
       t("course.errorStart"),
     );
@@ -375,7 +394,7 @@ export function FirstRun({
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
         quietFrom(workspaceId);
-        router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+        toSession(workspaceId, sessionId);
       },
       t("course.errorStart"),
     );
@@ -408,7 +427,7 @@ export function FirstRun({
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum", courseId: course.id, durationMs: Date.now() - tappedAt }, workspaceId);
         quietFrom(workspaceId);
-        router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+        toSession(workspaceId, sessionId);
       },
       t("course.errorStart"),
       { courseId: summary.id },
@@ -466,7 +485,7 @@ export function FirstRun({
         rememberAutoSession(workspaceId, sessionId);
         track("first_run.session_requested", { option: "curriculum", courseId: course.id, durationMs: Date.now() - at }, workspaceId);
         quietFrom(workspaceId);
-        router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+        toSession(workspaceId, sessionId);
       },
       t("course.errorStart"),
       { courseId: summary.id },
@@ -516,7 +535,7 @@ export function FirstRun({
         emitTreeChanged();
         track("first_run.session_requested", { option: "curriculum" }, workspaceId);
         quietFrom(workspaceId);
-        router.push(`/workspace/${workspaceId}/session/${sessionId}`);
+        toSession(workspaceId, sessionId);
       },
       t("course.errorStart"),
     );
@@ -526,6 +545,11 @@ export function FirstRun({
     "btn-chunky inline-flex h-[52px] w-full items-center justify-center gap-2 rounded-[16px] bg-accent px-5 text-[16px] font-extrabold text-white hover:bg-accent-dim disabled:opacity-50";
 
   const waiting = busy !== null;
+  // The wait's clock starts with the wait (adjusting state while rendering: React's "previous renders" pattern).
+  if (waiting && busy !== "uploading" && !waitKey) setWaitKey(beginInPlaceWait({ title: making?.title, quickStart: true }));
+  useEffect(() => {
+    waitRef.current = { key: waitKey, title: making?.title };
+  }, [waitKey, making]);
   /** "Start from your notes": its handlers. */
   const ownNotes = {
     onUpload: () => pickMode("upload"),
@@ -552,22 +576,16 @@ export function FirstRun({
             onPaste={upload.giveUp}
           />
         )}
-        {waiting && busy !== "uploading" && (
-          // The same wait the session page shows next (its first stage: the cat with the book, the session's own title),
-          // so the hand-off from this screen to the session's wait is one screen that carries on, not a second one.
-          <WaitScreen
-            className="!pt-4 sm:!pt-6"
-            pose="book"
-            title={busy === "building" && making ? making.title : t("firstRun.waitTitle")}
-            status={busy === "building" && making ? (making.sub ?? t("firstRun.building")) : t(busy === "saving" ? "firstRun.saving" : "firstRun.building")}
-            time={t("firstRun.busyHint")}
-          >
+        {waiting && busy !== "uploading" && waitKey && (
+          // The one wait (lib/session-wait.ts): the same screen, words and bar the session page shows next,
+          // so from the tap to question 1 there is one wait that carries on, not a second one.
+          <SessionWait waitKey={waitKey} info={{ title: making?.title, quickStart: true }}>
             {auto && (
               <button type="button" onClick={changeCourse} className={cn(quietLink, "mt-4")}>
                 {t("firstRun.changeCourse")}
               </button>
             )}
-          </WaitScreen>
+          </SessionWait>
         )}
         {/* Kept mounted while a session is made, so a start that fails comes back to the same course and picks. */}
         <div className={waiting || resolving ? "hidden" : undefined}>

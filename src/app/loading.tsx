@@ -1,6 +1,17 @@
-import { Skeleton } from "@/components/ui/skeleton";
+"use client";
 
+import { Skeleton } from "@/components/ui/skeleton";
+import { ActiveWaitFallback } from "@/components/session/session-wait";
+
+/**
+ * While a route loads. A session start in this tab (lib/session-wait.ts) shows its one wait here too,
+ * so the hand-over from a tap to the session page never flashes this page skeleton in between.
+ */
 export default function Loading() {
+  return <ActiveWaitFallback fallback={<PageSkeleton />} />;
+}
+
+function PageSkeleton() {
   return (
     <main className="flex min-h-[60vh] flex-1 items-start justify-center px-6 py-10">
       <div className="w-full max-w-6xl space-y-6">

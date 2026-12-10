@@ -33,7 +33,8 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   usePageViewTracking(user !== null);
   const isPublic = isPublicPath(pathname) || pathname.startsWith("/admin");
   useAccentTheme(!isPublic && !loading && user !== null);
-  const isSession = /^\/workspace\/[^/]+\/session\//.test(pathname);
+  // A session, and a session being started (/start/<id>: its wait, lib/pending-start.ts), use the session's full-screen frame.
+  const isSession = /^\/(?:workspace\/[^/]+\/session|start)\//.test(pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
 
   if (isPublic) {

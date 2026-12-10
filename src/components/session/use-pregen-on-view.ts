@@ -24,8 +24,19 @@ export function usePregenerateOnView(key: string | null, run: () => Promise<unkn
       if (document.visibilityState === "hidden") return;
       if (!memory.claim(key, Date.now())) return;
       // An error (offline, an older server) may be retried on a later view; a refusal is not asked again for a while.
-      runRef.current().catch(() => memory.forget(key));
+      runRef
+        .current()
+        .then((out) => {
+          // Null: nothing written ahead (a refusal, the cap); asked again only after a while.
+          if (out) memory.markWritten(key, Date.now());
+        })
+        .catch(() => memory.forget(key));
     }, DWELL_MS);
     return () => window.clearTimeout(timer);
   }, [key]);
+}
+
+/** Whether the Quick 5 behind `key` was taken by the server to write ahead: its start can skip the wait (lib/session-wait.ts). */
+export function pregeneratedOnView(key: string | null | undefined): boolean {
+  return memory.wasWritten(key, Date.now());
 }
