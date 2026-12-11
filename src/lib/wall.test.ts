@@ -10,38 +10,72 @@ import {
   freePlanSummary,
   limitSentence,
   paidPerks,
-  postSessionWallDue,
+  softWallDue,
   resetDayLabel,
   resetDayOf,
   resetEndScreenAsks,
   sessionsPerMonth,
+  wallEyebrowCopy,
+  wallLimitCopy,
   wallReason,
+  wallTrigger,
+  FREE_PLAN_DEFAULTS,
+  FREE_QUICK_FIVES_PER_DAY,
 } from "./wall";
+import { isPlanLimitError } from "./api/plan-limit";
 
 const CAPS = { workspaces: 2, studySessions: 6, flashcardTests: 5 };
-const due = (over: Partial<Parameters<typeof postSessionWallDue>[0]> = {}) =>
-  postSessionWallDue({ quickStart: false, completedFullSessions: 2, alreadyShown: false, hasAccess: false, ...over });
+const DAY = 24 * 60 * 60 * 1000;
+const NOW = Date.parse("2026-12-10T12:00:00Z");
+const server = (over: Partial<{ due: boolean; countedSessionsCompleted: number; lastShownAt: string | null }> = {}) => ({
+  due: true,
+  countedSessionsCompleted: 1,
+  lastShownAt: null,
+  afterCountedSessions: 1,
+  minIntervalMs: 3 * DAY,
+  ...over,
+});
+const soft = (over: Partial<Parameters<typeof softWallDue>[0]> = {}) =>
+  softWallDue({ quickStart: false, hasAccess: false, server: server(), shownOnDeviceAt: null, now: NOW, ...over });
 
-/* ---------- Timing ---------- */
+/* ---------- The soft card: timing and frequency ---------- */
 
-test("the wall never covers the first win: not after a first Quick 5, not after a first full session", () => {
-  assert.equal(due({ quickStart: true, completedFullSessions: 0 }), false, "first Quick 5");
-  assert.equal(due({ completedFullSessions: 1 }), false, "first full session");
+test("the free plan defaults mirror the server's FREE_PLAN (used only when an old server sends nothing)", () => {
+  assert.deepEqual(FREE_PLAN_DEFAULTS.caps, { workspaces: 1, studySessions: 2, flashcardTests: 5 });
+  assert.deepEqual(FREE_PLAN_DEFAULTS.quickFive, { signupDayLimit: 2, dailyLimit: 1 });
+  assert.deepEqual(FREE_PLAN_DEFAULTS.softWall, { afterCountedSessions: 1, minIntervalMs: 3 * DAY });
+  assert.equal(FREE_QUICK_FIVES_PER_DAY, 1);
 });
 
-test("the post-session wall opens from the second completed full session", () => {
-  assert.equal(due({ completedFullSessions: 2 }), true);
-  assert.equal(due({ completedFullSessions: 5 }), true);
+test("the soft card follows the server's decision on a full session's end screen", () => {
+  assert.equal(soft(), true);
+  assert.equal(soft({ server: server({ due: false, countedSessionsCompleted: 0 }) }), false, "only the free first session so far");
+  assert.equal(soft({ server: server({ due: false, lastShownAt: new Date(NOW - DAY).toISOString() }) }), false, "shown yesterday on another device");
 });
 
-test("a Quick 5's end screen never gets the wall, however many sessions came before (its ask is the habit prompt)", () => {
-  assert.equal(due({ quickStart: true, completedFullSessions: 4 }), false);
+test("never on a Quick 5's end screen, never for paid, trial or grant users", () => {
+  assert.equal(soft({ quickStart: true }), false);
+  assert.equal(soft({ hasAccess: true }), false);
 });
 
-test("an unknown count, a wall already shown on this device, or a plan in hand: no wall", () => {
-  assert.equal(due({ completedFullSessions: null }), false);
-  assert.equal(due({ alreadyShown: true }), false);
-  assert.equal(due({ hasAccess: true }), false);
+test("at most once per 3 days on this device, even before the server has heard of the last showing", () => {
+  assert.equal(soft({ shownOnDeviceAt: NOW - 60_000 }), false, "a minute ago");
+  assert.equal(soft({ shownOnDeviceAt: NOW - 2 * DAY }), false, "two days ago");
+  assert.equal(soft({ shownOnDeviceAt: NOW - 3 * DAY + 1 }), false, "just under three days");
+  assert.equal(soft({ shownOnDeviceAt: NOW - 3 * DAY }), true, "three days");
+  assert.equal(soft({ shownOnDeviceAt: NOW - 9 * DAY }), true);
+  // The server's own interval wins when it sends one.
+  assert.equal(soft({ server: { ...server(), minIntervalMs: DAY }, shownOnDeviceAt: NOW - 2 * DAY }), true);
+});
+
+test("older servers (no softWall): after the first full session that counts, i.e. the second completed one", () => {
+  const old = (completedFullSessions: number | null, shownOnDeviceAt: number | null = null) =>
+    soft({ server: undefined, completedFullSessions, shownOnDeviceAt });
+  assert.equal(old(1), false, "the free first session");
+  assert.equal(old(2), true);
+  assert.equal(old(5), true);
+  assert.equal(old(null), false, "unknown count");
+  assert.equal(old(3, NOW - DAY), false, "shown here yesterday");
 });
 
 test("counting full sessions: completed non-Quick 5 sessions, the one on screen included, each once", () => {
@@ -68,6 +102,10 @@ test("one ask per end screen: the habit prompt holds it, the wall then stays clo
 
 /* ---------- Reasons and words ---------- */
 
+const quick5 = (n: number, hours: number) =>
+  `Free plan limit reached: you've done today's ${n} free Quick ${n === 1 ? "5" : "5s"} — the next one unlocks in about ${hours} hours. Upgrade (from $5/mo) for unlimited sessions right now, a much bigger monthly token allowance and our strongest AI model on every activity.`;
+const TOKENS = "Not enough tokens for content generation (needs 40, you have 20). Upgrade your plan for a bigger monthly allowance and smarter AI model routing, or wait for your monthly refill.";
+
 const cap = (n: number, what: string) =>
   `Free plan limit reached: the free plan includes ${n} ${what}. Upgrade (from $5/mo) for unlimited ${what}, a much bigger monthly token allowance and our strongest AI model on every activity.`;
 
@@ -88,10 +126,14 @@ test("monthly cap refusals (current servers) are classified and say when they re
     limitSentence(monthly(5, "flashcard tests"), { caps: CAPS }),
     "You've used this month's 5 free flashcard tests — they reset on 1 December.",
   );
-  // Two Quick 5s a day: the server's own first sentence, without the prefix.
+  // Quick 5s a day: the server's own first sentence, without the prefix.
   assert.equal(
     limitSentence("Free plan limit reached: you've done today's 2 free Quick 5s — the next one unlocks in about 3 hours. Upgrade (from $5/mo) for unlimited sessions right now."),
     "You've done today's 2 free Quick 5s — the next one unlocks in about 3 hours.",
+  );
+  assert.equal(
+    limitSentence("Free plan limit reached: you've done today's 1 free Quick 5 — the next one unlocks in about 19 hours. Upgrade (from $5/mo) for unlimited sessions right now."),
+    "You've done today's 1 free Quick 5 — the next one unlocks in about 19 hours.",
   );
 });
 
@@ -101,7 +143,9 @@ test("wall.shown reasons come from the server's refusal", () => {
   assert.equal(wallReason(cap(2, "flashcard tests")), "plan_limit_tests");
   assert.equal(wallReason("Not enough tokens for content generation (needs 40, you have 10). Upgrade your plan."), "token_limit");
   assert.equal(wallReason("Free plan limit reached: HL topics are included with a plan or exam pass. Try a plan free."), "locked_topic");
-  assert.equal(wallReason("Free plan limit reached: today's free Quick 5 is done — come back tomorrow for 5 more."), "other");
+  assert.equal(wallReason("Free plan limit reached: today's free Quick 5 is done — come back tomorrow for 5 more."), "plan_limit_quick5", "older servers' Quick 5 wording");
+  assert.equal(wallReason(quick5(1, 19)), "plan_limit_quick5");
+  assert.equal(wallReason(quick5(2, 3)), "plan_limit_quick5");
   assert.equal(wallReason(null), "other");
 });
 
@@ -136,7 +180,8 @@ test("the student reads the limit in plain words: subjects, not workspaces; neve
 });
 
 test("the free plan summary has real plurals and says subjects", () => {
-  assert.equal(freePlanSummary(CAPS), "2 Quick 5s a day, 6 full study sessions and 5 flashcard tests a month, and 2 subjects");
+  assert.equal(freePlanSummary(CAPS, 2), "2 Quick 5s a day, 6 full study sessions and 5 flashcard tests a month, and 2 subjects");
+  assert.equal(freePlanSummary(FREE_PLAN_DEFAULTS.caps), "1 Quick 5 a day, 2 full study sessions and 5 flashcard tests a month, and 1 subject");
   assert.equal(
     freePlanSummary({ workspaces: 1, studySessions: 1, flashcardTests: 1 }, 1),
     "1 Quick 5 a day, 1 full study session and 1 flashcard test a month, and 1 subject",
@@ -171,12 +216,12 @@ test("the free list has plurals and no tokens", () => {
   assert.deepEqual(freePerks(CAPS), [
     "2 subjects",
     "6 full study sessions and 5 flashcard tests a month, fresh on the 1st",
-    "2 Quick 5s every day",
+    "1 Quick 5 every day",
   ]);
   // The free plan's coursework review, when the server lists it.
   assert.deepEqual(freePerks(CAPS, undefined, 1).at(-1), "1 coursework review a month");
   assert.equal(freePerks(CAPS, undefined, undefined).length, 3);
-  assert.ok(paidPerks(starter).includes("Quick 5s whenever you want, not 2 a day"));
+  assert.ok(paidPerks(starter).includes("Quick 5s whenever you want, not one a day"));
 });
 
 /* ---------- Exam Pass by exam date ---------- */
@@ -233,4 +278,64 @@ test("the reminder ask learns whether the wall is coming, and takes the end scre
   // A wall that failed to load counts as not coming.
   noteWallDecision("offline-session", Promise.reject(new Error("offline")));
   assert.equal(await wallWillOpen("offline-session"), false);
+});
+
+/* ---------- Every hard wall says what triggered it ---------- */
+
+test("each free limit maps to its own trigger, for wall.shown {trigger}", () => {
+  const cases: Array<[string, string]> = [
+    [cap(1, "workspace"), "subjects"],
+    [monthly(2, "study sessions"), "sessions"],
+    [TOKENS, "tokens"],
+    [quick5(1, 19), "quick5"],
+    [monthly(5, "flashcard tests"), "tests"],
+    ["Free plan limit reached: HL topics are included with a plan or exam pass. Try a plan free.", "locked"],
+    ["Free plan limit reached: you've used this month's free coursework review — it resets on 1 January.", "grader"],
+    ["Something else", "other"],
+  ];
+  for (const [message, trigger] of cases) assert.equal(wallTrigger(wallReason(message)), trigger, message);
+  assert.equal(wallTrigger("post_session"), "post_session");
+});
+
+test("running out of tokens is a plan limit: it opens the wall (tokens), in words without 'tokens'", () => {
+  assert.equal(isPlanLimitError(new Error(TOKENS)), true);
+  assert.deepEqual(wallLimitCopy(TOKENS), { key: "wall.limitTokens" });
+});
+
+test("the hard wall's words for the four measured limits are i18n keys with the real numbers", () => {
+  assert.deepEqual(wallLimitCopy(cap(1, "workspace"), { caps: FREE_PLAN_DEFAULTS.caps }), { key: "wall.limitSubjectsOne" });
+  assert.deepEqual(wallLimitCopy(cap(3, "workspaces")), { key: "wall.limitSubjects", vars: { n: 3 } });
+  assert.deepEqual(wallLimitCopy(monthly(2, "study sessions")), { key: "wall.limitSessions", vars: { n: 2, date: "1 December" } });
+  assert.equal(wallLimitCopy(cap(3, "study sessions")), null, "an old lifetime message falls back to the server's words");
+  assert.deepEqual(wallLimitCopy(quick5(1, 19)), { key: "wall.limitQuick5Hours", vars: { n: 19 } });
+  assert.deepEqual(
+    wallLimitCopy("Free plan limit reached: you've done today's 1 free Quick 5 — the next one unlocks in under an hour. Upgrade."),
+    { key: "wall.limitQuick5Soon" },
+  );
+  assert.equal(wallLimitCopy(monthly(5, "flashcard tests")), null);
+  assert.equal(wallLimitCopy(null), null);
+  assert.deepEqual(wallEyebrowCopy("plan_limit_workspaces", FREE_PLAN_DEFAULTS.caps), { key: "wall.eyebrowSubjectsOne" });
+  assert.deepEqual(wallEyebrowCopy("plan_limit_workspaces", CAPS), { key: "wall.eyebrowSubjects", vars: { n: 2 } });
+  assert.deepEqual(wallEyebrowCopy("locked_topic"), { key: "wall.eyebrowLocked" });
+  assert.deepEqual(wallEyebrowCopy("plan_limit_quick5"), { key: "wall.eyebrowLimit" });
+});
+
+test("every wall key exists in English", async () => {
+  const { enStore } = await import("./i18n-registry");
+  await import("./i18n/wall");
+  const keys = [
+    wallLimitCopy(cap(1, "workspace"))!.key,
+    wallLimitCopy(cap(3, "workspaces"))!.key,
+    wallLimitCopy(monthly(2, "study sessions"))!.key,
+    wallLimitCopy(quick5(1, 19))!.key,
+    wallLimitCopy(TOKENS)!.key,
+    "wall.limitQuick5Soon",
+    "wall.limitQuick5",
+    "wall.limitSessionsOne",
+    wallEyebrowCopy("locked_topic").key,
+    wallEyebrowCopy("plan_limit_workspaces", FREE_PLAN_DEFAULTS.caps).key,
+    wallEyebrowCopy("plan_limit_workspaces", CAPS).key,
+    wallEyebrowCopy("other").key,
+  ];
+  for (const key of keys) assert.ok(enStore[key], key);
 });

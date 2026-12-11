@@ -8,7 +8,7 @@
  */
 import { apiUrl } from "./api/config";
 import type { SubjectFamily } from "./subject-family";
-import type { WallReason, WallVariant } from "./wall";
+import type { WallReason, WallTrigger, WallVariant } from "./wall";
 
 export type FunnelEvent =
   | "first_run.viewed"
@@ -44,7 +44,7 @@ export type FunnelEvent =
   | "tour.closed"
   /** A search ran; `hasLocalResults` says whether the free local index found anything. */
   | "search.query"
-  /** Subscribe wall: shown (`reason`, `variant`), dismissed, or checkout opened from it (a trial, or the pass when `variant` is "exam_pass"). */
+  /** Subscribe wall and the soft end-screen card (`soft`): shown (`reason`, `variant`, `trigger`), dismissed, or checkout opened from it (a trial, or the pass when `variant` is "exam_pass"). */
   | "wall.shown"
   | "wall.dismissed"
   | "wall.trial_started"
@@ -103,6 +103,10 @@ export interface FunnelProps {
   reason?: WallReason;
   /** wall.*: which wall layout (server WALL_VARIANTS). */
   variant?: WallVariant;
+  /** wall.*: which limit (subjects, sessions, tokens, quick5…) or the soft card made it show (server WALL_TRIGGERS). */
+  trigger?: WallTrigger;
+  /** wall.*: the dismissible end-screen card, not a blocking wall. */
+  soft?: boolean;
   /** planner.calendar_*: where the exams came from (server EXAM_IMPORT_SOURCES). */
   source?: "google" | "ics" | "file";
   /** planner.calendar_import_added: how many exams the import added. */
