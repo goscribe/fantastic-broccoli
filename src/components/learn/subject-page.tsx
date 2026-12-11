@@ -26,7 +26,8 @@ import { Skeleton } from "@/components/ui/skeleton";
 import { LoadError } from "@/components/ui/load-error";
 import { buttonClass } from "@/components/ui/button";
 import { inputBoxClass, bareInputClass } from "@/components/ui/input";
-import { fetchWorkspaceTree } from "@/lib/api/workspace";
+import { fetchContentLanguage, fetchWorkspaceTree } from "@/lib/api/workspace";
+import { titleLanguage } from "@/lib/content-language";
 import { fetchStudySessions } from "@/lib/api/study";
 import { depthToApi, studySessionApi } from "@/lib/api/study-session";
 import { coursesApi } from "@/lib/api/courses";
@@ -37,7 +38,7 @@ import { subjectReview, type ReviewSummary } from "@/lib/api/review";
 import { fetchUploadPreviews, uploadFiles, analyzeFiles } from "@/lib/api/materials";
 import { practiceHref } from "@/lib/mistakes";
 import { courseBadge, unitsForLevel } from "@/lib/courses";
-import { chipAction, latestUpload, newSessionScope, pickSubjectNext, reviewBreakdown, subjectChips, subjectNextCopy, type SubjectNext } from "@/lib/subject-page";
+import { chipAction, joinedTitle, latestUpload, newSessionScope, pickSubjectNext, reviewBreakdown, sessionTitleText, subjectChips, subjectNextCopy, type SubjectNext } from "@/lib/subject-page";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { onTreeChanged, emitTreeChanged } from "@/lib/tree-events";
 import { toastError } from "@/lib/toast";
@@ -130,7 +131,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   const [uploadedAt, setUploadedAt] = useState<number | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
   const [paperOpen, setPaperOpen] = useState(false);
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [selected, setSelected] = useState<Set<string>>(new Set());
   const [attachOpen, setAttachOpen] = useState(false);
   const fileRef = useRef<HTMLInputElement>(null);
@@ -163,6 +164,8 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
 
   const review = useQuery({ queryKey: ["review-summary", workspaceId], queryFn: () => subjectReview(workspaceId), retry: 1 });
   const plan = useQuery({ queryKey: [...PLAN_KEY, "today"], queryFn: fetchPlanToday, retry: false });
+  // Titles the page writes itself ("Optique : tous les thèmes") are in the subject's language, not only the UI's.
+  const contentLanguage = useQuery({ queryKey: ["content-language", workspaceId], queryFn: () => fetchContentLanguage(workspaceId), staleTime: 10 * 60_000, retry: false });
   // The plan's task for this subject can be the next thing, but the page never waits long for the planner.
   const planWaitOver = useWaitedLongerThan(PLAN_WAIT_MS);
 
@@ -228,6 +231,12 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
     materialCount: materials.length,
   });
 
+  // Titles written here follow the subject's language (server first, then its topics, then the UI locale).
+  const titleLocale = titleLanguage({
+    contentLanguage: contentLanguage.data,
+    texts: [title, ...(notes.outline?.topics.map((x) => x.title) ?? [])],
+    uiLocale: locale,
+  });
   /** "New session" and the quick start: the whole subject's topics, or the picked files. */
   const scope = (picked: string[]) =>
     newSessionScope({
@@ -238,7 +247,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
           ? unitsForLevel(course.course, course.level).flatMap((u) => u.topics.map((x) => x.name))
           : (notes.outline?.topics.map((x) => x.title) ?? []),
       materials: materials.map((m) => m.title),
-    });
+    }, titleLocale);
 
   // The next step is one Quick 5 (the course's next topic, or 5 questions on the subject): write it while this page
   // is read, so the tap opens question 1 (lib/pregen-on-view.ts). Same input as the start below, so the start claims it.
@@ -278,7 +287,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       const labels = Array.from(new Set((review.data?.queue ?? []).filter((q) => q.type === "item").map((q) => q.label)));
       startSubjectSession(
         router,
-        { workspaceId, title: `Review: ${title}`.slice(0, 200), depth: "light" as const, durationMinutes: 10, topics: (labels.length ? labels : [title]).join(", ").slice(0, 2000) },
+        { workspaceId, title: sessionTitleText(titleLocale, "title.review", { subject: title }).slice(0, 200), depth: "light" as const, durationMinutes: 10, topics: (labels.length ? labels : [title]).join(", ").slice(0, 2000) },
         { prepare: true },
       );
     }
@@ -352,7 +361,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       key,
       async () => {
         const titles = files.map((m) => m.title);
-        const deckTitle = titles.length <= 2 ? titles.join(" + ") : `${titles[0]} + ${titles.length - 1} more`;
+        const deckTitle = joinedTitle(titles, titleLocale);
         const { artifact } = await studySessionApi.generateFlashcards({ workspaceId, prompt: `Flashcards from ${titles.join(", ")}`, title: deckTitle, numCards: 20 });
         router.push(`/flashcards/${artifact.id}?ws=${workspaceId}`);
       },

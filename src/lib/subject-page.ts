@@ -6,6 +6,19 @@
  * to which course topic.
  */
 
+import { translate, type Locale } from "./i18n-registry";
+import "./i18n/session-titles";
+
+/** A title the app writes itself, in `locale` (the subject's content language; see content-language.ts `titleLanguage`). */
+export function sessionTitleText(locale: Locale, key: "title.allTopics" | "title.andMore" | "title.thisSubject" | "title.review", vars: Record<string, string | number> = {}): string {
+  return translate(locale, key).replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+}
+
+/** "a.pdf + b.pdf", or "a.pdf + 2 more" in `locale` (fr "a.pdf et 2 autres"). */
+export function joinedTitle(titles: string[], locale: Locale = "en"): string {
+  return titles.length <= 2 ? titles.join(" + ") : sessionTitleText(locale, "title.andMore", { first: titles[0], n: titles.length - 1 });
+}
+
 /** `review.summary` (goscribe/server services/review/review.service.ts). */
 export type ReviewNextKind = "mistakes" | "review_items" | "cards" | "none";
 
@@ -161,20 +174,25 @@ export function subjectNextCopy(next: Exclude<SubjectNext, { kind: "loading" }>,
  * What "New session" studies. Picked files when there are some; with
  * nothing picked, the whole subject (its topics), never silently the first
  * file. Never an empty title, so a course-only subject with no files works.
+ * The title is in `locale`, the subject's content language (fr "Optique :
+ * tous les thèmes"), like the titles the server writes.
  */
-export function newSessionScope(input: {
-  subject: string;
-  picked: string[];
-  topics: string[];
-  materials: string[];
-}): { title: string; topics: string } {
-  const subject = input.subject.trim() || "This subject";
+export function newSessionScope(
+  input: {
+    subject: string;
+    picked: string[];
+    topics: string[];
+    materials: string[];
+  },
+  locale: Locale = "en",
+): { title: string; topics: string } {
+  const subject = input.subject.trim() || sessionTitleText(locale, "title.thisSubject");
   if (input.picked.length > 0) {
     const t = input.picked;
-    return { title: (t.length <= 2 ? t.join(" + ") : `${t[0]} + ${t.length - 1} more`).slice(0, 200), topics: t.join(", ").slice(0, 2000) };
+    return { title: joinedTitle(t, locale).slice(0, 200), topics: t.join(", ").slice(0, 2000) };
   }
   const scope = input.topics.length ? input.topics : input.materials.length ? input.materials : [subject];
-  return { title: `${subject}: all topics`.slice(0, 200), topics: scope.join(", ").slice(0, 2000) };
+  return { title: sessionTitleText(locale, "title.allTopics", { subject }).slice(0, 200), topics: scope.join(", ").slice(0, 2000) };
 }
 
 export type ChipId = "flashcards" | "mistakes";

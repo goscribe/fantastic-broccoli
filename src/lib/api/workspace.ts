@@ -1,6 +1,7 @@
 import { api } from "./trpc-client";
 import type { Folder, Material, MaterialType, Workspace } from "@/types";
 import { isSubjectFamily } from "@/lib/subject-family";
+import { rpc } from "./study-session";
 
 /** Data layer for workspaces, folders, and materials (goscribe/server). */
 
@@ -178,6 +179,20 @@ export async function fetchSharedWorkspaces(): Promise<Workspace[]> {
     ...mapWorkspace({ ...row, uploads: row.uploads ?? [] }),
     sharedBy: "Shared member",
   }));
+}
+
+/**
+ * The language the subject's content is in (the server's resolveOutputLanguage:
+ * its material, what was typed, the app setting). Null on a server without
+ * `workspace.contentLanguage` or on any error: callers fall back to the UI locale.
+ */
+export async function fetchContentLanguage(workspaceId: string): Promise<string | null> {
+  try {
+    const r = await rpc<{ language: string; source: string } | null>("workspace.contentLanguage", "query", { workspaceId });
+    return r?.language ?? null;
+  } catch {
+    return null;
+  }
 }
 
 export async function fetchWorkspace(id: string): Promise<Workspace | undefined> {
