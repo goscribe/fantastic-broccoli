@@ -10,32 +10,64 @@
 import { PLAN_LIMIT_ERROR_PREFIX } from "./api/plan-limit";
 import { planBilling, type PlanLabelInput } from "./plan-display";
 
-/* ---------- When the post-session wall may open ---------- */
+/* ---------- The free plan (server FREE_PLAN) ---------- */
 
 /**
- * The post-session wall never covers a student's first completed session.
- * It opens on the end screen of a FULL session (never a Quick 5, whose end
- * screen asks "When do you usually study?" instead: one ask per end screen),
- * from the second completed full session on, once per device.
+ * The free plan's numbers. The server's `FREE_PLAN` (goscribe/server
+ * lib/billing/config.ts) is the single source of truth and getPlanCaps sends
+ * what applies to the student (`caps`, `quickFiveDailyLimit`, `softWall`);
+ * these copies are only the fallbacks for a server too old to send them.
  */
-export const POST_SESSION_MIN_FULL_SESSIONS = 2;
+export const FREE_PLAN_DEFAULTS = {
+  caps: { workspaces: 1, studySessions: 2, flashcardTests: 5 },
+  quickFive: { signupDayLimit: 2, dailyLimit: 1 },
+  softWall: { afterCountedSessions: 1, minIntervalMs: 3 * 24 * 60 * 60 * 1000 },
+} as const;
 
-export interface PostSessionInput {
-  /** The session whose end screen is showing is a Quick 5. */
-  quickStart: boolean;
-  /** Completed full (non-Quick 5) sessions, the one just finished included; null when unknown. */
-  completedFullSessions: number | null;
-  /** The post-session wall was already shown on this device. */
-  alreadyShown: boolean;
-  /** The student already has a priced plan (paid or granted). */
-  hasAccess: boolean;
+/* ---------- The soft upgrade card on a full session's end screen ---------- */
+
+/** getPlanCaps `softWall` (newer servers): the server already applied the rule in `due`. */
+export interface SoftWallStatus {
+  due: boolean;
+  countedSessionsCompleted: number;
+  lastShownAt: Date | string | null;
+  afterCountedSessions: number;
+  minIntervalMs: number;
 }
 
-export function postSessionWallDue(input: PostSessionInput): boolean {
-  if (input.hasAccess || input.alreadyShown || input.quickStart) return false;
-  // Unknown counts never open it: the rule is "never on the first win".
-  if (input.completedFullSessions === null) return false;
-  return input.completedFullSessions >= POST_SESSION_MIN_FULL_SESSIONS;
+export interface SoftWallInput {
+  /** The session whose end screen is showing is a Quick 5. */
+  quickStart: boolean;
+  /** The student already has a priced plan (paid, trial or grant). */
+  hasAccess: boolean;
+  /** The server's decision; undefined from servers before it was sent. */
+  server?: SoftWallStatus | null;
+  /**
+   * Older servers only: completed full sessions, the one just finished
+   * included (the first is free and never counts); null when unknown.
+   */
+  completedFullSessions?: number | null;
+  /** When this device last showed the card (ms), or null. */
+  shownOnDeviceAt: number | null;
+  now: number;
+}
+
+/**
+ * The dismissible upgrade card on a FULL session's end screen (never a Quick
+ * 5's, whose end screen asks "When do you usually study?"), for free users:
+ * once they have completed a full session that counts against the cap (the
+ * first full session is free and doesn't), at most once per 3 days per user.
+ * The server decides across devices; this device's own last showing is also
+ * respected, so the card never repeats before the server has heard of it.
+ */
+export function softWallDue(input: SoftWallInput): boolean {
+  if (input.hasAccess || input.quickStart) return false;
+  const interval = input.server?.minIntervalMs ?? FREE_PLAN_DEFAULTS.softWall.minIntervalMs;
+  if (input.shownOnDeviceAt !== null && input.now - input.shownOnDeviceAt < interval) return false;
+  if (input.server) return input.server.due;
+  // Older servers: the same rule from what the app can count. Unknown never shows it.
+  if (input.completedFullSessions === null || input.completedFullSessions === undefined) return false;
+  return input.completedFullSessions - 1 >= FREE_PLAN_DEFAULTS.softWall.afterCountedSessions;
 }
 
 /** Completed full sessions among `sessions`, counting `currentId` (the end screen showing) as completed. */
@@ -100,6 +132,8 @@ export type WallReason =
   | "plan_limit_workspaces"
   | "plan_limit_sessions"
   | "plan_limit_tests"
+  /** Today's free Quick 5s are used. */
+  | "plan_limit_quick5"
   | "token_limit"
   | "locked_topic"
   | "upgrade_click"
@@ -107,8 +141,39 @@ export type WallReason =
   | "grader"
   | "other";
 
-/** Server WALL_VARIANTS: which wall layout was shown. */
-export type WallVariant = "post_session" | "limit" | "locked" | "exam_pass" | "default";
+/** Server WALL_VARIANTS: which wall layout was shown ("soft": the end-screen card). */
+export type WallVariant = "post_session" | "limit" | "locked" | "exam_pass" | "default" | "soft";
+
+/** Server WALL_TRIGGERS: which limit (or the soft card) made the wall show, for `wall.* {trigger}`. */
+export type WallTrigger =
+  | "subjects"
+  | "sessions"
+  | "tokens"
+  | "quick5"
+  | "tests"
+  | "locked"
+  | "grader"
+  | "post_session"
+  | "upgrade_click"
+  | "other";
+
+const TRIGGER_OF: Record<WallReason, WallTrigger> = {
+  post_session: "post_session",
+  plan_limit_workspaces: "subjects",
+  plan_limit_sessions: "sessions",
+  plan_limit_tests: "tests",
+  plan_limit_quick5: "quick5",
+  token_limit: "tokens",
+  locked_topic: "locked",
+  upgrade_click: "upgrade_click",
+  grader: "grader",
+  other: "other",
+};
+
+/** The trigger a wall reports for its reason. */
+export function wallTrigger(reason: WallReason): WallTrigger {
+  return TRIGGER_OF[reason];
+}
 
 /** Classifies a server refusal (cap, token or locked-content message). */
 export function wallReason(message: string | null | undefined): WallReason {
@@ -119,6 +184,8 @@ export function wallReason(message: string | null | undefined): WallReason {
   if (/^coursework review limit\b/.test(m)) return "grader";
   // "Free plan limit reached: you've used this month's free coursework review — it resets on 1 January. …"
   if (/^free plan limit reached\b/.test(m) && /coursework review/.test(m)) return "grader";
+  // "you've done today's 1 free Quick 5 — the next one unlocks in about 19 hours."
+  if (/^free plan limit reached\b/.test(m) && /\bfree quick 5s?\b/.test(m)) return "plan_limit_quick5";
   // "the free plan includes 2 workspaces" (lifetime) or, for the monthly caps,
   // "you've used this month's 6 free study sessions" (older servers: "includes 3 study sessions").
   if (/free plan includes \d+ (workspace|subject)/.test(m)) return "plan_limit_workspaces";
@@ -162,10 +229,11 @@ export interface FreeCaps {
 }
 
 /**
- * Free Quick 5s per day (server FREE_QUICK_FIVE_DAILY_LIMIT, a rolling 20h
- * window). The server's getPlanCaps sends it as `quickFiveDailyLimit`.
+ * Free Quick 5s per day after the signup day (server FREE_PLAN.quickFive, a
+ * rolling 20h window; the signup day has 2). getPlanCaps sends the one that
+ * applies now as `quickFiveDailyLimit`.
  */
-export const FREE_QUICK_FIVES_PER_DAY: number = 2;
+export const FREE_QUICK_FIVES_PER_DAY: number = FREE_PLAN_DEFAULTS.quickFive.dailyLimit;
 
 /** "2 Quick 5s", "1 Quick 5". */
 function quickFives(n: number): string {
@@ -198,18 +266,18 @@ export function limitSentence(
       // Free and paid plans both refill monthly (server monthly token grant).
       return "You've used this month's study allowance on your plan. It refills next month.";
     case "plan_limit_workspaces": {
-      const n = caps?.workspaces ?? capNumberOf(message) ?? 2;
+      const n = caps?.workspaces ?? capNumberOf(message) ?? FREE_PLAN_DEFAULTS.caps.workspaces;
       return `The free plan includes ${plural(n, "subject", "subjects")}. Your subjects stay free to use; a plan lets you add more.`;
     }
     case "plan_limit_sessions": {
-      const n = caps?.studySessions ?? capNumberOf(message) ?? 6;
+      const n = caps?.studySessions ?? capNumberOf(message) ?? FREE_PLAN_DEFAULTS.caps.studySessions;
       const day = resetDayOf(message);
       return day
         ? `You've used this month's ${plural(n, "free full study session", "free full study sessions")} — they reset on ${day}. Your daily Quick 5s stay free.`
         : `The free plan includes ${plural(n, "full study session", "full study sessions")}. Your daily Quick 5s stay free.`;
     }
     case "plan_limit_tests": {
-      const n = caps?.flashcardTests ?? capNumberOf(message) ?? 5;
+      const n = caps?.flashcardTests ?? capNumberOf(message) ?? FREE_PLAN_DEFAULTS.caps.flashcardTests;
       const day = resetDayOf(message);
       return day
         ? `You've used this month's ${plural(n, "free flashcard test", "free flashcard tests")} — they reset on ${day}.`
@@ -231,6 +299,55 @@ export function limitSentence(
       if (!first) return null;
       return (first.charAt(0).toUpperCase() + first.slice(1)).replace(/\bworkspaces?\b/gi, (w) => (w.toLowerCase().endsWith("s") ? "subjects" : "subject"));
     }
+  }
+}
+
+/* ---------- The hard wall's words, as i18n keys (src/lib/i18n/wall.ts) ---------- */
+
+/** An i18n key and the values for its placeholders. */
+export interface CopyKey {
+  key: string;
+  vars?: Record<string, string | number>;
+}
+
+/** The small line above the hard wall's heading. */
+export function wallEyebrowCopy(reason: WallReason, caps?: FreeCaps | null): CopyKey {
+  if (reason === "locked_topic") return { key: "wall.eyebrowLocked" };
+  if (reason === "plan_limit_workspaces" && caps) {
+    return caps.workspaces === 1 ? { key: "wall.eyebrowSubjectsOne" } : { key: "wall.eyebrowSubjects", vars: { n: caps.workspaces } };
+  }
+  return { key: "wall.eyebrowLimit" };
+}
+
+/**
+ * Why the hard wall opened, in plain words, for the four free limits it is
+ * measured on (subjects, sessions, Quick 5s, tokens). Null for anything else:
+ * the caller then uses `limitSentence` (the server's own words).
+ */
+export function wallLimitCopy(message: string | null | undefined, opts: { caps?: FreeCaps | null } = {}): CopyKey | null {
+  if (!message) return null;
+  const reason = wallReason(message);
+  switch (reason) {
+    case "plan_limit_workspaces": {
+      const n = opts.caps?.workspaces ?? capNumberOf(message) ?? FREE_PLAN_DEFAULTS.caps.workspaces;
+      return n === 1 ? { key: "wall.limitSubjectsOne" } : { key: "wall.limitSubjects", vars: { n } };
+    }
+    case "plan_limit_sessions": {
+      const day = resetDayOf(message);
+      if (!day) return null;
+      const n = opts.caps?.studySessions ?? capNumberOf(message) ?? FREE_PLAN_DEFAULTS.caps.studySessions;
+      return n === 1 ? { key: "wall.limitSessionsOne", vars: { date: day } } : { key: "wall.limitSessions", vars: { n, date: day } };
+    }
+    case "plan_limit_quick5": {
+      const hours = /unlocks in about (\d+) hours?/i.exec(message)?.[1];
+      if (hours) return { key: "wall.limitQuick5Hours", vars: { n: Number(hours) } };
+      if (/unlocks in under an hour/i.test(message)) return { key: "wall.limitQuick5Soon" };
+      return { key: "wall.limitQuick5" };
+    }
+    case "token_limit":
+      return { key: "wall.limitTokens" };
+    default:
+      return null;
   }
 }
 

@@ -9,30 +9,25 @@ import {
   fetchPlanCaps,
   fetchPlanOptions,
   switchPlan,
-  SESSION_COMPLETED_EVENT,
   PLAN_LIMIT_EVENT,
   type PlanCaps,
   type PlanOption,
-  type SessionCompletedDetail,
 } from "@/lib/api/account";
 import { fetchPlanToday, type PlanToday } from "@/lib/api/exam-planner";
-import { api } from "@/lib/api/trpc-client";
-import { fetchStudySessions } from "@/lib/api/study";
 import { hasPlanAccess } from "@/lib/plan-access";
 import { planBilling, planCta, planDescription, planDisplayName, planPriceLabel, planTermsLine, planTrialDays } from "@/lib/plan-display";
 import {
-  claimEndScreenAsk,
-  noteWallDecision,
-  countCompletedFullSessions,
   examPassPitch,
-  freePlanSummary,
   limitSentence,
   paidPerks,
-  plural,
-  postSessionWallDue,
+  wallEyebrowCopy,
+  wallLimitCopy,
   wallReason,
+  wallTrigger,
+  type CopyKey,
   type ExamPitch,
   type WallReason,
+  type WallTrigger,
   type WallVariant,
 } from "@/lib/wall";
 import { track } from "@/lib/funnel";
@@ -41,55 +36,20 @@ import { toast } from "@/lib/toast";
 import { checkoutFailure } from "@/lib/checkout-failure";
 import { handleCheckoutFailure } from "@/lib/checkout-landing";
 import { cn } from "@/lib/utils";
+import { useI18n } from "@/lib/i18n";
+import { fill } from "@/lib/pass";
+import "@/lib/i18n/wall";
 import { AskParentLink, PassDisclosure } from "./pass-options";
 import { AskParentDialog, payablePlans } from "./ask-parent-dialog";
 
 /** Routes where the wall must never render (billing surfaces, verification). */
 const EXEMPT_PREFIXES = ["/pricing", "/settings", "/verify-email"];
 
-/** Delay before the post-session wall opens over a full session's end screen, so its result is read first. */
-const POST_SESSION_DELAY_MS = 4000;
-
-/** The post-session wall shows once per user per device. */
-const postSessionKey = (userId: string) =>
-  `scribe-subscribe-wall-post-session:${userId}`;
-
-function postSessionShown(userId: string): boolean {
-  try {
-    return localStorage.getItem(postSessionKey(userId)) === "1";
-  } catch {
-    return false;
-  }
-}
-
-function markPostSessionShown(userId: string) {
-  try {
-    localStorage.setItem(postSessionKey(userId), "1");
-  } catch {
-    // Storage unavailable; the wall simply re-shows.
-  }
-}
-
-type WallKind = "limit" | "post-session";
-
 interface OpenWall {
-  kind: WallKind;
   reason: WallReason;
+  trigger: WallTrigger;
   variant: WallVariant;
   message: string | null;
-}
-
-/** Completed full sessions across the student's subjects (null when they can't be counted). */
-async function completedFullSessions(current: { id: string; quickStart: boolean }): Promise<number | null> {
-  try {
-    // Every subject the student owns, folders included (the tree's flat list).
-    const { workspaces } = await api.workspace.getTree.query();
-    const ids = (workspaces as { id: string }[]).map((w) => w.id);
-    const lists = await Promise.all(ids.map((id) => fetchStudySessions(id)));
-    return countCompletedFullSessions(lists.flat(), current);
-  } catch {
-    return null;
-  }
 }
 
 /** The cheapest pass that covers the student's exam date, with its pitch, when there is one. */
@@ -111,23 +71,22 @@ async function loadExamPitch(plans: PlanOption[], todayPlan: Promise<PlanToday |
 }
 
 /**
- * Full-screen plan picker. Never shown on signup or login. It opens:
- * - "limit": blocking, whenever a request is refused by a free-plan cap,
- *   the monthly allowance or a locked topic (see `announcePlanLimit`), with
- *   the reason in plain words and one-tap plans;
- * - "post-session": once per device, a soft nudge on the end screen of the
- *   student's SECOND completed full session or later (`postSessionWallDue`).
- *   Never on the first win, never on a Quick 5 (its end screen asks for a
- *   study time instead), and never while another ask holds the end screen.
- * Every wall reports `wall.shown {reason, variant}`, then `wall.dismissed`
- * or `wall.trial_started`. Nothing is charged until the user picks a plan
- * and completes hosted checkout (7-day trial first on a subscription when
- * the account hasn't used one).
+ * Full-screen plan picker. Never shown on signup or login. It opens,
+ * blocking, whenever a request is refused by a free-plan cap (a 2nd subject,
+ * this month's full sessions, today's Quick 5s), the monthly allowance or a
+ * locked topic (see `announcePlanLimit`), with the reason in plain words and
+ * one-tap plans. The soft nudge after a session is not this wall: it is the
+ * dismissible card on the end screen (`SoftWallCard`).
+ * Every wall reports `wall.shown {reason, variant, trigger}`, then
+ * `wall.dismissed` or `wall.trial_started`. Nothing is charged until the user
+ * picks a plan and completes hosted checkout (7-day trial first on a
+ * subscription when the account hasn't used one).
  */
 export function SubscribeWall() {
   const pathname = usePathname();
   const router = useRouter();
   const { user } = useAuthUser();
+  const { t } = useI18n();
   const [caps, setCaps] = useState<PlanCaps | null>(null);
   const [plans, setPlans] = useState<PlanOption[]>([]);
   const [pitch, setPitch] = useState<ExamPitch | null>(null);
@@ -142,78 +101,33 @@ export function SubscribeWall() {
   useEffect(() => {
     if (!user || user.isAdmin || exempt) return;
     let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
 
     /** Resolves true when the wall will show. */
-    const load = async (
-      kind: WallKind,
-      opts: { message?: string | null; delayMs?: number; session?: { id: string; quickStart: boolean } } = {},
-    ): Promise<boolean> => {
+    const load = async (message: string | null): Promise<boolean> => {
       try {
-        // A Quick 5's end screen gets the habit prompt, not the wall: decide before fetching anything.
-        if (kind === "post-session" && (!opts.session || opts.session.quickStart || postSessionShown(user.id))) return false;
         const [nextCaps, nextPlans] = await Promise.all([fetchPlanCaps(), fetchPlanOptions()]);
         if (cancelled || hasPlanAccess(nextCaps)) return false;
-        // The exam plan (for the exam-pass pitch) only for someone the wall is for, alongside the session count.
         const todayPlan = fetchPlanToday().catch(() => null);
-        if (kind === "post-session") {
-          // Cheap first check (Quick 5s included), then the real count of full sessions.
-          const full = nextCaps.completedSessions >= 2 ? await completedFullSessions(opts.session!) : 0;
-          const due = postSessionWallDue({
-            quickStart: opts.session!.quickStart,
-            completedFullSessions: full,
-            alreadyShown: postSessionShown(user.id),
-            hasAccess: hasPlanAccess(nextCaps),
-          });
-          if (!due || cancelled) return false;
-        }
         const paidPlans = nextPlans.filter((p) => p.priceDollars > 0);
         const nextPitch = await loadExamPitch(paidPlans, todayPlan);
         if (cancelled) return false;
-        const reason: WallReason = kind === "post-session" ? "post_session" : wallReason(opts.message);
-        const variant: WallVariant = nextPitch?.pitch
-          ? "exam_pass"
-          : kind === "post-session"
-            ? "post_session"
-            : reason === "locked_topic"
-              ? "locked"
-              : "limit";
+        const reason: WallReason = wallReason(message);
+        const variant: WallVariant = nextPitch?.pitch ? "exam_pass" : reason === "locked_topic" ? "locked" : "limit";
+        const trigger = wallTrigger(reason);
         setCaps(nextCaps);
         setPlans(paidPlans);
         setPitch(nextPitch?.pitch ?? null);
         setPitchedPassId(nextPitch?.passId ?? null);
-        const reveal = () => {
-          if (cancelled) return;
-          if (kind === "post-session") {
-            // One ask per end screen: the habit prompt keeps it if it got there first.
-            if (!claimEndScreenAsk(opts.session!.id, "wall")) return;
-            markPostSessionShown(user.id);
-          }
-          const next = { kind, reason, variant, message: opts.message ?? null };
-          openRef.current = next;
-          setOpen(next);
-          track("wall.shown", { reason, variant });
-        };
-        if (opts.delayMs && opts.delayMs > 0) timer = setTimeout(reveal, opts.delayMs);
-        else reveal();
+        const next = { reason, trigger, variant, message };
+        openRef.current = next;
+        setOpen(next);
+        track("wall.shown", { reason, variant, trigger });
         return true;
       } catch {
         return false;
       }
     };
 
-    const onCompleted = (event: Event) => {
-      const detail = (event as CustomEvent<SessionCompletedDetail | undefined>).detail;
-      if (!detail?.sessionId) return;
-      // Registered so the end screen's reminder ask knows whether the wall is coming.
-      noteWallDecision(
-        detail.sessionId,
-        load("post-session", {
-          delayMs: POST_SESSION_DELAY_MS,
-          session: { id: detail.sessionId, quickStart: detail.quickStart === true },
-        }),
-      );
-    };
     const onLimit = (event: Event) => {
       const detail = (event as CustomEvent<string>).detail;
       const message = typeof detail === "string" ? detail : null;
@@ -221,19 +135,16 @@ export function SubscribeWall() {
       // of this month's allowance, caps failed to load), fall back to a toast
       // in plain words so the refusal is never silent.
       event.preventDefault();
-      void load("limit", { message }).then((shown) => {
+      void load(message).then((shown) => {
         if (!shown && message && !cancelled) {
           const text = limitSentence(message) ?? message;
           toast.error(text, { id: text });
         }
       });
     };
-    window.addEventListener(SESSION_COMPLETED_EVENT, onCompleted);
     window.addEventListener(PLAN_LIMIT_EVENT, onLimit);
     return () => {
       cancelled = true;
-      if (timer) clearTimeout(timer);
-      window.removeEventListener(SESSION_COMPLETED_EVENT, onCompleted);
       window.removeEventListener(PLAN_LIMIT_EVENT, onLimit);
     };
   }, [user, exempt]);
@@ -249,14 +160,14 @@ export function SubscribeWall() {
   if (!open || !user || exempt) return null;
 
   const dismiss = () => {
-    track("wall.dismissed", { reason: open.reason, variant: open.variant });
+    track("wall.dismissed", { reason: open.reason, variant: open.variant, trigger: open.trigger });
     openRef.current = null;
     setOpen(null);
   };
 
   const choose = async (plan: PlanOption) => {
     // A pass is not a trial: its tap is told apart by the variant.
-    track("wall.trial_started", { reason: open.reason, variant: planBilling(plan) === "once" ? "exam_pass" : open.variant });
+    track("wall.trial_started", { reason: open.reason, variant: planBilling(plan) === "once" ? "exam_pass" : open.variant, trigger: open.trigger });
     setSwitching(plan.id);
     try {
       await switchPlan(plan.id);
@@ -285,26 +196,24 @@ export function SubscribeWall() {
   // Students are price-sensitive: lead with the cheapest subscription (the trial).
   const featured = subscriptions[0] ?? byPrice[0];
   const freeCaps = caps?.caps ?? null;
-  const used = caps?.used;
   const trialDays = caps?.trialDays ?? 0;
-  const postSession = open.kind === "post-session";
   const hasTrialPlan = shown.some((p) => planTrialDays(p, trialDays) > 0);
   const hasOneOffPlan = shown.some((p) => planBilling(p) === "once");
-  const limitDetail = limitSentence(open.message, { caps: freeCaps });
-  const fromPrice = subscriptions[0] && planBilling(subscriptions[0]) === "month" ? `$${subscriptions[0].priceDollars} a month` : null;
-  const eyebrow = postSession
-    ? `Nice work, ${user.name.split(" ")[0] || "you"}`
-    : open.reason === "locked_topic"
-      ? "Included with a plan"
-      : open.reason === "plan_limit_workspaces" && freeCaps
-        ? `Free plan: ${plural(freeCaps.workspaces, "subject", "subjects")}`
-        : "That's the free plan's limit";
+  const tr = (c: CopyKey) => (c.vars ? fill(t(c.key), c.vars) : t(c.key));
+  const limitCopy = wallLimitCopy(open.message, { caps: freeCaps });
+  const limitDetail = limitCopy ? tr(limitCopy) : limitSentence(open.message, { caps: freeCaps });
+  const fromPrice = subscriptions[0] && planBilling(subscriptions[0]) === "month" ? `$${subscriptions[0].priceDollars}` : null;
+  const eyebrow = tr(wallEyebrowCopy(open.reason, freeCaps));
+  const pickNow = !hasTrialPlan
+    ? t("wall.pickNow")
+    : fill(t(hasOneOffPlan ? "wall.pickNowTrialPass" : "wall.pickNowTrial"), { days: trialDays });
 
   return (
     <div
       role="dialog"
       aria-modal="true"
       aria-labelledby="subscribe-wall-title"
+      data-wall-trigger={open.trigger}
       className="fixed inset-0 z-[200] flex overflow-y-auto bg-background/95 px-4 py-8 backdrop-blur-md"
     >
       <div className="m-auto w-full max-w-4xl">
@@ -314,38 +223,15 @@ export function SubscribeWall() {
             id="subscribe-wall-title"
             className="mt-2 text-[28px] font-extrabold leading-tight tracking-tight sm:text-[36px]"
           >
-            {postSession
-              ? "Want to keep this pace every day?"
-              : pitch
-                ? `Keep going until your exam on ${pitch.dateLabel}`
-                : fromPrice
-                  ? `Keep going from ${fromPrice}`
-                  : "Keep going"}
+            {pitch
+              ? fill(t("wall.keepGoingExam"), { date: pitch.dateLabel })
+              : fromPrice
+                ? fill(t("wall.keepGoingFrom"), { price: fromPrice })
+                : t("wall.keepGoing")}
           </h1>
           <p className="mx-auto mt-3 max-w-xl text-[15px] text-muted-foreground sm:text-[16px]">
-            {postSession ? (
-              <>
-                {freeCaps ? (
-                  <>
-                    The free plan is{" "}
-                    <strong className="text-foreground">
-                      {freePlanSummary(freeCaps, caps?.quickFiveDailyLimit ?? undefined)}
-                    </strong>
-                    .{used && ` You've started ${used.studySessions} of this month's ${freeCaps.studySessions} full sessions.`}
-                  </>
-                ) : (
-                  "The free plan is two Quick 5s a day and a few full study sessions a month."
-                )}{" "}
-                More sessions and our strongest AI are one tap away
-                {trialDays > 0 ? ` — free for ${trialDays} days.` : "."}
-              </>
-            ) : (
-              <>
-                {limitDetail ?? "That's as far as the free plan goes."}{" "}
-                Pick a plan to keep studying right now
-                {!hasTrialPlan ? "." : hasOneOffPlan ? `. Subscriptions start with ${trialDays} days free.` : ` — the first ${trialDays} days are free.`}
-              </>
-            )}
+            {limitDetail ? `${limitDetail} ` : ""}
+            {pickNow}
           </p>
         </div>
 
@@ -434,7 +320,7 @@ export function SubscribeWall() {
             onClick={dismiss}
             className="min-h-11 px-3 text-[14px] font-bold text-muted-foreground hover:text-foreground"
           >
-            {postSession ? "Not now, keep studying free" : "Not now"}
+            {t("wall.notNow")}
           </button>
         </div>
       </div>

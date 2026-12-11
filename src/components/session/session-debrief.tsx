@@ -45,6 +45,7 @@ import { cn } from "@/lib/utils";
 import "@/lib/i18n/session";
 import "@/lib/i18n/rewards";
 import { InviteCard } from "@/components/growth/invite-card";
+import { SoftWallCard } from "@/components/billing/soft-wall-card";
 import { HabitPrompt } from "@/components/reminders/habit-prompt";
 import "@/lib/i18n/habits";
 import "@/lib/i18n/mistakes";
@@ -604,7 +605,7 @@ export function SessionDebrief({
   });
 
   useEffect(() => {
-    // `quickStart` lets the subscribe wall stay off a Quick 5's end screen (its one ask is the habit prompt).
+    // `quickStart`: a Quick 5's end screen (conversion tracking reads it; the soft upgrade card never shows there).
     const detail: SessionCompletedDetail = { sessionId, quickStart };
     window.dispatchEvent(new CustomEvent(SESSION_COMPLETED_EVENT, { detail }));
   }, [sessionId, quickStart]);
@@ -952,6 +953,9 @@ export function SessionDebrief({
           </li>
         </ul>
 
+        {/* Free plan: the dismissible upgrade card after a full session that counts against the cap (never on a Quick 5). */}
+        <SoftWallCard sessionId={sessionId} quickStart={quickStart} className="mt-6" />
+
         {showReport && (
           <div id="finish-details" className="mt-2 flex w-full flex-col gap-7 border-t border-border px-1 pt-6 animate-fade-up">
             {stats && (
@@ -1121,6 +1125,7 @@ export function SessionDebrief({
           </div>
         </section>
       )}
+      <SoftWallCard sessionId={sessionId} quickStart={quickStart} className="mt-4" />
       <InviteCard variant="compact" className="mt-4" />
       {/* After any finished session: "When do you want to study tomorrow?", then the push offer. A Quick 5 that carries on asks at the follow-on's end. */}
       {stats && !holdHabit && (

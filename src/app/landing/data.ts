@@ -100,11 +100,11 @@ export const plans = [
     name: "Free",
     price: "$0",
     description:
-      "Try it properly: two subjects, six full sessions a month, and two free Quick 5s every day.",
+      "Try it free: one subject, your first full session plus two more a month, and a free Quick 5 every day.",
     features: [
-      "2 subjects · 6 full study sessions and 5 tests a month · 2 free Quick 5s every day",
+      "1 subject · first full session free, then 2 a month · 5 tests a month · 1 free Quick 5 a day (2 on day one)",
       "Upload PDFs, slides, and lecture audio",
-      "400 tokens per month, refreshed on the 1st",
+      "100 tokens per month, refreshed on the 1st",
       "2 GB storage",
     ],
     cta: "Start studying",

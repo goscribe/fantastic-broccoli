@@ -2,6 +2,7 @@
 
 import { api } from "./trpc-client";
 import { rpc } from "./study-session";
+import type { SoftWallStatus } from "../wall";
 
 export interface AccountSummary {
   planName: string;
@@ -57,8 +58,10 @@ export interface PlanCaps {
   capPeriods?: { workspaces: "lifetime" | "month"; studySessions: "lifetime" | "month"; flashcardTests: "lifetime" | "month" };
   /** When the monthly caps reset (midnight UTC on the 1st). Newer servers only. */
   capsResetAt?: Date | string;
-  /** Free Quick 5s per rolling day; null on a priced plan. Newer servers only. */
+  /** Free Quick 5s allowed now (2 on the signup day, then 1 a day); null on a priced plan. Newer servers only. */
   quickFiveDailyLimit?: number | null;
+  /** The soft end-screen upgrade card; null on a priced plan. Newer servers only (see wall.ts `softWallDue`). */
+  softWall?: SoftWallStatus | null;
   /** Free-trial length offered at checkout; 0 once the account has used it. */
   trialDays: number;
   /** When the current trial converts to a paid subscription, if trialing. */

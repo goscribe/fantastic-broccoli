@@ -32,8 +32,8 @@ export const faqs = [
   {
     q: "How much does it cost?",
     a: BILLING_PAUSED
-      ? "Right now every account has Pro for free: card payments are paused, so nobody is being charged. Normally Scribe is free to start (two subjects, six full sessions a month and two free Quick 5s every day), with Starter at $5/mo and Pro at $19/mo."
-      : "Free to start, no card needed: two subjects, six full sessions a month and two free Quick 5s every day. Starter ($5/mo) and Pro ($19/mo) remove the limits. Or pay once: $29 until your 2027 exams, or $59 until graduation in 2028 — no subscription. See Pricing.",
+      ? "Right now every account has Pro for free: card payments are paused, so nobody is being charged. Normally Scribe is free to start (one subject, your first full session plus two a month, and a free Quick 5 every day), with Starter at $5/mo and Pro at $19/mo."
+      : "Free to start, no card needed: one subject, your first full session plus two a month, and a free Quick 5 every day (two on your first day). Starter ($5/mo) and Pro ($19/mo) remove the limits. Or pay once: $29 until your 2027 exams, or $59 until graduation in 2028 — no subscription. See Pricing.",
   },
   {
     q: "I don't have a card. Can a parent pay?",
