@@ -20,16 +20,31 @@ const PRACTICE_ACTIVITY_KEY: Record<string, string> = {
   worksheet: "mistakes.actParts",
 };
 
-/** A practice session's titles in the learner's language (the server writes them in English). */
+/** The English titles older servers wrote on every practice round (newer ones write the subject's language). */
+const ENGLISH_PRACTICE_TITLE = "Practice my mistakes";
+const ENGLISH_ACTIVITY_TITLE: Record<string, string> = {
+  mcq: "Questions you got wrong",
+  cloze: "Blanks to fill again",
+  flashcard_review: "Cards you didn't know",
+  worksheet: "Questions to try again",
+};
+
+/**
+ * A practice session's titles in the learner's language. The server now
+ * writes them in the subject's language (a French subject: "Revoir mes
+ * erreurs"), which is kept; only the English titles older rounds carry are
+ * replaced, with the UI locale's.
+ */
 export function localizePracticeSession<S extends StudySession | undefined>(session: S, t: (key: string) => string): S {
   if (!session?.mistakesPractice) return session;
   // A mixed round is titled "Practice my mistakes · Biology, Chemistry": keep the subjects.
   const subjects = practiceRoundSubjects(session.title);
+  const english = (session.title ?? "").split(" · ")[0].trim() === ENGLISH_PRACTICE_TITLE;
   return {
     ...session,
-    title: subjects ? `${t("mistakes.sessionTitle")} · ${subjects}` : t("mistakes.sessionTitle"),
+    title: !english ? session.title : subjects ? `${t("mistakes.sessionTitle")} · ${subjects}` : t("mistakes.sessionTitle"),
     activities: session.activities.map((a) =>
-      PRACTICE_ACTIVITY_KEY[a.type] ? { ...a, title: t(PRACTICE_ACTIVITY_KEY[a.type]) } : a,
+      PRACTICE_ACTIVITY_KEY[a.type] && a.title === ENGLISH_ACTIVITY_TITLE[a.type] ? { ...a, title: t(PRACTICE_ACTIVITY_KEY[a.type]) } : a,
     ),
   } as S;
 }

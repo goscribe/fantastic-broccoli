@@ -8,6 +8,8 @@
  * UI language.
  */
 
+import { UI_LOCALES, type Locale } from "./i18n-registry";
+
 const STOPWORDS: Record<string, string[]> = {
   en: "the and is are of to that it with for this you what which was were be by on as an or not from have has how why when does do can will would should these those their there they its into than then".split(" "),
   fr: "le la les des du et est une pour avec dans je tu nous vous ce cette pas très mais sont qui que quel quelle sur au aux par il elle ils elles leur combien pourquoi comment chaque sans plus entre quand où être ont aussi".split(" "),
@@ -40,6 +42,31 @@ function scriptOf(ch: string): string | null {
   if (o >= 0x0400 && o <= 0x04ff) return "ru";
   if (/\p{L}/u.test(ch)) return "latin";
   return null;
+}
+
+/**
+ * The language of a title the app writes itself ("Optique : tous les
+ * thèmes"), mirroring the server's resolveOutputLanguage: the subject's
+ * resolved language from the server (`workspace.contentLanguage`: its
+ * material, what was typed, the app setting), else what its topics and
+ * file names are written in, else the UI locale. A language the app has no
+ * UI strings for falls through to the next signal.
+ */
+export function titleLanguage(input: {
+  contentLanguage?: string | null;
+  texts?: Array<string | null | undefined>;
+  uiLocale: string;
+}): Locale {
+  const asLocale = (v: string | null | undefined): Locale | null => {
+    const code = String(v ?? "").trim().toLowerCase().split(/[-_]/)[0];
+    return code && Object.prototype.hasOwnProperty.call(UI_LOCALES, code) ? (code as Locale) : null;
+  };
+  return (
+    asLocale(input.contentLanguage) ??
+    asLocale(detectContentLanguage((input.texts ?? []).filter(Boolean).join(" . "))) ??
+    asLocale(input.uiLocale) ??
+    "en"
+  );
 }
 
 /** ISO 639-1 code of `text`, or null when it is short, mixed or unclear. */

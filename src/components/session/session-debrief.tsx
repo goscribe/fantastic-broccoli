@@ -106,9 +106,15 @@ function NextStep({
   );
 }
 
-/** Old cached debriefs were headed "Session debrief — <title>"; that's filler. */
+/**
+ * Old cached debriefs were headed "Session debrief — <title>", and the
+ * server's fallback debrief says the same in the student's language
+ * ("Bilan de la séance — <title>"); that's filler in any language.
+ */
+const FILLER_HEADLINE =
+  /^(session debrief|bilan de la séance|resumen de la sesión|rückblick auf die lerneinheit|riepilogo della sessione|resumo da sessão|terugblik op de sessie|ملخص الجلسة|学习小结|セッションのふりかえり|세션 정리|oturum özeti|итоги занятия|podsumowanie sesji|सत्र का सार|buod ng session|tổng kết buổi học|ringkasan sesi)(\s*[—-]|$)/i;
 const usefulHeadline = (h: string | undefined) =>
-  h && !/^session debrief\b/i.test(h.trim()) ? h : undefined;
+  h && !FILLER_HEADLINE.test(h.trim()) ? h : undefined;
 
 /** One figure on the results slip: the label, then the number. No icon, no card of its own. */
 function StatTile({ label, value }: { label: string; value: ReactNode }) {
