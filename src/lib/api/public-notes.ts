@@ -8,7 +8,13 @@ import type { TopicNoteContent } from "./notes";
  * src/services/notes/public-notes.service.ts there.
  */
 
-export type NoteLabel = "reviewed" | "draft";
+/**
+ * What the server says about a note (server public-notes.service.ts `NoteLabel`):
+ * `reviewed` by a subject reviewer; `checked`, not reviewed yet but every
+ * automated check passed (not a draft); `draft`, something still needs a
+ * reviewer. Older servers send only `reviewed` / `draft`.
+ */
+export type NoteLabel = "reviewed" | "checked" | "draft";
 export type CatalogBoard = "IB" | "AP" | "GCSE" | "A_LEVEL";
 
 export interface PublicCourseSummary {
@@ -25,6 +31,8 @@ export interface PublicCourseSummary {
   /** Topics behind the paid gate (0 while it is off) and how they are described. */
   lockedCount?: number;
   lockedKind?: LockedKind;
+  /** The server labels notes that passed every automated check `checked` (older servers omit it). */
+  checkedLabel?: boolean;
 }
 
 /** How a locked topic is gated: IB HL-only, second-year A-level, or the whole course. */
@@ -77,6 +85,8 @@ export interface PublicCourse {
   unitLabel: string;
   sourceNote: string;
   units: PublicUnit[];
+  /** See PublicCourseSummary.checkedLabel. */
+  checkedLabel?: boolean;
 }
 
 export interface PublicQuestion {
@@ -156,14 +166,23 @@ export type PublicNoteEvent =
   | "notes.signup_clicked"
   | "notes.quick5_clicked"
   | "notes.locked_viewed"
-  | "notes.unlock_clicked";
+  | "notes.unlock_clicked"
+  // The Quick 5 with no account (notes/<course>/<topic>/quick5).
+  | "notes.quick5_started"
+  | "notes.quick5_finished"
+  | "notes.quick5_signup_clicked"
+  | "notes.quick5_refused";
 
 export interface PublicEventProps {
   correct?: boolean;
   answered?: number;
   totalAnswered?: number;
   difficulty?: "easy" | "medium" | "hard";
-  placement?: "prompt" | "header" | "practice_end" | "note_cta" | "inline" | "unlock_panel" | "locked_questions";
+  placement?: "prompt" | "header" | "practice_end" | "note_cta" | "inline" | "unlock_panel" | "locked_questions" | "quick5_results" | "quick5_question";
+  /** Quick 5 with no account: right answers out of five. */
+  score?: number;
+  /** Quick 5 with no account refused: which cap, or `error`. */
+  reason?: "anon_disabled" | "anon_budget" | "anon_ip_limit" | "anon_browser_limit" | "anon_captcha_required" | "anon_locked" | "error";
   lockedKind?: LockedKind;
   signedIn?: boolean;
   viewportWidth?: number;

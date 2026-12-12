@@ -493,13 +493,13 @@ function SignupNudge({ className }: { className?: string }) {
  * "Start a Quick 5 on this topic": signed-in learners start it in the app;
  * visitors go to sign up (a Quick 5 needs an account).
  */
-export function StartQuick5({ courseId, topicId, level, placement, variant = "primary", mode = "quick5", onStarted, className }: { courseId: string; topicId: string; level?: "SL" | "HL"; placement: "header" | "practice_end" | "note_cta"; variant?: "primary" | "secondary"; /** "session": a full study session on the topic instead of five questions (the in-app reader). */ mode?: "quick5" | "session"; /** Called with the subject once the session exists, before the page changes. */ onStarted?: (workspaceId: string) => void; className?: string }) {
+export function StartQuick5({ courseId, topicId, level, placement, variant = "primary", mode = "quick5", onStarted, anonHref, className }: { courseId: string; topicId: string; level?: "SL" | "HL"; placement: "header" | "practice_end" | "note_cta"; variant?: "primary" | "secondary"; /** Signed out: the Quick 5 with no account (…/quick5) instead of signup. Left out on locked topics. */ anonHref?: string; /** "session": a full study session on the topic instead of five questions (the in-app reader). */ mode?: "quick5" | "session"; /** Called with the subject once the session exists, before the page changes. */ onStarted?: (workspaceId: string) => void; className?: string }) {
   const ctx = useContext(Ctx);
   const { user } = useAuthUser();
   const [busy, setBusy] = useState(false);
   const onClick = async (e: React.MouseEvent) => {
     trackNoteEvent("notes.quick5_clicked", courseId, topicId, { placement });
-    if (!user) return; // follow the link to sign up
+    if (!user) return; // follow the link: the Quick 5 with no account, or signup
     e.preventDefault();
     if (busy) return;
     setBusy(true);
@@ -521,7 +521,7 @@ export function StartQuick5({ courseId, topicId, level, placement, variant = "pr
     }
   };
   return (
-    <a href={ctx?.signupHref ?? "/signup?from=notes"} onClick={onClick} className={cn(variant === "primary" ? "nl-btn" : "nl-btn-ghost", busy && "opacity-60", className)} aria-busy={busy}>
+    <a href={(mode === "quick5" ? anonHref : undefined) ?? ctx?.signupHref ?? "/signup?from=notes"} onClick={onClick} className={cn(variant === "primary" ? "nl-btn" : "nl-btn-ghost", busy && "opacity-60", className)} aria-busy={busy}>
       {busy ? "Starting…" : mode === "session" ? "Start a session on this topic" : "Start a Quick 5 on this topic"}
       {!busy && <span aria-hidden="true">→</span>}
     </a>

@@ -22,6 +22,7 @@ import { LockedQuestions, UnlockPanel } from "@/components/notes-public/unlock-p
 import { jsonLdScriptProps, siteUrl } from "@/lib/seo";
 import { splitInline } from "@/lib/notes-public/inline-split";
 import { topicKey } from "@/lib/notes-public/progress";
+import { quick5Path } from "@/lib/notes-public/quick5";
 import { readingMinutes } from "@/lib/notes-public/reading";
 import { cn } from "@/lib/utils";
 import { Flashcards } from "@/components/notes-public/flashcards";
@@ -130,6 +131,8 @@ export function TopicView({
   const key = topicKey(course.id, topic.id);
   const minutes = note ? readingMinutes(note.content) : 0;
   const locked = isLocked(data.access) ? data.access : null;
+  // Signed-out visitors take the Quick 5 right here, no account (public page only; a locked topic keeps signup).
+  const anonQuick5 = !app && !locked ? quick5Path(path) : undefined;
   const questionCount = locked ? locked.questions : questions.length;
   const title = topicTitle(course, topic, !!note, questionCount);
   const shown = note && locked ? note.content.sections.slice(0, locked.shownSections) : null;
@@ -221,7 +224,8 @@ export function TopicView({
             {note && <li>{locked ? locked.sections : note.content.sections.length} parts</li>}
             {questionCount > 0 && <li>{questionCount} questions</li>}
             {!note && questionCount === 0 && <li>Topic outline</li>}
-            {note && <li>{note.label === "reviewed" ? "Reviewed" : "Draft"}</li>}
+            {/* A note that passed every automated check is not called a draft (and genuine drafts are noindexed: lib/notes-public/seo.ts). */}
+            {note && note.label !== "checked" && <li>{note.label === "reviewed" ? "Reviewed" : "Draft"}</li>}
             {locked ? (
               <li>
                 <span className="inline-flex items-center gap-1">
@@ -235,7 +239,7 @@ export function TopicView({
             {topic.higherTierOnly && <li>Higher tier</li>}
           </ul>
           <div className="nl-rise mt-4 flex flex-col gap-1.5 sm:flex-row sm:flex-wrap sm:gap-3" style={stagger(4)}>
-            {app?.headerActions ?? <StartQuick5 courseId={course.id} topicId={topic.id} level={level} placement="header" />}
+            {app?.headerActions ?? <StartQuick5 courseId={course.id} topicId={topic.id} level={level} anonHref={anonQuick5} placement="header" />}
             {questions.length > 0 && !locked && (
               <a href="#practice" className="nl-btn-ghost max-sm:!min-h-11 max-sm:!border-0 max-sm:!bg-transparent max-sm:!shadow-none max-sm:underline max-sm:decoration-white/50 max-sm:decoration-2 max-sm:underline-offset-4">
                 Jump to the {questions.length} questions
@@ -311,7 +315,7 @@ export function TopicView({
                 </div>
                 <div className="mt-4 flex flex-col">{rest.map((q) => questionCard(q, ids.indexOf(q.id) + 1, "practice"))}</div>
                 <div className="mt-6">
-                  <PracticeDone nextTopic={nextLink} quick5={<StartQuick5 courseId={course.id} topicId={topic.id} level={level} placement="practice_end" variant="secondary" />} />
+                  <PracticeDone nextTopic={nextLink} quick5={<StartQuick5 courseId={course.id} topicId={topic.id} level={level} anonHref={anonQuick5} placement="practice_end" variant="secondary" />} />
                 </div>
               </section>
             )}
@@ -326,7 +330,7 @@ export function TopicView({
                   Five quick questions on {topic.name} while it is fresh, or keep going with the next topic.
                 </p>
                 <div className="mt-5 flex flex-col gap-3">
-                  <StartQuick5 courseId={course.id} topicId={topic.id} level={level} placement="note_cta" />
+                  <StartQuick5 courseId={course.id} topicId={topic.id} level={level} anonHref={anonQuick5} placement="note_cta" />
                   {next && (
                     <Link href={paths.topic(course.id, next)} className="nl-btn-ghost">
                       Next topic: {next.code} {next.name} <span aria-hidden="true">→</span>
@@ -389,7 +393,9 @@ export function TopicView({
                 <p>
                   {note.label === "reviewed"
                     ? "Written by Scribe and checked by a subject reviewer."
-                    : "Draft: written by Scribe and checked automatically, not yet by a subject reviewer."}
+                    : note.label === "checked"
+                      ? "Written by Scribe and fact-checked automatically, claim by claim."
+                      : "Draft: written by Scribe and checked automatically, not yet by a subject reviewer."}
                 </p>
               )}
               {questions.length > 0 && <p>Practice questions are original, written by Scribe and checked automatically for correctness.</p>}

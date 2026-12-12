@@ -60,7 +60,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
       title,
       description,
       alternates: { canonical: path },
-      robots: match.unit.topics.some(rowIndexable) ? { index: true, follow: true } : { index: false, follow: true },
+      robots: match.unit.topics.some(rowIndexable(course)) ? { index: true, follow: true } : { index: false, follow: true },
       openGraph: { type: "website", title: `${title} | Scribe`, description, url: path, images: card.openGraph },
       twitter: { card: "summary_large_image", title: `${title} | Scribe`, description, images: card.twitter },
     };
@@ -74,7 +74,7 @@ export async function generateMetadata({ params }: Params): Promise<Metadata> {
   const title = topicTitle(course, data.topic, hasNote, questionCount);
   const description = topicDescription(course, data.topic, hasNote, questionCount, !!locked);
   const path = topicPath(course.id, data.topic);
-  const indexable = isTopicIndexable({ note: data.note?.label ?? null, questionCount, indexDrafts: indexDrafts() });
+  const indexable = isTopicIndexable({ note: data.note?.label ?? null, questionCount, indexDrafts: indexDrafts(course) });
   return {
     title,
     description,

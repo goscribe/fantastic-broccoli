@@ -1,5 +1,5 @@
 import { coursePath, notesIndexPath, topicPath, unitPath } from "./slug";
-import { indexDraftsFromEnv, isTopicIndexable } from "./seo";
+import { draftsIndexed, isTopicIndexable } from "./seo";
 
 /** URLs per sitemap file (Google allows 50,000; small files regenerate faster). */
 export const SITEMAP_CHUNK = 5000;
@@ -17,7 +17,7 @@ interface Row {
   unitName: string;
   topicId: string;
   topicName: string;
-  note: "reviewed" | "draft" | null;
+  note: "reviewed" | "checked" | "draft" | null;
   questionCount: number;
   updatedAt: string | null;
 }
@@ -30,9 +30,9 @@ const latest = (dates: (string | null)[]) => dates.filter((d): d is string => !!
  * and course / unit pages only when they lead to at least one. Pure, tested.
  */
 export function notesSitemapEntries(
-  courses: { id: string }[],
+  courses: { id: string; checkedLabel?: boolean }[],
   rows: Row[],
-  indexDrafts = indexDraftsFromEnv(),
+  indexDrafts = draftsIndexed({ checkedLabel: courses.some((c) => c.checkedLabel === true) }),
 ): SitemapEntry[] {
   const ok = rows.filter((r) => isTopicIndexable({ note: r.note, questionCount: r.questionCount, indexDrafts }));
   const out: SitemapEntry[] = [{ path: notesIndexPath(), lastModified: latest(ok.map((r) => r.updatedAt)), changeFrequency: "weekly", priority: 0.8 }];

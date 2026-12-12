@@ -26,7 +26,7 @@ const counts = (c: NonNullable<Awaited<ReturnType<typeof getCourse>>>) => {
   return {
     notes: topics.filter((t) => t.note).length,
     questions: topics.reduce((a, t) => a + t.questionCount, 0),
-    indexable: topics.some(rowIndexable),
+    indexable: topics.some(rowIndexable(c)),
     locked: topics.filter((t) => t.locked).length,
     lockedKind: c.board === "IB" ? ("HL" as const) : c.board === "A_LEVEL" ? ("A_LEVEL" as const) : ("PLAN" as const),
   };

@@ -68,7 +68,8 @@ export interface TopicNoteContent {
   recall: RecallQuestion[];
 }
 
-export type NoteLabel = "reviewed" | "draft";
+/** `checked`: not reviewed yet, but every automated check passed (newer servers only). */
+export type NoteLabel = "reviewed" | "checked" | "draft";
 export type NoteStatus = "DRAFT" | "CHANGES_REQUESTED" | "REVIEWED" | "PUBLISHED";
 
 export interface LearnerNote {
