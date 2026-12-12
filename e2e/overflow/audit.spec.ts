@@ -36,6 +36,8 @@ export const ROUTES: string[] = [
   "/landing/pricing",
   "/login",
   "/signup",
+  "/mocks",
+  "/mocks?board=ib",
   // Session and onboarding states (static mock screens).
   "/design/question?type=mcq&state=fb",
   "/design/question?type=text&state=fb",

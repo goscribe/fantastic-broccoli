@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useEffect, useMemo, useState, useSyncExternalStore } from "react";
 import { useRouter } from "next/navigation";
 import { fetchWorkspaceTree } from "@/lib/api/workspace";
 import { useAuthUser } from "@/lib/api/auth";
@@ -47,6 +47,8 @@ import { Banner } from "@/components/ui/banner";
 import { Button } from "@/components/ui/button";
 import { HomeUploadRow } from "@/components/workspace/home-upload-row";
 import { CourseShelf } from "@/components/courses/course-shelf";
+import { MocksSave } from "@/components/mocks/mocks-save";
+import { parsePendingPlan, readPendingPlanRaw } from "@/lib/mocks-plan";
 
 function computeStreak(daily: DailyActivityPoint[]): number {
   const byDate = new Map(daily.map((d) => [d.date, d.count]));
@@ -132,8 +134,15 @@ function NewHome() {
   return <div className="flex-1 bg-white" aria-busy="true" />;
 }
 
+const noSubscribe = () => () => {};
+
 export default function HomePage() {
   const newUi = useNewUi();
+  // A revision plan built on /mocks before signup: saved first, then today's session opens.
+  const raw = useSyncExternalStore(noSubscribe, readPendingPlanRaw, () => null);
+  // eslint-disable-next-line react-hooks/purity -- read once per kept plan; the TTL is days
+  const pending = useMemo(() => parsePendingPlan(raw, Date.now()), [raw]);
+  if (pending) return <MocksSave plan={pending} />;
   return newUi ? <NewHome /> : <LegacyHome />;
 }
 

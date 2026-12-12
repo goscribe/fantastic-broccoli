@@ -5,6 +5,8 @@ export const PUBLIC_PATHS = [
   "/quiz-generator",
   // The IB points / "what do I need?" calculator.
   "/grade-calculator",
+  // The January mocks campaign page (ads and social posts).
+  "/mocks",
   "/login",
   "/signup",
   "/forgot-password",

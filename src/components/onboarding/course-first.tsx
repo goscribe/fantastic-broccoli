@@ -39,8 +39,15 @@ export const CourseFirst = forwardRef<
     onStartTopic: (course: Course, topic: CatalogTopic, level?: CourseLevel) => void;
     onFreeTopic: (text: string) => void;
     busyCourseId: string | null;
+    /**
+     * Picking several courses instead of starting one (the /mocks campaign
+     * page, signed out): tiles toggle and say "Added", a searched topic picks
+     * its course, nothing is fetched about the student's own subjects, and
+     * free text starts nothing. `board` is the tab to open on.
+     */
+    pick?: { selected: string[]; board?: CatalogBoard | null; max?: number; placeholder?: string };
   }
->(function CourseFirst({ lead, onStartCourse, onStartTopic, onFreeTopic, busyCourseId }, searchRef) {
+>(function CourseFirst({ lead, onStartCourse, onStartTopic, onFreeTopic, busyCourseId, pick }, searchRef) {
   const { t } = useI18n();
   const [courses, setCourses] = useState<CourseSummary[] | null>(null);
   const [full, setFull] = useState<Course[] | null>(null);
@@ -49,7 +56,7 @@ export const CourseFirst = forwardRef<
   // The browser's region applies once the list has loaded (the server render has no browser).
   const [order, setOrder] = useState<CatalogBoard[]>(BOARD_ORDER);
   /** The board tab the student picked; until then the guessed one. */
-  const [picked, setPicked] = useState<CatalogBoard | null>(null);
+  const [picked, setPicked] = useState<CatalogBoard | null>(pick?.board ?? null);
   const [expanded, setExpanded] = useState(false);
   /** First topics of the shown courses, as their outlines arrive. */
   const [, setStarts] = useState<Record<string, string>>({});
@@ -66,11 +73,14 @@ export const CourseFirst = forwardRef<
       .catch(() => setFailed(true));
   useEffect(() => {
     void fetchList();
+    if (pick) return;
     // A student with an untouched subject already: its course says "Added". Older server: nothing is marked.
     coursesApi
       .mine()
       .then((mine) => setAdded(Object.fromEntries(mine.map((c) => [c.courseId, c.workspaceId]))))
       .catch(() => {});
+    // Once, on mount: whether it picks never changes for a mounted picker.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
 
   const tabs = useMemo(() => (courses ? boardTabs(courses, order) : []), [courses, order]);
@@ -105,12 +115,15 @@ export const CourseFirst = forwardRef<
   };
 
   const results = useMemo(() => (courses && query.trim() ? searchCatalog(query, courses, full ?? [], order) : null), [courses, full, query, order]);
-  const freeText = cleanTopic(query);
+  // Picking courses: free text is not a course, so it offers nothing.
+  const freeText = pick ? "" : cleanTopic(query);
   const nothing = !!results && results.courses.length === 0 && results.topics.length === 0;
   const busy = busyCourseId !== null;
 
+  const isAdded = (c: CourseSummary) => (pick ? pick.selected.includes(c.id) : !!added[c.id]);
+  const full_ = !!pick?.max && pick.selected.length >= pick.max;
   const subFor = (c: CourseSummary) =>
-    added[c.id] ? (
+    isAdded(c) ? (
       <span className="inline-flex items-center gap-1 font-extrabold">
         <Check className="size-3" strokeWidth={3.5} aria-hidden />
         {t("addSubject.added")}
@@ -122,11 +135,12 @@ export const CourseFirst = forwardRef<
       course={c}
       eager={eager}
       sub={subFor(c)}
-      added={!!added[c.id]}
+      added={isAdded(c)}
+      pressed={pick ? isAdded(c) : undefined}
       busy={busyCourseId === c.id}
-      dim={busy && busyCourseId !== c.id}
-      disabled={busy}
-      onClick={() => onStartCourse(c, !!added[c.id])}
+      dim={(busy && busyCourseId !== c.id) || (full_ && !isAdded(c))}
+      disabled={busy || (full_ && !isAdded(c))}
+      onClick={() => onStartCourse(c, isAdded(c))}
     />
   );
 
@@ -153,7 +167,7 @@ export const CourseFirst = forwardRef<
         maxLength={100}
         autoComplete="off"
         enterKeyHint="search"
-        placeholder={t("firstRun.courseSearch")}
+        placeholder={pick?.placeholder ?? t("firstRun.courseSearch")}
         className="fr-search__input"
       />
       </div>
@@ -282,10 +296,10 @@ export const CourseFirst = forwardRef<
  * tiles' language), the name over up to three lines, and where one tap
  * starts. A short row on a phone, a card from a tablet up.
  */
-function CourseTile({ course, sub, eager, busy, dim, disabled, onClick }: { course: CourseSummary; sub: React.ReactNode; added: boolean; eager: boolean; busy: boolean; dim: boolean; disabled: boolean; onClick: () => void }) {
+function CourseTile({ course, sub, eager, busy, dim, disabled, pressed, onClick }: { course: CourseSummary; sub: React.ReactNode; added: boolean; eager: boolean; busy: boolean; dim: boolean; disabled: boolean; /** A toggle (picking several): its on/off state. */ pressed?: boolean; onClick: () => void }) {
   const fam = resolveSubjectFamily(null, course.subject || course.title);
   return (
-    <button type="button" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} className={cn("subject-tile fr-tile", dim && "opacity-60")} style={familyVars(fam) as CSSProperties}>
+    <button type="button" onClick={onClick} disabled={disabled} aria-busy={busy || undefined} aria-pressed={pressed} className={cn("subject-tile fr-tile", dim && "opacity-60", pressed && "fr-tile--picked")} style={familyVars(fam) as CSSProperties}>
       <SubjectArt family={fam} eager={eager} />
       <span className="fr-tile__title">{course.title}</span>
       {sub && (
