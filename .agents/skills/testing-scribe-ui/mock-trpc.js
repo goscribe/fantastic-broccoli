@@ -73,6 +73,52 @@ let wsCounter = 10;
 const notesOutlines = {};
 const createdSessions = {};
 
+// Question one while the rest is written (src/lib/first-question.ts): a Quick 5
+// still generating whose MCQ activity holds question one and `pendingQuestions`.
+// `ses-q1` grows one question every STREAM_STEP_MS (default: never, so the
+// "Writing question 2…" state holds); `ses-q1-wait` is the wait before question
+// one exists; `ses-bank` is an uploaded question bank played as printed.
+const Q1_QUESTIONS = [
+  { question: "Which statement best describes the active site of an enzyme?", options: ["The region where the substrate binds and the reaction is catalysed", "The part of the enzyme that is denatured first by heat", "A second binding site that always slows the reaction", "The region where ATP attaches to provide energy"], correctIndex: 0, explanation: "The substrate binds at the active site, whose shape is complementary to it.", difficulty: "medium" },
+  { question: "Raising the temperature well above the optimum makes the rate of an enzyme-catalysed reaction fall. Why?", options: ["The substrate concentration falls", "Bonds holding the active site's shape break, so the enzyme denatures", "The enzyme is used up in the reaction", "Collisions between molecules become less frequent"], correctIndex: 1, explanation: "Heat breaks hydrogen and ionic bonds in the tertiary structure, changing the active site.", difficulty: "easy" },
+  { question: "A competitive inhibitor lowers the rate of reaction. Adding much more substrate…", options: ["has no effect", "overcomes the inhibition", "denatures the enzyme", "makes the inhibitor bind permanently"], correctIndex: 1, explanation: "Substrate and inhibitor compete for the active site; more substrate wins more often.", difficulty: "medium" },
+  { question: "What does the lock-and-key model fail to explain?", options: ["Why enzymes are specific", "Why enzymes are proteins", "How the active site changes shape slightly as the substrate binds", "Why enzymes are reusable"], correctIndex: 2, explanation: "The induced-fit model adds that the active site moulds around the substrate.", difficulty: "hard" },
+  { question: "Amylase from saliva works best at about pH 7. In the stomach (pH 2) it…", options: ["works faster", "stops working because the active site changes shape", "turns into pepsin", "is unaffected"], correctIndex: 1, explanation: "Extreme pH changes the charges in the active site, so the substrate no longer fits.", difficulty: "medium" },
+];
+const q1StartedAt = {};
+function q1Session(id) {
+  const base = {
+    id, workspaceId: "ws-1", userId: "u1", title: "Enzymes", description: null, depth: "MODERATE", durationMinutes: 5,
+    status: "ACTIVE", progress: 0, generating: true, quickStart: true, examBoard: null, syllabus: null, topics: null,
+    // Started a moment ago, so the wait reads as a normal one (not "taking longer than usual").
+    startDate: new Date().toISOString(), endDate: null, createdAt: new Date().toISOString(), updatedAt: new Date().toISOString(),
+    comments: [],
+    generationProgress: { stage: "generating", label: null, completed: null, total: null, updatedAt: new Date().toISOString() },
+  };
+  const mcq = (content, title) => ({
+    id: `${id}-mcq`, sessionId: id, type: "MCQ", title, description: null, content, order: 0, status: "PENDING",
+    estimatedMinutes: 5, timeSpentSeconds: null, meta: null, highlights: [],
+    createdAt: "2026-03-04T10:00:00.000Z", updatedAt: "2026-03-04T10:00:00.000Z",
+  });
+  if (id === "ses-q1-wait") return { ...base, activities: [] };
+  if (id === "ses-bank") {
+    const bank = [
+      { question: "Which of the following is a function of the Golgi apparatus?", options: ["Protein synthesis", "Modification and packaging of proteins", "ATP production", "DNA replication"], correctIndex: 1, explanation: "", sourceNumber: 1 },
+      { question: "Which molecule carries amino acids to the ribosome?", options: ["mRNA", "rRNA", "tRNA", "DNA polymerase"], correctIndex: 2, explanation: "", sourceNumber: 2 },
+      { question: "What is the product of the light-independent reactions of photosynthesis?", options: ["Oxygen", "ATP", "Glucose (via G3P)", "Water"], correctIndex: 2, explanation: "", sourceNumber: 3 },
+      { question: "Which process produces the most ATP per glucose?", options: ["Glycolysis", "Krebs cycle", "Oxidative phosphorylation", "Fermentation"], correctIndex: 2, explanation: "", sourceNumber: 4 },
+      { question: "Crossing over occurs during", options: ["prophase I", "metaphase II", "anaphase I", "telophase II"], correctIndex: 0, explanation: "", sourceNumber: 5 },
+    ];
+    return { ...base, title: "AP Biology practice set", generating: false, generationProgress: null, activities: [mcq({ type: "mcq", questions: bank, source: "question_bank" }, "AP Biology practice set")] };
+  }
+  const step = Number(process.env.STREAM_STEP_MS || 0);
+  q1StartedAt[id] = q1StartedAt[id] || Date.now();
+  const n = step > 0 ? Math.min(5, 1 + Math.floor((Date.now() - q1StartedAt[id]) / step)) : 1;
+  const done = n >= 5;
+  const content = { type: "mcq", questions: Q1_QUESTIONS.slice(0, n), ...(done ? {} : { pendingQuestions: 5 - n }) };
+  return { ...base, generating: !done, generationProgress: done ? null : base.generationProgress, activities: [mcq(content, "Quick 5: Enzymes")] };
+}
+
 function sessionEnvelope(session) {
   const meta = {
     startDate: ["Date"],
@@ -502,6 +548,7 @@ function handleProc(path, input) {
     case "studySession.get": {
       const id = (input && input.id) || "ses-1";
       if (createdSessions[id]) return sessionEnvelope(createdSessions[id]);
+      if (id === "ses-q1" || id === "ses-q1-wait" || id === "ses-bank") return sessionEnvelope(q1Session(id));
       const act = (n, title, text) => ({
         id: `act-${n}`,
         sessionId: id,

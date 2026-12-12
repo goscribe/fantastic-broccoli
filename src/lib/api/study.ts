@@ -295,9 +295,12 @@ export function subscribePlanGeneration(
     const channel = pusher.subscribe(`workspace_${workspaceId}`);
     channel.bind("study_plan_complete", onEvent);
     channel.bind("study_plan_error", onEvent);
+    // Question one is saved while the rest is written (server first-question.ts): refetch and play it.
+    channel.bind("study_plan_first_question", onEvent);
     cleanup = () => {
       channel.unbind("study_plan_complete", onEvent);
       channel.unbind("study_plan_error", onEvent);
+      channel.unbind("study_plan_first_question", onEvent);
       pusher.unsubscribe(`workspace_${workspaceId}`);
       pusher.disconnect();
     };

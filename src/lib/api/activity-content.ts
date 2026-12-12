@@ -56,6 +56,7 @@ function mcqQuestion(raw: Raw): McqQuestion {
         : undefined,
     bankRef: bankRef(raw.bankRef),
     difficulty: raw.difficulty === "easy" || raw.difficulty === "medium" || raw.difficulty === "hard" ? raw.difficulty : undefined,
+    sourceNumber: typeof raw.sourceNumber === "number" ? raw.sourceNumber : undefined,
   };
 }
 
@@ -73,7 +74,13 @@ function normalizeMcq(raw: Raw): McqContent {
       : typeof raw.question === "string"
         ? [mcqQuestion(raw)]
         : [];
-  return { type: "mcq", questions };
+  const pending = typeof raw.pendingQuestions === "number" && raw.pendingQuestions > 0 ? Math.floor(raw.pendingQuestions) : 0;
+  return {
+    type: "mcq",
+    questions,
+    ...(pending ? { pendingQuestions: pending } : {}),
+    ...(typeof raw.source === "string" ? { source: raw.source } : {}),
+  };
 }
 
 function normalizeComprehension(raw: Raw): ComprehensionContent {

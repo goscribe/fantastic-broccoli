@@ -5,6 +5,7 @@ import { useCountUp } from "@/lib/use-count-up";
 import { MarkBadge } from "@/components/session/play-ui";
 import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
+import { Loader2 } from "lucide-react";
 import { MARK_STYLE, type MarkTone } from "@/lib/mark-display";
 import "@/app/design/design.css";
 
@@ -21,6 +22,7 @@ export function FeedbackCard({
   xp = 10,
   note,
   aside,
+  waiting,
 }: {
   ok: boolean;
   /** Part marks: amber, a "some marks" glyph, no points burst. Defaults to ok ? correct : wrong. */
@@ -36,6 +38,8 @@ export function FeedbackCard({
   note?: React.ReactNode;
   /** A quiet text action beside the button (e.g. "Why?"), not a second button. */
   aside?: { label: string; onClick: () => void };
+  /** The next item is still being written: a calm status line (spinner, label, hint) takes the button's place until it lands. */
+  waiting?: { label: string; hint?: string };
 }) {
   const tone: MarkTone = toneProp ?? (ok ? "correct" : "wrong");
   const xpShown = useCountUp(ok ? xp : 0, 600);
@@ -64,14 +68,24 @@ export function FeedbackCard({
               {secondary}
             </Button>
           )}
-          <Button
-            variant="primary"
-            size="sm"
-            onClick={onPrimary}
-            className="btn-chunky rounded-[var(--r-button)] h-12 flex-1 text-[16px] font-extrabold sm:min-w-[200px] sm:flex-none"
-          >
-            {primary}
-          </Button>
+          {waiting ? (
+            <div role="status" aria-live="polite" data-testid="feedback-waiting" className="flex min-h-12 flex-1 items-center gap-3 rounded-[var(--r-button)] bg-muted px-4 py-2.5">
+              <Loader2 className="h-5 w-5 shrink-0 animate-spin text-accent motion-reduce:animate-none" aria-hidden />
+              <div className="min-w-0">
+                <p className="text-[15px] font-extrabold text-foreground">{waiting.label}</p>
+                {waiting.hint && <p className="text-caption font-semibold text-muted-foreground">{waiting.hint}</p>}
+              </div>
+            </div>
+          ) : (
+            <Button
+              variant="primary"
+              size="sm"
+              onClick={onPrimary}
+              className="btn-chunky rounded-[var(--r-button)] h-12 flex-1 text-[16px] font-extrabold sm:min-w-[200px] sm:flex-none"
+            >
+              {primary}
+            </Button>
+          )}
           {aside && (
             <button
               type="button"
