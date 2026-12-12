@@ -805,8 +805,6 @@ function handleProc(path, input) {
       return { id: "exam-1" };
     case "planner.setWeekdayMinutes":
       return { ok: true };
-    case "course.mine":
-    case "proficiency.list":
     case "publicNotes.course":
       return input?.courseId === notesCourse.id ? notesCourse : null;
     case "publicNotes.topic": {
@@ -835,6 +833,8 @@ function handleProc(path, input) {
       return { id: "anon-1", title: "A1.1 Water", source: "notes", questions: notesQuick5, answers: anonAttempt.answers, correct: null, total: 5, finished: anonAttempt.finished, expiresAt: new Date(Date.now() + 86400000).toISOString(), claimed: null, courseId: "ib-biology", topicId: "a1-1" };
     case "anon.claim":
       return { workspaceId: "ws-1", sessionId: "sess-1" };
+    case "course.mine":
+    case "proficiency.list":
     case "publicNotes.courses":
     case "coursework.documents":
     case "coursework.rubrics":
