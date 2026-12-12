@@ -104,6 +104,7 @@ import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
 import { getItemNav, useCurrentItemIndex } from "@/lib/current-item";
 import { footerBackStep, footerNextStep, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
 import { flushActivityDraft } from "@/lib/use-activity-draft";
+import { playableWhileWriting } from "@/lib/first-question";
 import "@/lib/i18n/purpose";
 import {
   ArrowLeft,
@@ -231,6 +232,8 @@ export default function SessionDetailPage() {
   });
   // No study features until the plan actually exists.
   const planReady = !!session && !generating && !planFailed;
+  // A Quick 5's question one, saved seconds after the upload while the rest is still written (lib/first-question.ts): played, not waited on.
+  const streamed = !planFailed && !!playableWhileWriting(session);
   // Rated their confidence low or middling at the start: the notes (or a recap) come before the questions.
   // "Just study the topic": readings only. No notes-before-the-questions screen (there are no questions), no quick check.
   const studyOnly = session?.mode === "study";
@@ -241,8 +244,8 @@ export default function SessionDetailPage() {
   useFollowOnPregen({ sessionId, workspaceId, quickStart: !!session?.quickStart, studyOnly, planReady });
   // The questions are up: the start's wait is over (a later route change shows its own loading screen, not this wait).
   useEffect(() => {
-    if (planReady || planFailed) settleHandoff(sessionId);
-  }, [planReady, planFailed, sessionId]);
+    if (planReady || planFailed || streamed) settleHandoff(sessionId);
+  }, [planReady, planFailed, streamed, sessionId]);
   // Left while it was still being written: the next screen's loading is its own, not this wait.
   useEffect(() => () => clearActiveWait(sessionWaitKey(sessionId)), [sessionId]);
 
@@ -868,8 +871,9 @@ export default function SessionDetailPage() {
             }}
             onComplete={() => goToNext()}
             onAllAnswered={() => markFinished(activity)}
-            onHint={(i) => askAbout(activity, i, "hint")}
-            onWhy={(i) => askAbout(activity, i, "why")}
+            // Copilot opens once the session is ready: no Hint / Why? on question one while the rest is written.
+            onHint={streamed ? undefined : (i) => askAbout(activity, i, "hint")}
+            onWhy={streamed ? undefined : (i) => askAbout(activity, i, "why")}
             hideBack={footerVisible}
           />
         );
@@ -1172,14 +1176,15 @@ export default function SessionDetailPage() {
           </div>
 
           <div
-            key={!planReady ? "building" : (activeActivity?.id ?? "debrief")}
+            // Question one played while the rest is written stays mounted when the session turns ready (its answers are on screen).
+            key={!planReady && !streamed ? "building" : (activeActivity?.id ?? "debrief")}
             className={cn(
               // Room for the bottom bar and the phone's home indicator, so the last answer is never under them.
               "min-h-0 flex-1 overflow-y-auto overscroll-y-contain px-4 pb-[calc(7rem+env(safe-area-inset-bottom))] pt-4 sm:px-10 sm:pt-6",
               // Phones: the Hint / Why? half-sheet covers the bottom half; the answers under it stay reachable.
               planReady && copilotOpen && copilotAsk && "max-sm:pb-[calc(52dvh+1.5rem)]",
               // The wait comes in as it was on the screen before (the start, the loading screen): no slide.
-              planReady && (navDirection === "back" ? "animate-slide-in-left" : "animate-slide-in-right"),
+              (planReady || streamed) && (navDirection === "back" ? "animate-slide-in-left" : "animate-slide-in-right"),
             )}
           >
             <div ref={contentColumn} className={cn("mx-auto w-full", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
@@ -1228,7 +1233,7 @@ export default function SessionDetailPage() {
               ) : primer.state === "open" ? (
                 // Shown while the questions are still being written too: the wait is spent on the notes.
                 <SessionPrimer plan={primer.plan} notes={primer.notes} material={primer.material} confidence={primer.confidence} title={session.title} generating={generating} onStart={primer.dismiss} />
-              ) : generating ? (
+              ) : generating && !streamed ? (
                 <GeneratingPlanCard
                   // The name the tap's wait showed, so the hand-over changes nothing on screen.
                   title={startHandoff(sessionId)?.title || session.title}
@@ -1423,7 +1428,7 @@ export default function SessionDetailPage() {
       <div className="flex-1 flex min-h-0 overflow-hidden w-full">
         {/* Main study area: a horizontal feed of full-screen slides */}
         <main className="relative flex-1 min-h-0 overflow-hidden bg-card">
-          {planFailed || generating ? (
+          {planFailed || (generating && !streamed) ? (
             <div className="h-full overflow-y-auto">
               <div className="mx-auto w-full max-w-3xl px-5 sm:px-10 py-6">
                 {planFailed ? (

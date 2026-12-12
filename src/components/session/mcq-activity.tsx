@@ -1,6 +1,6 @@
 "use client";
 
-import { ItemDots, RunBadge, runOfRight } from "@/components/session/play-ui";
+import { ItemDots, RunBadge, runOfRight, type ItemState } from "@/components/session/play-ui";
 import { useContext, useEffect, useRef, useState } from "react";
 import { McqOptionBody, McqQuestionBody, optionsHaveFigures } from "@/components/session/mcq-rich";
 import { McqContent } from "@/types";
@@ -17,6 +17,8 @@ import { MarkdownText } from "@/components/ui/markdown-text";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/session";
 import "@/lib/i18n/today";
+import "@/lib/i18n/first-question";
+import { fileQuestionLabel, growAnswers, pendingOf, totalQuestions, waitingForNext } from "@/lib/first-question";
 import { cn } from "@/lib/utils";
 import { CheckCircle2, XCircle, ArrowRight, ArrowLeft } from "lucide-react";
 
@@ -71,11 +73,16 @@ export function McqActivity({
   );
   const [revealed, setRevealed] = useState(restored?.revealed ?? false);
   const [correctCount, setCorrectCount] = useState(restored?.correctCount ?? 0);
+  // A streamed Quick 5 grows while it is played (question one first, the rest appended): a shorter saved list is grown, never thrown away.
+  const available = content.questions.length;
+  const stillWriting = pendingOf(content);
   const [answersByQ, setAnswersByQ] = useState<(number | null)[]>(
-    restored?.answersByQ?.length === content.questions.length
-      ? restored.answersByQ
+    restored?.answersByQ && restored.answersByQ.length <= available
+      ? growAnswers(restored.answersByQ, available)
       : content.questions.map(() => null),
   );
+  // Questions appended: grow the list during render (no effect round-trip), answers given so far kept.
+  if (answersByQ.length < available) setAnswersByQ(growAnswers(answersByQ, available));
   const [burst, setBurst] = useState(0);
   const feedbackRef = useRef<HTMLDivElement>(null);
   // "Answer out loud" sits with Hint, beside Check answer (only inside the player, which owns the microphone).
@@ -91,8 +98,9 @@ export function McqActivity({
     answersByQ,
   });
 
+  // Not finished while questions are still being written.
   const allAnswered =
-    answersByQ.length > 0 && answersByQ.every((a) => a !== null);
+    stillWriting === 0 && answersByQ.length > 0 && answersByQ.every((a) => a !== null);
   const reportedAllAnswered = useRef(false);
   useEffect(() => {
     if (!allAnswered || reportedAllAnswered.current) return;
@@ -101,7 +109,10 @@ export function McqActivity({
   }, [allAnswered, onAllAnswered]);
 
   const question = content.questions[index];
-  const isLast = index === content.questions.length - 1;
+  const isLast = index === available - 1 && stillWriting === 0;
+  const waiting = waitingForNext({ index, available, pending: stillWriting, revealed });
+  const total = totalQuestions(content);
+  const fromFile = fileQuestionLabel(t, content, question.sourceNumber);
   const isCorrect = selected === question.correctIndex;
 
   const handleSubmit = () => {
@@ -155,7 +166,7 @@ export function McqActivity({
 
   // The bar under the player moves between questions here; past the last one it moves to the next activity.
   useItemNav(activityId, {
-    canNext: () => index < content.questions.length - 1,
+    canNext: () => index < available - 1,
     canBack: () => index > 0,
     next: () => goTo(index + 1),
     back: () => goTo(index - 1),
@@ -169,7 +180,7 @@ export function McqActivity({
       else onComplete();
       return;
     }
-    goTo(index + 1);
+    if (index < available - 1) goTo(index + 1);
   };
   const nextLabel =
     isLast && pending !== null
@@ -179,7 +190,15 @@ export function McqActivity({
         : t("session.nextQuestion");
 
   /** Each question's mark so far: true right, false wrong, null not answered. */
-  const marks = answersByQ.map((a, i) => (a === null ? null : a === content.questions[i].correctIndex));
+  const marks = answersByQ.map((a, i) => (a === null || !content.questions[i] ? null : a === content.questions[i].correctIndex));
+  // Dots for the questions still being written too, so "1 of 5" shows five.
+  const dotStates = [
+    ...marks.map((m, i) => (m === null || (i === index && !revealed) ? "todo" : m ? "right" : "wrong")),
+    ...Array<"todo">(Math.max(0, total - marks.length)).fill("todo"),
+  ] as ItemState[];
+  const waitingCopy = waiting
+    ? { label: t("firstQuestion.writingNext").replace("{n}", String(available + 1)), hint: t("firstQuestion.writingNextHint") }
+    : undefined;
 
   return (
     <div className="space-y-4">
@@ -200,15 +219,15 @@ export function McqActivity({
         )}
         <span data-scroll-line className={cn("text-caption text-muted-foreground tabular-nums", newUi && "text-small font-semibold")} aria-live="polite">
           {t("session.question")} {index + 1} {t("session.of")}{" "}
-          {content.questions.length}
+          {total}
           {index > 0 && ` · ${correctCount} ${t("session.correctSoFar")}`}
         </span>
         {newUi && <RunBadge className="mr-auto" run={runOfRight(marks, revealed ? index + 1 : index)} />}
         {newUi ? (
-          <ItemDots current={index} states={marks.map((m, i) => (m === null || (i === index && !revealed) ? "todo" : m ? "right" : "wrong"))} />
+          <ItemDots current={index} states={dotStates} />
         ) : (
         <div className="flex gap-1 w-32" aria-hidden>
-          {content.questions.map((_, i) => (
+          {Array.from({ length: total }, (_, i) => (
             <div
               key={i}
               className={cn(
@@ -226,6 +245,11 @@ export function McqActivity({
         )}
       </div>
 
+      {fromFile && (
+        <p className="text-[13px] font-bold leading-5 text-muted-foreground" data-testid="mcq-from-file">
+          {fromFile}
+        </p>
+      )}
       <p key={`q-${index}`} data-scroll-line data-dictation-stem className={newUi ? "life-rise text-[20px] font-extrabold leading-[1.3] sm:text-[22px]" : "text-ui font-medium"}>
         <McqQuestionBody text={question.question} figures={question.figures} options={question.options} />
       </p>
@@ -313,8 +337,9 @@ export function McqActivity({
         <FeedbackCard
           ok={isCorrect}
           title={isCorrect ? t("session.correct") : t("session.notQuite")}
-          message={<MarkdownText text={question.explanation} />}
+          message={question.explanation ? <MarkdownText text={question.explanation} /> : undefined}
           primary={nextLabel}
+          waiting={waitingCopy}
           onPrimary={handleNext}
           note={isCorrect ? undefined : t("today.savedToMistakes")}
           aside={onWhy ? { label: t("purpose.why"), onClick: () => onWhy(index) } : undefined}
@@ -335,10 +360,14 @@ export function McqActivity({
             <MarkdownText text={question.explanation} />
           </p>
           <div className="flex justify-end mt-3">
-            <Button variant="ghost" size="sm" onClick={handleNext}>
-              {nextLabel}
-              <ArrowRight className="h-3 w-3 ml-1" />
-            </Button>
+            {waitingCopy ? (
+              <p role="status" aria-live="polite" className="text-caption text-muted-foreground">{waitingCopy.label}</p>
+            ) : (
+              <Button variant="ghost" size="sm" onClick={handleNext}>
+                {nextLabel}
+                <ArrowRight className="h-3 w-3 ml-1" />
+              </Button>
+            )}
           </div>
         </div>
       )}

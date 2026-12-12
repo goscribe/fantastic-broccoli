@@ -135,11 +135,21 @@ export interface McqQuestion {
   bankRef?: { artifactId: string; index: number };
   /** A Quick 5 question's rung: medium and hard by default; an easy first one only for a student struggling on the topic. */
   difficulty?: "easy" | "medium" | "hard";
+  /** Its number in the student's uploaded question bank (the question is theirs, as printed). */
+  sourceNumber?: number;
 }
 
 export interface McqContent {
   type: "mcq";
   questions: McqQuestion[];
+  /**
+   * Questions still being written behind these (goscribe/server first-question.ts):
+   * question one is shown seconds after an upload while the rest of the Quick 5 is
+   * written; they are appended to `questions` as they land. Absent or 0: complete.
+   */
+  pendingQuestions?: number;
+  /** "question_bank": the questions are the student's own file's, played as printed. */
+  source?: string;
 }
 
 export interface ComprehensionContent {
