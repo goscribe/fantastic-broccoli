@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { usePathname } from "next/navigation";
 import { usePageViewTracking } from "@/lib/use-page-view-tracking";
 import { FrustrationSignals } from "@/components/frustration-signals";
+import { PendingQuick5Claim } from "@/components/notes-public/pending-quick5-claim";
 import { Sidebar } from "@/components/layout/sidebar";
 import { TopBar } from "@/components/layout/top-bar";
 import { isPublicPath, useAuthUser } from "@/lib/api/auth";
@@ -38,7 +39,13 @@ export function AppShell({ children }: { children: React.ReactNode }) {
   const isSession = /^\/(?:workspace\/[^/]+\/session|start)\//.test(pathname);
   const [sidebarOpen, setSidebarOpen] = useState(false);
   // Rage/dead clicks, JS errors, long waits, quick backs, clipped content (lib/frustration); renders nothing.
-  const signals = <FrustrationSignals signedIn={!loading && user !== null} />;
+  // Also: a notes Quick 5 taken before signing up is claimed once signed in (renders nothing).
+  const signals = (
+    <>
+      <FrustrationSignals signedIn={!loading && user !== null} />
+      {!isPublic && !loading && user !== null && <PendingQuick5Claim />}
+    </>
+  );
 
   if (isPublic) {
     return (

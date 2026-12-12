@@ -1,7 +1,12 @@
 import type { CheckedClaim, LintIssue, NoteLabel, TopicNoteContent } from "@/lib/api/notes";
 
 /** Learner-facing label key: only reviewed/published notes say "reviewed". */
-export const noteLabelKey = (label: NoteLabel) => (label === "reviewed" ? "notes.labelReviewed" : "notes.labelDraft");
+export const noteLabelKey = (label: NoteLabel) =>
+  label === "reviewed" ? "notes.labelReviewed" : label === "checked" ? "notes.labelChecked" : "notes.labelDraft";
+
+/** The reader's footnote for a note label. */
+export const noteFootKey = (label: NoteLabel) =>
+  label === "reviewed" ? "notes.reviewedFoot" : label === "checked" ? "notes.checkedFoot" : "notes.draftFoot";
 
 /** The in-app notes library (inside the app shell). The public, indexable pages stay at /notes. */
 export const LIBRARY_PATH = "/library";

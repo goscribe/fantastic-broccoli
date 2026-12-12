@@ -15,7 +15,7 @@ import { usePregenerateOnView } from "@/components/session/use-pregen-on-view";
 import { topicPregenKey } from "@/lib/pregen-on-view";
 import { PublicNoteBody } from "./public-note-body";
 import { NoteToc } from "@/components/notes/note-toc";
-import { noteLabelKey } from "@/lib/notes";
+import { noteFootKey, noteLabelKey } from "@/lib/notes";
 import { unitTitle } from "@/lib/courses";
 import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
@@ -122,7 +122,7 @@ export function SignedInNoteReader({ courseId, topicId }: { courseId: string; to
             )}
 
             <footer className="mt-8 flex flex-col gap-1 text-small text-faint">
-              <p>{t(note.label === "reviewed" ? "notes.reviewedFoot" : "notes.draftFoot")}</p>
+              <p>{t(noteFootKey(note.label))}</p>
               <p>{t("notes.sourceFoot")}</p>
             </footer>
           </>

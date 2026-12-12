@@ -68,7 +68,9 @@ export default function SignupPage() {
       await signUp(name, email, password);
       reportSignupConversion();
       await signIn(email, password);
-      router.push("/");
+      // Back where they came from (a notes Quick 5 claims its results there); home otherwise. Same-site paths only.
+      const target = new URLSearchParams(window.location.search).get("redirect");
+      router.push(target && target.startsWith("/") && !target.startsWith("//") && !target.startsWith("/\\") ? target : "/");
     } catch (err) {
       setError(err instanceof Error ? err.message : t("misc.signUpFailed"));
       setBusy(false);

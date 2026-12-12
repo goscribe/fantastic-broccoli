@@ -1,5 +1,6 @@
 // Minimal mock goscribe/server for UI screenshots.
 import http from "node:http";
+import { notesQuick5 } from "./mock-notes-quick5.js";
 
 const sj = (json) => ({ json });
 
@@ -349,14 +350,27 @@ function planPreviewFixture(input) {
     exams: exams.map((e, i) => ({ courseId: e.courseId, level: e.level, title: e.title, date: e.date, daysLeft: dayDiff(today, e.date), studyDays: dayDiff(today, e.date), topics: e.topics.length, covered: Math.min(e.topics.length, e.topics.length - Math.floor(queue[i].length / 3)) })),
   };
 }
+// One public course for /notes/ib-biology/... (server public-notes.service.ts shapes).
+const notesCourse = {
+  id: "ib-biology", title: "IB Biology", board: "IB", boardName: "IB Diploma", subject: "Biology", qualification: "IB Diploma",
+  levels: ["SL", "HL"], unitLabel: "Theme", sourceNote: "Written against the IB Biology guide (first assessment 2025).", checkedLabel: true,
+  units: [{ id: "a1", code: "A1", name: "Water", topics: [
+    { id: "a1-1", code: "A1.1", name: "Water", note: "checked", questionCount: 10 },
+    { id: "a1-2", code: "A1.2", name: "Nucleic acids", note: "draft", questionCount: 9 },
+  ] }],
+};
+const anonAttempt = { answers: [], finished: false };
 
 function handleProc(path, input) {
+  if (process.env.MOCK_LOG_ALL) console.log(`[mock] ${path} ${JSON.stringify(input)}`);
   switch (path) {
     case "auth.getSession":
       // SIGNED_OUT=1: a visitor with no account (the public pages' signed-out state).
       if (process.env.SIGNED_OUT === "1") return null;
       // ADMIN=1 signs the demo user in as a System Admin so /admin renders.
       if (process.env.ADMIN === "1") return { user: { ...user, role: { name: "System Admin" } } };
+      // SIGNED_OUT=1: no session (the public notes pages and their Quick 5 with no account).
+      if (process.env.SIGNED_OUT === "1") return null;
       return { user };
     case "rating.getPrompt":
       // RATING=1 shows the monthly rating card (bottom right) so the overflow audit sees it over the page.
@@ -791,6 +805,34 @@ function handleProc(path, input) {
       return { id: "exam-1" };
     case "planner.setWeekdayMinutes":
       return { ok: true };
+    case "publicNotes.course":
+      return input?.courseId === notesCourse.id ? notesCourse : null;
+    case "publicNotes.topic": {
+      const row = notesCourse.units[0].topics.find((t) => t.id === input?.topicId);
+      if (input?.courseId !== notesCourse.id || !row) return null;
+      return {
+        course: notesCourse, unitId: "a1", topic: { ...row, objectives: ["Explain why water is polar and how hydrogen bonds form between water molecules."] },
+        note: null, updatedAt: "2026-12-01T09:00:00.000Z", access: { locked: false },
+        questions: notesQuick5.map((q, i) => ({ id: `q${i}`, stem: q.question, options: q.options, correctIndex: q.correctIndex, explanation: q.explanation, difficulty: q.difficulty, commandTerm: null, marks: 1 })),
+      };
+    }
+    case "publicNotes.track":
+      return { ok: true };
+    // The notes page's Quick 5 with no account (server src/routers/anon.ts).
+    // ANON_REFUSE=<code> refuses startNotes the way the server does at a cap.
+    case "anon.startNotes":
+      if (process.env.ANON_REFUSE) throw Object.assign(new Error(`${process.env.ANON_REFUSE}: You've done today's free Quick 5s on this device. Create a free account to keep going.`), { code: "TOO_MANY_REQUESTS" });
+      anonAttempt.answers = notesQuick5.map(() => null);
+      anonAttempt.finished = false;
+      return { attemptId: "anon-1", title: "A1.1 Water", questions: notesQuick5, triesLeft: 9 };
+    case "anon.submit":
+      anonAttempt.answers = input?.answers ?? anonAttempt.answers;
+      anonAttempt.finished = !!input?.finished;
+      return { correct: anonAttempt.answers.filter((a, i) => a === notesQuick5[i].correctIndex).length, total: 5, finished: anonAttempt.finished };
+    case "anon.get":
+      return { id: "anon-1", title: "A1.1 Water", source: "notes", questions: notesQuick5, answers: anonAttempt.answers, correct: null, total: 5, finished: anonAttempt.finished, expiresAt: new Date(Date.now() + 86400000).toISOString(), claimed: null, courseId: "ib-biology", topicId: "a1-1" };
+    case "anon.claim":
+      return { workspaceId: "ws-1", sessionId: "sess-1" };
     case "course.mine":
     case "proficiency.list":
     case "publicNotes.courses":
@@ -887,8 +929,16 @@ const server = http.createServer((req, res) => {
 
     const respond = (inputs) => {
       let delay = 0;
+      let status = 200;
       const results = procs.map((p, i) => {
-        let data = handleProc(p, inputs[i]);
+        let data;
+        try {
+          data = handleProc(p, inputs[i]);
+        } catch (err) {
+          // A thrown fixture answers like a tRPC error (e.g. anon.startNotes at a cap).
+          status = 429;
+          return { error: { json: { message: err.message, code: -32029, data: { code: err.code || "INTERNAL_SERVER_ERROR", path: p } } } };
+        }
         if (data && data.__delayMs) {
           delay = Math.max(delay, data.__delayMs);
           data = data.value;
@@ -898,7 +948,7 @@ const server = http.createServer((req, res) => {
         };
       });
       setTimeout(() => {
-        res.writeHead(200, { "content-type": "application/json" });
+        res.writeHead(isBatch ? 200 : status, { "content-type": "application/json" });
         res.end(JSON.stringify(isBatch ? results : results[0]));
       }, delay);
     };

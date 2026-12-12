@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { blockKey, editNote, figureNumbers, flagsByBlock, libraryCourseHref, libraryPathFor, noteHref, noteLabelKey, recallMarks, sortClaims, tidyMath } from "./notes";
+import { blockKey, editNote, figureNumbers, flagsByBlock, libraryCourseHref, libraryPathFor, noteFootKey, noteHref, noteLabelKey, recallMarks, sortClaims, tidyMath } from "./notes";
 import { defaultNotesSelection, OFFER_MAX_NOTES } from "./notes-offer";
 import type { CheckedClaim, TopicNoteContent } from "./api/notes";
 
@@ -63,6 +63,9 @@ test("figureNumbers follow reading order", () => {
 test("labels, links and marks", () => {
   assert.equal(noteLabelKey("reviewed"), "notes.labelReviewed");
   assert.equal(noteLabelKey("draft"), "notes.labelDraft");
+  assert.equal(noteLabelKey("checked"), "notes.labelChecked");
+  assert.equal(noteFootKey("checked"), "notes.checkedFoot");
+  assert.equal(noteFootKey("draft"), "notes.draftFoot");
   // Notes open in the reader inside the app; the public pages keep /notes.
   assert.equal(noteHref("ib-biology", "a1-1"), "/library/ib-biology/a1-1");
   assert.equal(libraryCourseHref("ib-biology"), "/library/ib-biology");

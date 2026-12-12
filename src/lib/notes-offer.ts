@@ -7,7 +7,7 @@
 export const OFFER_MAX_NOTES = 12;
 
 interface OfferTopic {
-  note: "reviewed" | "draft" | null;
+  note: "reviewed" | "checked" | "draft" | null;
   locked?: boolean;
   hlOnly?: boolean;
 }

@@ -26,18 +26,20 @@ export const MIN_INDEXABLE_QUESTIONS = 6;
 
 export interface IndexInput {
   /** Public note label, or null when the topic has no public note. */
-  note: "reviewed" | "draft" | null;
+  note: "reviewed" | "checked" | "draft" | null;
   /** Checked practice questions on the page. */
   questionCount: number;
-  /** Index notes that are still "draft, not yet reviewed" (on unless NOTES_INDEX_DRAFTS=0). */
+  /** Index genuine drafts too (notes that failed an automated check; off unless NOTES_INDEX_DRAFTS=1). */
   indexDrafts: boolean;
 }
 
 /**
- * A topic page is indexable when it has a note (reviewed, or a draft unless
- * NOTES_INDEX_DRAFTS=0) AND at least {@link MIN_INDEXABLE_QUESTIONS}
- * checked questions. Anything thinner is served (visitors can still practise)
- * but `noindex, follow` and left out of the sitemap.
+ * A topic page is indexable when it has a note that is reviewed or
+ * "checked" (passed every automated check: server src/lib/notes/checks.ts)
+ * AND at least {@link MIN_INDEXABLE_QUESTIONS} checked questions. A genuine
+ * draft (something still waits for a subject reviewer) is served but
+ * `noindex, follow` and left out of the sitemap, unless NOTES_INDEX_DRAFTS=1.
+ * Anything thinner is served too (visitors can still practise), noindexed.
  */
 export function isTopicIndexable({ note, questionCount, indexDrafts }: IndexInput): boolean {
   if (!note) return false;
@@ -46,11 +48,24 @@ export function isTopicIndexable({ note, questionCount, indexDrafts }: IndexInpu
 }
 
 /**
- * Draft notes are indexed by default (every generated note starts as a draft,
- * and keeping them all out left the notes sitemap empty). NOTES_INDEX_DRAFTS=0
- * (server env of the app) turns that off so only reviewed notes are indexed.
+ * Genuine drafts are not indexed by default. Every generated note used to be a
+ * "draft", so they were all indexed (keeping them out left the sitemap empty);
+ * now the ones that passed every automated check come as `checked` and are
+ * indexed as such, and only real drafts stay out. NOTES_INDEX_DRAFTS=1 (app
+ * server env) indexes those too. Against an older server, which labels every
+ * unreviewed note "draft", that would noindex them all: set it to 1 until
+ * the server sends `checked`.
  */
-export const indexDraftsFromEnv = (v = process.env.NOTES_INDEX_DRAFTS) => !(v === "0" || v === "false");
+export const indexDraftsFromEnv = (v = process.env.NOTES_INDEX_DRAFTS) => v === "1" || v === "true";
+
+/**
+ * Whether "draft" notes are indexed for this server's data: with the env flag,
+ * or when the server predates the `checked` label (`checkedLabel` missing). An
+ * older server calls every unreviewed note a draft, so those stay indexed as
+ * before rather than all dropping out of search at once.
+ */
+export const draftsIndexed = (server: { checkedLabel?: boolean } | null | undefined, env = indexDraftsFromEnv()) =>
+  env || server?.checkedLabel !== true;
 
 /** Shown in titles: "IB Biology", "AP Chemistry", "AQA A-level Biology". */
 const courseName = (c: { title: string }) => c.title;

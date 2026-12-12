@@ -1,6 +1,6 @@
 import { cache } from "react";
 import { publicNotesApi } from "@/lib/api/public-notes";
-import { indexDraftsFromEnv, isTopicIndexable } from "./seo";
+import { draftsIndexed, isTopicIndexable } from "./seo";
 
 /**
  * Server-side data for the public note pages, memoised per request (metadata
@@ -11,8 +11,11 @@ export const getCourse = cache((courseId: string) => publicNotesApi.course(cours
 export const getTopic = cache((courseId: string, topicId: string) => publicNotesApi.topic(courseId, topicId));
 export const getSitemapRows = cache(() => publicNotesApi.sitemap());
 
-export const indexDrafts = () => indexDraftsFromEnv();
+/** Whether drafts are indexed for this course's data (see `draftsIndexed`). */
+export const indexDrafts = (course: { checkedLabel?: boolean } | null | undefined) => draftsIndexed(course);
 
-/** Topic indexability from a course-outline row. */
-export const rowIndexable = (row: { note: "reviewed" | "draft" | null; questionCount: number }) =>
-  isTopicIndexable({ note: row.note, questionCount: row.questionCount, indexDrafts: indexDrafts() });
+/** Topic indexability from a course-outline row of `course`. */
+export const rowIndexable =
+  (course: { checkedLabel?: boolean } | null | undefined) =>
+  (row: { note: "reviewed" | "checked" | "draft" | null; questionCount: number }) =>
+    isTopicIndexable({ note: row.note, questionCount: row.questionCount, indexDrafts: indexDrafts(course) });

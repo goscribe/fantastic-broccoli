@@ -4,6 +4,7 @@ import { coursePath, neighbours, resolveSegment, slugify, topicPath, topicSlug, 
 import {
   breadcrumbJsonLd,
   crumbsFor,
+  draftsIndexed,
   indexDraftsFromEnv,
   isTopicIndexable,
   MIN_INDEXABLE_QUESTIONS,
@@ -83,7 +84,7 @@ describe("slug / URL logic", () => {
 });
 
 describe("indexability rule", () => {
-  test("needs a note and enough checked questions; drafts unless the flag turns them off", () => {
+  test("needs a reviewed or checked note and enough checked questions; drafts only with the flag", () => {
     const n = MIN_INDEXABLE_QUESTIONS;
     assert.equal(n, 6);
     assert.equal(isTopicIndexable({ note: "reviewed", questionCount: n, indexDrafts: false }), true);
@@ -91,9 +92,17 @@ describe("indexability rule", () => {
     assert.equal(isTopicIndexable({ note: null, questionCount: 10, indexDrafts: true }), false);
     assert.equal(isTopicIndexable({ note: "draft", questionCount: 10, indexDrafts: false }), false);
     assert.equal(isTopicIndexable({ note: "draft", questionCount: 10, indexDrafts: true }), true);
+    assert.equal(isTopicIndexable({ note: "checked", questionCount: n, indexDrafts: false }), true);
+    assert.equal(isTopicIndexable({ note: "checked", questionCount: n - 1, indexDrafts: false }), false);
+  });
+  test("drafts stay indexed against a server that predates the checked label", () => {
+    assert.equal(draftsIndexed({ checkedLabel: true }, false), false);
+    assert.equal(draftsIndexed({ checkedLabel: true }, true), true);
+    assert.equal(draftsIndexed({}, false), true);
+    assert.equal(draftsIndexed(null, false), true);
   });
   test("NOTES_INDEX_DRAFTS parsing", () => {
-    assert.equal(indexDraftsFromEnv(undefined), true);
+    assert.equal(indexDraftsFromEnv(undefined), false);
     assert.equal(indexDraftsFromEnv("1"), true);
     assert.equal(indexDraftsFromEnv("true"), true);
     assert.equal(indexDraftsFromEnv("0"), false);
@@ -106,11 +115,14 @@ describe("indexability rule", () => {
       { courseId: "ib-biology", unitId: "c", unitName: "Interaction", topicId: "c1-1", topicName: "Enzymes", note: "reviewed" as const, questionCount: 3, updatedAt: null },
       { courseId: "ap-biology", unitId: "1", unitName: "Chemistry of life", topicId: "1-1", topicName: "Water", note: null, questionCount: 10, updatedAt: null },
     ];
-    const courses = [{ id: "ib-biology" }, { id: "ap-biology" }];
+    const courses = [{ id: "ib-biology", checkedLabel: true }, { id: "ap-biology", checkedLabel: true }];
     const paths = notesSitemapEntries(courses, rows, false).map((e) => e.path);
     assert.deepEqual(paths, ["/notes", "/notes/ib-biology", "/notes/ib-biology/unit-a-unity-and-diversity", "/notes/ib-biology/a1-1-water"]);
     assert.ok(notesSitemapEntries(courses, rows, true).some((e) => e.path === "/notes/ib-biology/a1-2-nucleic-acids"));
     assert.equal(notesSitemapEntries(courses, rows, false)[0].lastModified, "2026-11-20T10:00:00.000Z");
+    // Default: drafts out against this server, in against an older one (no checkedLabel).
+    assert.ok(!notesSitemapEntries(courses, rows).some((e) => e.path === "/notes/ib-biology/a1-2-nucleic-acids"));
+    assert.ok(notesSitemapEntries([{ id: "ib-biology" }, { id: "ap-biology" }], rows).some((e) => e.path === "/notes/ib-biology/a1-2-nucleic-acids"));
   });
 });
 
