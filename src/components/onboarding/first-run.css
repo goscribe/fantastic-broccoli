@@ -172,6 +172,8 @@
   .fr-tile__subtext { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
   .fr-tile__play { flex: none; width: 18px; height: 18px; padding: 4.5px 4px 4.5px 5px; border-radius: 999px; background: #fff; color: var(--tile-a); fill: currentColor; }
   .fr-tile-skeleton { height: 84px; }
+  /* Picking several (the /mocks page): a picked tile wears a white gap and a ring in its own colour. */
+  .fr-tile--picked { box-shadow: 0 0 0 3px #fff, 0 0 0 6px var(--tile-a); }
   @media (min-width: 640px) {
     .fr-tile { justify-content: space-between; height: 132px; padding: 16px; }
     .fr-tile > .subject-tile__art { right: -8%; bottom: -12%; height: min(86%, 60cqw); }

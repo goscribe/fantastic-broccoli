@@ -234,9 +234,81 @@ function cohortsFixture(weeks = 8) {
   return { __superjson: { json, meta: { values } } };
 }
 
+
+// ---------- Course catalog and the /mocks campaign (public) ----------
+const CATALOG = [
+  ["ib-biology", "IB Biology", "IB", "Biology", ["SL", "HL"], ["Water", "Nucleic acids", "Origins of cells", "Cell structure", "Membranes and transport", "Enzymes and metabolism", "Cell respiration", "Photosynthesis", "Inheritance", "Evolution and speciation"]],
+  ["ib-chemistry", "IB Chemistry", "IB", "Chemistry", ["SL", "HL"], ["The particulate nature of matter", "The nuclear atom", "Electron configurations", "Counting particles by mass", "Ionic bonding", "Covalent bonding", "Measuring enthalpy changes", "Energy cycles", "Rates of reaction", "Equilibrium"]],
+  ["ib-math-aa", "IB Mathematics: Analysis and Approaches", "IB", "Mathematics", ["SL", "HL"], ["Sequences and series", "Exponents and logarithms", "Functions", "Quadratics", "Trigonometry", "Differentiation", "Integration", "Probability", "Statistics", "Vectors"]],
+  ["ib-economics", "IB Economics", "IB", "Economics", ["SL", "HL"], ["Demand", "Supply", "Elasticities", "Market failure", "Aggregate demand", "Inflation", "Unemployment", "Trade"]],
+  ["ib-physics", "IB Physics", "IB", "Physics", ["SL", "HL"], ["Kinematics", "Forces and momentum", "Work, energy and power", "Thermal energy", "Waves", "Electric circuits", "Fields", "Nuclear physics"]],
+  ["ib-history", "IB History", "IB", "History", ["SL", "HL"], ["Causes of wars", "Practices of war", "Effects of war", "Authoritarian states", "The Cold War"]],
+  ["aqa-alevel-biology", "AQA A-level Biology", "A_LEVEL", "Biology", null, ["Biological molecules", "Cells", "Exchange surfaces", "Genetic information", "Energy transfers", "Responding to change", "Genetics and evolution", "Gene expression"]],
+  ["aqa-alevel-chemistry", "AQA A-level Chemistry", "A_LEVEL", "Chemistry", null, ["Atomic structure", "Amount of substance", "Bonding", "Energetics", "Kinetics", "Equilibria", "Organic synthesis", "Transition metals"]],
+  ["edexcel-alevel-maths", "Edexcel A-level Mathematics", "A_LEVEL", "Mathematics", null, ["Proof", "Algebra and functions", "Coordinate geometry", "Sequences and series", "Trigonometry", "Differentiation", "Integration", "Statistical hypothesis testing", "Kinematics"]],
+  ["aqa-alevel-psychology", "AQA A-level Psychology", "A_LEVEL", "Psychology", null, ["Social influence", "Memory", "Attachment", "Psychopathology", "Approaches", "Biopsychology", "Research methods"]],
+  ["aqa-alevel-economics", "AQA A-level Economics", "A_LEVEL", "Economics", null, ["Markets", "Market failure", "Labour markets", "National income", "Monetary policy", "Fiscal policy"]],
+  ["ap-biology", "AP Biology", "AP", "Biology", null, ["Chemistry of life", "Cell structure", "Cellular energetics", "Cell communication", "Heredity", "Gene expression", "Natural selection", "Ecology"]],
+  ["aqa-gcse-biology", "AQA GCSE Biology", "GCSE", "Biology", null, ["Cell biology", "Organisation", "Infection and response", "Bioenergetics", "Homeostasis", "Inheritance", "Ecology"]],
+];
+const BOARD_NAME = { IB: "IB Diploma", A_LEVEL: "A-level", AP: "AP", GCSE: "GCSE" };
+const courseSummary = ([id, title, board, subject, levels, topics]) => ({
+  id, title, board, boardName: BOARD_NAME[board], subject, qualification: board === "IB" ? "IB Diploma" : board,
+  ...(levels ? { levels } : {}), unitCount: 2, topicCount: topics.length,
+});
+function courseOutline(id) {
+  const c = CATALOG.find((x) => x[0] === id);
+  if (!c) return null;
+  const topics = c[5].map((name, i) => ({ id: `t${i + 1}`, code: `${Math.floor(i / 5) + 1}.${(i % 5) + 1}`, name, objectives: [] }));
+  return {
+    ...courseSummary(c), specRef: "", unitLabel: "Unit", version: 1, sourceNote: "",
+    units: [{ id: "u1", code: "1", name: "Part one", topics: topics.slice(0, 5) }, { id: "u2", code: "2", name: "Part two", topics: topics.slice(5) }].filter((u) => u.topics.length),
+  };
+}
+const ymd = (d) => d.toISOString().slice(0, 10);
+const shift = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };
+/** A stand-in for the server's exam planner (services/campaign/plan-preview.ts): the same shape, simpler rules. */
+function planPreviewFixture(input) {
+  const today = process.env.MOCK_TODAY || ymd(new Date());
+  const minutes = input?.minutesPerDay ?? 45;
+  const exams = (input?.exams ?? []).map((e) => {
+    const c = CATALOG.find((x) => x[0] === e.courseId) ?? CATALOG[0];
+    const level = c[4] ? (e.level ?? "HL") : null;
+    return { courseId: c[0], level, title: `${c[1]}${level ? ` ${level}` : ""}`, date: e.date, topics: c[5] };
+  });
+  const queue = exams.map((e) => e.topics.flatMap((t) => [["learn", t, 25], ["practice", t, 15], ["review", t, 10]]).map(([kind, label, m]) => ({ kind, courseId: e.courseId, label, paper: false, minutes: m })));
+  const last = exams.reduce((m, e) => (e.date > m ? e.date : m), today);
+  const days = [];
+  let turn = 0;
+  for (let d = today; d < last; d = shift(d, 1)) {
+    const tasks = [];
+    let left = minutes;
+    for (const e of exams) {
+      if (d === shift(e.date, -1)) { tasks.push({ kind: "quick5", courseId: e.courseId, label: e.title, paper: true, minutes: 5 }); left -= 5; }
+      if (d === shift(e.date, -3) && left >= 15) { const m = Math.min(left, 40); tasks.push({ kind: "mock", courseId: e.courseId, label: e.title, paper: true, minutes: m }); left -= m; }
+    }
+    for (let tries = 0; tasks.length < 3 && left >= 10 && tries < exams.length; tries++) {
+      const i = turn++ % exams.length;
+      if (exams[i].date <= d || !queue[i].length) continue;
+      const t = queue[i].shift();
+      const m = Math.min(left, t.minutes);
+      tasks.push({ ...t, minutes: m });
+      left -= m;
+    }
+    if (tasks.length) days.push({ date: d, tasks });
+  }
+  const dayDiff = (a, b) => Math.round((Date.parse(b) - Date.parse(a)) / 86400000);
+  return {
+    today, minutesPerDay: minutes, days,
+    exams: exams.map((e, i) => ({ courseId: e.courseId, level: e.level, title: e.title, date: e.date, daysLeft: dayDiff(today, e.date), studyDays: dayDiff(today, e.date), topics: e.topics.length, covered: Math.min(e.topics.length, e.topics.length - Math.floor(queue[i].length / 3)) })),
+  };
+}
+
 function handleProc(path, input) {
   switch (path) {
     case "auth.getSession":
+      // SIGNED_OUT=1: a visitor with no account (the public pages' signed-out state).
+      if (process.env.SIGNED_OUT === "1") return null;
       // ADMIN=1 signs the demo user in as a System Admin so /admin renders.
       if (process.env.ADMIN === "1") return { user: { ...user, role: { name: "System Admin" } } };
       return { user };
@@ -647,7 +719,31 @@ function handleProc(path, input) {
     case "rewards.get":
       return { balance: 120, earned: 160, spent: 40, freezes: 1, maxFreezes: 2, owned: [], theme: null, outfit: null, catalog: [] };
     case "payment.getPlanCaps":
+      // MOCKS_SAVE=1: a brand-new free account (one subject), for the /mocks plan saved after signup.
+      if (process.env.MOCKS_SAVE === "1") return { paid: false, caps: { workspaces: 1, studySessions: 2, flashcardTests: 5 }, used: { workspaces: 0, studySessions: 0, flashcardTests: 0 }, trialDays: 7, trialEndsAt: null, completedSessions: 0 };
       return { paid: false, caps: {}, used: {}, trialDays: 0, trialEndsAt: null, completedSessions: 3 };
+    case "course.list":
+      return CATALOG.map(courseSummary);
+    case "course.get":
+      return courseOutline(input?.courseId);
+    case "campaign.previewPlan":
+      return planPreviewFixture(input);
+    case "campaign.track":
+      return { ok: true };
+    case "course.enroll":
+      return { workspaceId: "ws-1" };
+    case "planner.today": {
+      if (process.env.MOCKS_SAVE !== "1") return null;
+      const today = process.env.MOCK_TODAY || ymd(new Date());
+      const task = { id: "pt-1", date: today, kind: "learn", workspaceId: "ws-1", subject: "IB Biology", examId: "exam-1", examTitle: "IB Biology HL", topic: "water", label: "Water", minutes: 25, status: "planned", movedFrom: null, pinned: false, sessionId: null };
+      return { today, tasks: [task], exams: [], weekdayMinutes: [45, 45, 45, 45, 45, 45, 45], minutesToday: 45, movedForward: 0, missedYesterday: 0, next: null };
+    }
+    case "planner.startTask":
+      return { path: "/workspace/ws-1/session/ses-1", sessionId: "ses-1" };
+    case "planner.saveExam":
+      return { id: "exam-1" };
+    case "planner.setWeekdayMinutes":
+      return { ok: true };
     case "course.mine":
     case "proficiency.list":
     case "publicNotes.courses":
