@@ -27,6 +27,7 @@ import {
   daysBetween,
   keepPendingPlan,
   planMinutes,
+  planCoverage,
   planTimeline,
   previewTaskTitle,
   saveOrder,
@@ -333,6 +334,7 @@ export function MocksPlanner({ board }: { board: MocksBoard }) {
             {saveOrder(picks).map((p) => {
               const e = preview?.data?.exams.find((x) => x.courseId === p.courseId);
               const left = e?.daysLeft ?? (day ? daysBetween(day, p.date) : 0);
+              const coverage = e ? planCoverage(e) : null;
               return (
                 <li key={p.courseId} className="subject-tile subject-tile--row relative min-h-[112px] w-full justify-center px-4 py-3" style={familyVars(famOf(p)) as CSSProperties}>
                   <SubjectArt family={famOf(p)} />
@@ -342,14 +344,13 @@ export function MocksPlanner({ board }: { board: MocksBoard }) {
                       {left === 1 ? "1 day" : `${left} days`}
                     </span>
                     <span className="mt-1 block text-[13px] font-bold text-white/90">until the mock, {shortDay(p.date)}</span>
-                    {e && e.topics > 0 && (
+                    {coverage && (
                       <span className="mt-2 block">
-                        <span className="subject-track block w-[85%]" aria-hidden>
-                          <span className="fill-grow" style={{ width: `${Math.round((e.covered / e.topics) * 100)}%` }} />
+                        {/* The whole width of the text, so a full bar reaches the end of the line and reads as full. */}
+                        <span className="subject-track block w-full" aria-hidden>
+                          <span className="fill-grow" style={{ width: `${coverage.percent}%` }} />
                         </span>
-                        <span className="mt-1 block text-[12.5px] font-bold text-white/90">
-                          {e.covered}/{e.topics} topics covered
-                        </span>
+                        <span className="mt-1 block text-[12.5px] font-bold text-white/90">{coverage.label}</span>
                       </span>
                     )}
                   </span>
