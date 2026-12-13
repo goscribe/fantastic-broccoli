@@ -285,6 +285,19 @@ export function planTimeline(preview: PlanPreview): { date: string; tasks: Previ
   return out;
 }
 
+/**
+ * How much of a subject the plan reaches before its mock, for the countdown
+ * card. The bar's width and its label come from the same two numbers, so they
+ * always agree: 10 of 10 topics is a full bar. `covered` is what the plan will
+ * teach by the mock, not what the student has done yet, and the label says so.
+ */
+export function planCoverage(e: Pick<PreviewExam, "topics" | "covered">): { percent: number; label: string } | null {
+  const topics = Math.floor(e.topics);
+  if (!Number.isFinite(topics) || topics <= 0) return null;
+  const covered = Math.min(topics, Math.max(0, Math.floor(Number.isFinite(e.covered) ? e.covered : 0)));
+  return { percent: Math.round((covered / topics) * 100), label: `Plan covers ${covered}/${topics} topics` };
+}
+
 /** Total minutes of revision the plan holds. */
 export const planMinutes = (preview: PlanPreview): number =>
   preview.days.reduce((n, d) => n + d.tasks.reduce((m, t) => m + t.minutes, 0), 0);

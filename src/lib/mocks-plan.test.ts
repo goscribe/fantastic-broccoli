@@ -4,6 +4,7 @@ import {
   dateProblem,
   mocksBoardFrom,
   parsePendingPlan,
+  planCoverage,
   planSubjects,
   planTimeline,
   previewTaskTitle,
@@ -107,4 +108,22 @@ test("the timeline lists every day with work or a mock, up to the last mock", ()
   assert.equal(previewTaskTitle({ kind: "mock", label: "IB Biology HL", paper: true }), "Mock paper: IB Biology HL");
   assert.equal(previewTaskTitle({ kind: "quick5", label: "IB Biology HL", paper: true }), "Last recap: IB Biology HL");
   assert.equal(previewTaskTitle({ kind: "learn", label: "Water", paper: false }), "Water");
+});
+
+test("the countdown card's bar and label show the same coverage", () => {
+  // 10 of 10 is a full bar, not a part-filled one.
+  assert.deepEqual(planCoverage({ topics: 10, covered: 10 }), { percent: 100, label: "Plan covers 10/10 topics" });
+  assert.deepEqual(planCoverage({ topics: 10, covered: 9 }), { percent: 90, label: "Plan covers 9/10 topics" });
+  assert.deepEqual(planCoverage({ topics: 8, covered: 0 }), { percent: 0, label: "Plan covers 0/8 topics" });
+  // Out-of-range numbers from the server are clamped the same way for both.
+  assert.deepEqual(planCoverage({ topics: 10, covered: 12 }), { percent: 100, label: "Plan covers 10/10 topics" });
+  assert.deepEqual(planCoverage({ topics: 10, covered: -1 }), { percent: 0, label: "Plan covers 0/10 topics" });
+  // No topics: no bar at all.
+  assert.equal(planCoverage({ topics: 0, covered: 0 }), null);
+  for (let topics = 1; topics <= 12; topics++)
+    for (let covered = 0; covered <= topics; covered++) {
+      const c = planCoverage({ topics, covered })!;
+      assert.equal(c.percent, Math.round((covered / topics) * 100));
+      assert.ok(c.label.startsWith(`Plan covers ${covered}/${topics} `));
+    }
 });
