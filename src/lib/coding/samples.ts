@@ -182,3 +182,27 @@ export function sampleMarking(view: string, right: boolean): PartMarking {
     code: q.runnable ? { gradedBy: "tests", tests: run.map((r) => ({ passed: r.passed })) } : { gradedBy: "reasoning" },
   };
 }
+
+/** An LMC exercise as inference-backend writes it: a JSON spec, never code. */
+export const LMC_SAMPLE = {
+  task: "Input two numbers and output the larger one.",
+  starter: "        INP\n        STA A\n        INP\n        STA B\n// compare A and B, then OUT the larger\n        HLT\nA       DAT\nB       DAT\n",
+  solution: "        INP\n        STA A\n        INP\n        STA B\n        SUB A\n        BRP BBIG\n        LDA A\n        OUT\n        HLT\nBBIG    LDA B\n        OUT\n        HLT\nA       DAT\nB       DAT\n",
+  checks: [
+    { inputs: [3, 8], outputs: [8] },
+    { inputs: [9, 2], outputs: [9] },
+    { inputs: [5, 5], outputs: [5] },
+  ],
+  hints: ["B − A is zero or positive exactly when B is the larger (or they are equal).", "SUB A, then BRP jumps when the result is not negative."],
+  explanation: "Work out B − A. BRP branches when it is zero or positive, so B is output; otherwise the NEG flag is set, there is no branch, and A is output.",
+  maxInstructions: 1000,
+};
+
+export const LMC_WRONG = "        INP\n        STA A\n        INP\n        STA B\n        SUB A\n        BRZ BBIG\n        LDA A\n        OUT\n        HLT\nBBIG    LDA B\n        OUT\n        HLT\nA       DAT\nB       DAT\n";
+
+export const LMC_CONTENT: WorksheetContent = {
+  type: "worksheet",
+  format: "coding",
+  language: "pseudocode",
+  steps: [{ title: "The larger of two numbers", parts: [{ label: "a", type: "lmc", prompt: "Write an LMC program that inputs two numbers and outputs the larger one.", marks: 3, lmc: LMC_SAMPLE }] }],
+};

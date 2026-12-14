@@ -6,7 +6,8 @@ import { X } from "lucide-react";
 import { CodingActivity } from "@/components/session/coding-activity";
 import { StartStepSheet } from "@/components/session/start-step-host";
 import { SubjectCoding } from "@/components/learn/subject-coding";
-import { RIGHT, SAMPLES, WRONG, WRONG_RUNS, sampleMarking } from "@/lib/coding/samples";
+import { LMC_CONTENT, LMC_SAMPLE, LMC_WRONG, RIGHT, SAMPLES, WRONG, WRONG_RUNS, sampleMarking } from "@/lib/coding/samples";
+import { localLmcMarking } from "@/components/session/lmc-exercise";
 import type { PartMarking } from "@/types";
 
 /**
@@ -39,6 +40,24 @@ function Preview() {
           onAnswer={() => {}}
         />
       </div>
+    );
+  }
+
+  if (view === "lmc") {
+    const answer = state === "pass" ? LMC_SAMPLE.solution : state === "fail" ? LMC_WRONG : undefined;
+    const graded = answer ? localLmcMarking(LMC_SAMPLE, answer) : null;
+    const feedback = state === "fail" ? "BRZ only jumps when B − A is exactly 0, so for 3 then 8 (B − A = 5) it falls through and outputs A. Use BRP: it jumps whenever B − A is not negative." : LMC_SAMPLE.explanation;
+    return (
+      <Shell title="OCR A-level Computer Science">
+        <CodingActivity
+          key={`lmc-${state}`}
+          activityId={`bank-design-coding-lmc-${state ?? "new"}`}
+          content={LMC_CONTENT}
+          onComplete={() => {}}
+          mark={async (input) => ({ ...localLmcMarking(LMC_SAMPLE, input.answer).marking, summary: input.answer === LMC_SAMPLE.solution ? LMC_SAMPLE.explanation : feedback })}
+          draft={answer && graded ? { index: 0, code: { 0: answer }, lmcResults: { 0: { marking: { ...graded.marking, summary: feedback }, answer, checks: graded.checks } } } : undefined}
+        />
+      </Shell>
     );
   }
 

@@ -20,6 +20,7 @@ import {
 import type { PyTestResult } from "@/lib/coding/python-sandbox";
 import { pythonRunner, type RunnerState } from "@/lib/coding/python-runner";
 import { CodeBlock, CodeEditor } from "@/components/session/code-editor";
+import { LmcExercise, localLmcMarking, type LmcResult } from "@/components/session/lmc-exercise";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { ItemDots, MarkBadge, MarkIcon, PlayPrimary, playField, playLink, playQuiet } from "@/components/session/play-ui";
 import { markTone } from "@/lib/mark-display";
@@ -55,6 +56,7 @@ interface CodingDraft {
   predict: Record<number, string>;
   trace: Record<number, string[][]>;
   results: Record<number, CodeResult>;
+  lmcResults: Record<number, LmcResult>;
 }
 
 function useRunnerState(active: boolean): RunnerState {
@@ -82,22 +84,100 @@ function useRunnerState(active: boolean): RunnerState {
  */
 export function CodingActivity({ activityId, content, draft, onComplete, mark = markWorksheetAnswer, runTests }: CodingActivityProps) {
   const { t } = useI18n();
-  const steps = content.steps.filter((s) => s.parts[0]?.code);
+  const steps = content.steps.filter((s) => s.parts[0]?.code || s.parts[0]?.lmc);
   const restored = restoredDraft(activityId, draft) as Partial<CodingDraft> | undefined;
   const [index, setIndex] = useState(Math.min(restored?.index ?? 0, Math.max(0, steps.length - 1)));
   const [code, setCode] = useState<Record<number, string>>(restored?.code ?? {});
   const [predict, setPredict] = useState<Record<number, string>>(restored?.predict ?? {});
   const [trace, setTrace] = useState<Record<number, string[][]>>(restored?.trace ?? {});
   const [results, setResults] = useState<Record<number, CodeResult>>(restored?.results ?? {});
+  const [lmcResults, setLmcResults] = useState<Record<number, LmcResult>>(restored?.lmcResults ?? {});
   const [checking, setChecking] = useState<"" | "running" | "marking">("");
   const [hintOpen, setHintOpen] = useState<Record<number, boolean>>({});
   const [modelOpen, setModelOpen] = useState<Record<number, boolean>>({});
-  useActivityDraft(activityId, { index, code, predict, trace, results });
+  useActivityDraft(activityId, { index, code, predict, trace, results, lmcResults });
 
   const step = steps[index];
   const part = step?.parts[0];
   const q = part?.code;
   const runnerState = useRunnerState(!!q?.runnable && !runTests);
+  const states = steps.map((_, i) => {
+    const r = results[i] ?? lmcResults[i];
+    return (r ? (r.marking.correct ? "right" : "wrong") : "todo") as "right" | "wrong" | "todo";
+  });
+  const last = index >= steps.length - 1;
+
+  if (step && part?.lmc) {
+    const spec = part.lmc;
+    const lmcResult = lmcResults[index];
+    const source = code[index] ?? spec.starter;
+    const checkLmc = async () => {
+      setChecking("running");
+      const local = localLmcMarking(spec, source);
+      let marking: PartMarking = local.marking;
+      try {
+        marking = await mark({ activityId, stepIndex: content.steps.indexOf(step), partIndex: 0, answer: source });
+      } catch {
+        // Offline or the marker failed: the simulator's own checks are the marks.
+      }
+      setChecking("");
+      setLmcResults((prev) => ({ ...prev, [index]: { marking, answer: source, checks: local.checks } }));
+    };
+    return (
+      <div className="space-y-4 pb-2" data-testid="coding" data-kind="lmc">
+        <div className="flex items-center justify-between gap-3">
+          <p data-scroll-line className="text-small font-semibold text-muted-foreground">
+            {t("lmc.eyebrow")}
+            {steps.length > 1 && <span className="tabular-nums"> · {index + 1}/{steps.length}</span>}
+          </p>
+          <ItemDots states={states} current={index} />
+        </div>
+        <div>
+          {step.title && <h2 className="text-[22px] font-extrabold leading-tight text-foreground sm:text-[24px]">{step.title}</h2>}
+          <div className="mt-1.5 text-[16px] leading-relaxed text-foreground">
+            <MarkdownText text={part.prompt || spec.task} />
+          </div>
+        </div>
+        <LmcExercise spec={spec} source={source} onSource={(v) => setCode((prev) => ({ ...prev, [index]: v }))} result={lmcResult} disabled={!!checking} />
+        <div className="flex flex-col-reverse gap-2.5 sm:flex-row sm:items-center sm:justify-end">
+          {lmcResult && !lmcResult.marking.correct && (
+            <button
+              type="button"
+              className={playQuiet}
+              onClick={() =>
+                setLmcResults((prev) => {
+                  const next = { ...prev };
+                  delete next[index];
+                  return next;
+                })
+              }
+              data-try-again
+            >
+              <RotateCcw className="size-4" aria-hidden />
+              {t("coding.tryAgain")}
+            </button>
+          )}
+          {lmcResult ? (
+            <PlayPrimary onClick={() => (last ? onComplete() : setIndex(index + 1))}>
+              {last ? t("coding.continue") : t("coding.next")}
+              <ArrowRight className="ml-1.5 size-4" />
+            </PlayPrimary>
+          ) : (
+            <PlayPrimary onClick={() => void checkLmc()} disabled={!!checking || !source.trim()} data-check>
+              {checking ? (
+                <>
+                  <Loader2 className="mr-2 size-4 animate-spin" />
+                  {t("coding.checking")}
+                </>
+              ) : (
+                t("lmc.check")
+              )}
+            </PlayPrimary>
+          )}
+        </div>
+      </div>
+    );
+  }
 
   if (!step || !part || !q) {
     return <PlayPrimary onClick={onComplete}>{t("coding.continue")}</PlayPrimary>;
@@ -111,7 +191,6 @@ export function CodingActivity({ activityId, content, draft, onComplete, mark = 
   const answer = writesCode(q.kind) ? myCode : q.kind === "predict" ? myPredict : traceAnswer(myTrace);
   const empty =
     writesCode(q.kind) ? !myCode.trim() || (myCode.trim() === q.code.trim() && q.kind !== "write") : q.kind === "predict" ? !myPredict.trim() : myTrace.every((r) => r.every((c) => !c.trim()));
-  const last = index >= steps.length - 1;
   const langName = t(`coding.lang.${q.language}`);
   const timeoutText = t("coding.timeout");
 
@@ -139,8 +218,6 @@ export function CodingActivity({ activityId, content, draft, onComplete, mark = 
       delete next[index];
       return next;
     });
-
-  const states = steps.map((_, i) => (results[i] ? (results[i].marking.correct ? "right" : "wrong") : "todo") as "right" | "wrong" | "todo");
 
   return (
     <div className="space-y-4 pb-2" data-testid="coding" data-kind={q.kind}>

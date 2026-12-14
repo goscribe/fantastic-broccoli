@@ -1,4 +1,5 @@
 import type { SubjectFamily } from "@/lib/subject-family";
+import type { LmcSpec } from "@/lib/coding/lmc";
 
 export type ActivityType =
   | "mcq"
@@ -321,13 +322,15 @@ export interface PartMarking {
 
 export interface CodeMarking {
   /** "tests": run in the browser; "reasoning": Java / pseudocode, worked through by the marker; "exact": predict / trace. */
-  gradedBy: "tests" | "reasoning" | "exact";
+  gradedBy: "tests" | "reasoning" | "exact" | "simulator";
   tests?: { passed: boolean }[];
   /** Predict: per expected line, right or not. */
   lines?: boolean[];
   expectedOutput?: string;
   /** Trace: [row][col]. */
   cells?: ("right" | "wrong" | "empty")[][];
+  /** LMC: each check run in the simulator. */
+  checks?: { passed: boolean; got: number[]; error?: string }[];
 }
 
 export interface WritingCorrection {
@@ -366,6 +369,7 @@ export interface ConjugationRow {
   /** Other correct written forms. */
   alternatives?: string[];
 }
+
 
 export type CodeKind = "write" | "predict" | "fix" | "complete" | "trace";
 export type CodeLanguage = "python" | "java" | "pseudocode";
@@ -421,9 +425,11 @@ export interface WorksheetPart {
   label: string;
   prompt: string;
   /** mcq and essay come from practice papers. */
-  type: "text" | "numeric" | "true_false" | "mcq" | "essay" | "conjugation" | "code";
+  type: "text" | "numeric" | "true_false" | "mcq" | "essay" | "conjugation" | "code" | "lmc";
   /** "code" parts: the coding question (write, predict, fix, complete, trace). */
   code?: CodeQuestion;
+  /** "lmc" parts: a Little Man Computer exercise (a validated JSON spec; run in the built-in simulator). */
+  lmc?: LmcSpec;
   /** "conjugation" parts: the verb table to fill in. */
   table?: ConjugationTable;
   /** Language parts: other correct written forms. */

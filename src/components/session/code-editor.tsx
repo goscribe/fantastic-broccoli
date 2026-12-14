@@ -3,7 +3,7 @@
 import { useRef } from "react";
 import { IndentDecrease, IndentIncrease } from "lucide-react";
 import type { CodeLanguage } from "@/types";
-import { backspace, indent, keyBarKeys, lineCount, newline, typeBracket, type Edit } from "@/lib/coding/code-question";
+import { backspace, indent, insertText, keyBarKeys, lineCount, newline, typeBracket, type Edit } from "@/lib/coding/code-question";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/coding";
 import { cn } from "@/lib/utils";
@@ -24,10 +24,13 @@ export function CodeEditor({
   label,
   disabled,
   minLines = 6,
+  keys,
 }: {
   value: string;
   onChange: (value: string) => void;
   language: CodeLanguage;
+  /** Key bar keys instead of the language's (LMC: the mnemonics). */
+  keys?: string[];
   label: string;
   disabled?: boolean;
   minLines?: number;
@@ -74,6 +77,7 @@ export function CodeEditor({
     const { selectionStart: s, selectionEnd: end } = el;
     if (key === "\t") apply(indent(el.value, s, end));
     else if (key === "\b") apply(indent(el.value, s, end, true));
+    else if (/^[A-Z]{3}$/.test(key)) apply(insertText(el.value, s, end, `${key} `));
     else apply(typeBracket(el.value, s, end, key));
   };
 
@@ -111,7 +115,7 @@ export function CodeEditor({
           <KeyButton label={t("coding.keyDedent")} onPress={() => typeKey("\b")}>
             <IndentDecrease className="size-4" aria-hidden />
           </KeyButton>
-          {keyBarKeys(language).map((k) => (
+          {(keys ?? keyBarKeys(language)).map((k) => (
             <KeyButton key={k} label={k} onPress={() => typeKey(k)}>
               {k}
             </KeyButton>
