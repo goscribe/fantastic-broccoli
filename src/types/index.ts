@@ -315,6 +315,19 @@ export interface PartMarking {
   cells?: CellMark[];
   /** Language answers right but for an accent: "Watch the accent: está". */
   note?: string;
+  /** Coding parts: how the answer was marked, and per test, line or cell. */
+  code?: CodeMarking;
+}
+
+export interface CodeMarking {
+  /** "tests": run in the browser; "reasoning": Java / pseudocode, worked through by the marker; "exact": predict / trace. */
+  gradedBy: "tests" | "reasoning" | "exact";
+  tests?: { passed: boolean }[];
+  /** Predict: per expected line, right or not. */
+  lines?: boolean[];
+  expectedOutput?: string;
+  /** Trace: [row][col]. */
+  cells?: ("right" | "wrong" | "empty")[][];
 }
 
 export interface WritingCorrection {
@@ -354,6 +367,47 @@ export interface ConjugationRow {
   alternatives?: string[];
 }
 
+export type CodeKind = "write" | "predict" | "fix" | "complete" | "trace";
+export type CodeLanguage = "python" | "java" | "pseudocode";
+
+/** One test a write / fix / complete answer is checked against. */
+export interface CodeTest {
+  /** A call whose value is compared ("add(2, 3)"), in the question's language. */
+  call?: string;
+  /** The expected value, as written in the language ("5"). */
+  expected?: string;
+  /** Input typed into the program. */
+  stdin?: string;
+  /** What the program prints for that input. */
+  stdout?: string;
+}
+
+/**
+ * A coding question (inference-backend coding_questions.py). The reference
+ * solution was run against its own tests before it was served.
+ */
+export interface CodeQuestion {
+  kind: CodeKind;
+  language: CodeLanguage;
+  /** Pseudocode: the board's style ("aqa", "ocr", "cie", "ib"). */
+  style?: string;
+  /** Python write / fix / complete: run in the browser against the tests. */
+  runnable: boolean;
+  /** The starter, the code to read, the buggy code or the code with ____ gaps. */
+  code: string;
+  solution: string;
+  entry?: string;
+  tests: CodeTest[];
+  /** Predict: what the code really prints. */
+  expectedOutput?: string;
+  /** Input the program reads while it runs (predict, trace). */
+  stdin?: string;
+  /** Trace tables: the columns and the rows the code really produces. */
+  trace?: { columns: string[]; rows: string[][] };
+  explanation: string;
+  hint?: string;
+}
+
 /** A timed piece of writing: how long, how much, in which language. */
 export interface WritingBrief {
   language?: string;
@@ -367,7 +421,9 @@ export interface WorksheetPart {
   label: string;
   prompt: string;
   /** mcq and essay come from practice papers. */
-  type: "text" | "numeric" | "true_false" | "mcq" | "essay" | "conjugation";
+  type: "text" | "numeric" | "true_false" | "mcq" | "essay" | "conjugation" | "code";
+  /** "code" parts: the coding question (write, predict, fix, complete, trace). */
+  code?: CodeQuestion;
   /** "conjugation" parts: the verb table to fill in. */
   table?: ConjugationTable;
   /** Language parts: other correct written forms. */
@@ -429,8 +485,11 @@ export interface WorksheetContent {
    * "long_answer": one exam-style extended response, shown by LongAnswerActivity.
    * "timed_writing": a piece of writing against a timer (same activity, with the timer and corrections).
    * "conjugation": verb tables, shown by ConjugationActivity.
+   * "coding": coding questions, shown by CodingActivity.
    */
-  format?: "long_answer" | "timed_writing" | "conjugation";
+  format?: "long_answer" | "timed_writing" | "conjugation" | "coding";
+  /** Coding: the language the questions are in. */
+  language?: CodeLanguage;
   /** Timed writing (and timed essay practice): the timer the student starts, in minutes. */
   timeLimitMinutes?: number;
   /** Timed writing: suggested length and language. */

@@ -48,6 +48,10 @@ export const ROUTES: string[] = [
   "/design/onboarding?step=2",
   "/design/loading?step=4",
   "/design/graphics-gallery",
+  "/design/coding?view=write&state=fail",
+  "/design/coding?view=trace",
+  "/design/coding?view=java",
+  "/design/coding?view=ask",
 ];
 
 export const VIEWPORTS = [

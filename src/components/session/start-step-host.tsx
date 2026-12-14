@@ -7,7 +7,8 @@ import { Button } from "@/components/ui/button";
 import { ConfidenceSlider } from "@/components/session/confidence-slider";
 import { answerStartStep, useStartStepRequest, type StartStepRequest } from "@/lib/start-step-client";
 import { CONFIDENCE_START } from "@/lib/start-check";
-import { confidenceEffectKey, paperAsked, startKind, type StartMode, type StartStepAnswer } from "@/lib/start-step";
+import { codingAsked, confidenceEffectKey, paperAsked, startKind, type CodingAnswer, type StartMode, type StartStepAnswer } from "@/lib/start-step";
+import { CodingChoices, initialCodingAnswer } from "@/components/session/coding-choices";
 import { STUDY_LENGTH_MAX, STUDY_LENGTH_MIN, STUDY_LENGTH_STEP, clampStudyMinutes, colorForMinutes, formatStudyLength, stageForMinutes, studyLengthProgress } from "@/lib/study-length";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/start-check";
@@ -32,7 +33,7 @@ export function StartStepHost() {
   );
 }
 
-type SheetRequest = Pick<StartStepRequest, "what" | "topicNames" | "asks" | "quickStart" | "initialMinutes" | "papers" | "paperId">;
+type SheetRequest = Pick<StartStepRequest, "what" | "topicNames" | "asks" | "quickStart" | "initialMinutes" | "papers" | "paperId" | "coding">;
 
 /**
  * One screen, nothing written until Start: practice or just study; how long
@@ -60,6 +61,7 @@ export function StartStepSheet({
   const [minutes, setMinutes] = useState(request.initialMinutes);
   const [confidence, setConfidence] = useState(initialConfidence);
   const [paperId, setPaperId] = useState<string | null>(request.paperId);
+  const [coding, setCoding] = useState<CodingAnswer>(() => initialCodingAnswer(request.coding));
   const formRef = useRef<HTMLFormElement>(null);
   const { asks } = request;
 
@@ -76,6 +78,7 @@ export function StartStepSheet({
   // What "Practice questions" would be, whichever option is selected: five quick ones, or a full session.
   const practiceKind = startKind({ mode: "practice", quickStart: request.quickStart, minutes: asks.length ? minutes : null });
   const showPaper = paperAsked(asks, kind);
+  const showCoding = codingAsked(asks, kind) && !!request.coding;
   const confidenceTitle =
     request.topicNames.length > 1
       ? t("startCheck.titleTopics").replace("{n}", String(request.topicNames.length))
@@ -91,6 +94,7 @@ export function StartStepSheet({
       ...(asks.length ? { minutes: clampStudyMinutes(minutes) } : {}),
       ...(asks.confidence ? { confidence } : {}),
       ...(showPaper ? { paperId } : {}),
+      ...(showCoding ? { coding } : {}),
     });
 
   const modes: { id: StartMode; title: string; sub: string; icon: typeof BookOpen }[] = [
@@ -221,6 +225,12 @@ export function StartStepSheet({
             <span className="font-bold text-foreground">{paperId ? request.papers.find((p) => p.id === paperId)?.blurb : t("startCheck.paperMixSub")}.</span> {t("startStep.paperSub")}
           </p>
         </fieldset>
+      )}
+
+      {showCoding && request.coding && (
+        <div className="mt-3 border-t border-border pt-3" data-start-coding>
+          <CodingChoices options={request.coding} value={coding} onChange={setCoding} />
+        </div>
       )}
 
       <div className="mt-3 flex flex-col items-center gap-0.5">

@@ -53,7 +53,7 @@ function Inner() {
         request={{
           what: "Cell membranes",
           topicNames: [],
-          asks: { length: first || onlyMode, confidence: !onlyMode, paper: papers },
+          asks: { length: first || onlyMode, confidence: !onlyMode, paper: papers, coding: false },
           quickStart: q.get("quick") === "1",
           initialMinutes: 15,
           papers: papers ? PAPERS : [],

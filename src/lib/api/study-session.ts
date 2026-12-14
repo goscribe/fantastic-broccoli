@@ -3,6 +3,7 @@ import { surfaceRefusal } from "./refusals";
 import { apiUrl } from "./config";
 import { normalizeActivityContent } from "./activity-content";
 import type { MaterialPrimer } from "@/lib/start-check";
+import type { CodingAnswer, CodingStartOptions } from "@/lib/start-step";
 import type {
   ActivityStatus,
   ActivityType,
@@ -71,6 +72,27 @@ export interface ApiPartMarking {
   cells?: Array<{ pronoun: string; given: string; expected: string; verdict: "exact" | "accent" | "wrong" | "skipped"; note: string }>;
   /** Language answers right but for an accent. */
   note?: string;
+  /** Coding parts: how it was marked, and per test, output line or trace cell. */
+  code?: {
+    gradedBy: "tests" | "reasoning" | "exact";
+    tests?: { passed: boolean }[];
+    lines?: boolean[];
+    expectedOutput?: string;
+    cells?: ("right" | "wrong" | "empty")[][];
+  };
+  /** Coding parts: why the right answer is right. */
+  explanation?: string;
+}
+
+/** A subject's coding choices (studySession.codingSettings). */
+export interface ApiCodingSettings {
+  /** The subject has programming in it (else coding is never offered). */
+  relevant: boolean;
+  proportion: "none" | "little" | "half" | "mostly" | null;
+  language: "python" | "java" | "pseudocode" | null;
+  difficulty: "easier" | "exam" | "harder" | null;
+  languageOptions: ("python" | "java" | "pseudocode")[];
+  why: "course" | "title" | "family" | "material";
 }
 
 /** How a timed piece went against its timer (studySession.markWorksheetAnswer `timing`). */
@@ -230,6 +252,8 @@ export interface StartCheckOptions {
   paperId: string | null;
   /** They answered the paper question for this course before ("Mix" counts). Older servers omit it. */
   paperChosen?: boolean;
+  /** A subject with programming: the coding questions (server src/lib/coding/preference.ts). Absent otherwise. */
+  coding?: CodingStartOptions;
 }
 
 export interface StartCheckAnswers {
@@ -238,6 +262,8 @@ export interface StartCheckAnswers {
   /** Sent when the paper choice was shown: an id, or null for "Mix". */
   paperId?: string | null;
   focusNote?: string;
+  /** Sent when the coding questions were shown; remembered for the subject. */
+  coding?: CodingAnswer;
 }
 
 export interface AddActivityInput {
@@ -440,8 +466,20 @@ export const studySessionApi = {
     earlier?: { partIndex: number; answer: string }[];
     /** Timed writing: how it went against the timer. */
     timing?: ApiWritingTiming;
+    /** Coding (Python): the student's code run in their browser against the question's tests. */
+    codeRun?: { results: { passed: boolean; got?: string; error?: string }[] };
   }) =>
     rpc<ApiPartMarking>("studySession.markWorksheetAnswer", "mutation", input),
+
+  /** A subject's coding choices: how much of a session is coding, the language, how hard. */
+  codingSettings: (workspaceId: string) => rpc<ApiCodingSettings>("studySession.codingSettings", "query", { workspaceId }),
+
+  setCodingPreference: (input: {
+    workspaceId: string;
+    proportion?: ApiCodingSettings["proportion"] & string;
+    language?: ApiCodingSettings["language"];
+    difficulty?: ApiCodingSettings["difficulty"];
+  }) => rpc<ApiCodingSettings>("studySession.setCodingPreference", "mutation", input),
 
   /** "Your writing": marked timed writing and long answers in a subject, newest first. */
   writtenPieces: (workspaceId: string) =>

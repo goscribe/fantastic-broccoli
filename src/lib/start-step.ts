@@ -14,7 +14,11 @@ import type { SessionDepth } from "../types";
  * - how confident they are, once per subject (the server says when), and
  *   never before a Quick 5 (ASK_QUICK5_CONFIDENCE);
  * - which paper they are preparing for, once per course, and only when the
- *   session will have written questions in a paper's style.
+ *   session will have written questions in a paper's style;
+ * - in a subject with programming (the server decides, from the course and
+ *   the student's materials), how much of the session should be coding, and
+ *   the language when the course allows several: once per subject, then
+ *   changed from the subject's settings. Never for other subjects.
  *
  * Nothing due: there is no screen, and the session starts at once. Skip (or
  * closing it): the session starts as it would have without the screen.
@@ -35,6 +39,32 @@ export interface StartOptions {
   paperId: string | null;
   /** The learner has answered the paper question for this course before. Older servers omit it. */
   paperChosen?: boolean;
+  /** Coding questions (server src/lib/coding/preference.ts). Absent for subjects with no programming, and from older servers. */
+  coding?: CodingStartOptions;
+}
+
+export const CODING_PROPORTIONS = ["none", "little", "half", "mostly"] as const;
+export type CodingProportion = (typeof CODING_PROPORTIONS)[number];
+export const CODING_DIFFICULTIES = ["easier", "exam", "harder"] as const;
+export type CodingDifficulty = (typeof CODING_DIFFICULTIES)[number];
+export type CodingLanguageChoice = "python" | "java" | "pseudocode";
+
+export interface CodingStartOptions {
+  askProportion: boolean;
+  askLanguage: boolean;
+  askDifficulty: boolean;
+  proportion: CodingProportion | null;
+  language: CodingLanguageChoice | null;
+  difficulty: CodingDifficulty | null;
+  languageOptions: CodingLanguageChoice[];
+  /** What decided the subject has programming: its course, its name, its family, or code in the materials. */
+  why: "course" | "title" | "family" | "material";
+}
+
+export interface CodingAnswer {
+  proportion?: CodingProportion;
+  language?: CodingLanguageChoice | null;
+  difficulty?: CodingDifficulty | null;
 }
 
 export interface StartStepAsks {
@@ -44,6 +74,8 @@ export interface StartStepAsks {
   confidence: boolean;
   /** "Which paper?": several papers, none chosen yet. Shown only for a full practice session. */
   paper: boolean;
+  /** "How much coding?" (and the language): a subject with programming, not answered yet. Full practice sessions only. */
+  coding: boolean;
 }
 
 /**
@@ -57,7 +89,8 @@ export function startStepAsks(input: { lengthDue: boolean; options: StartOptions
   const confidence = !!o?.askConfidence && (!input.quickStart || ASK_QUICK5_CONFIDENCE);
   // An older server does not say whether a paper was chosen: it is then asked only alongside the confidence.
   const paperOpen = !!o && o.papers.length > 1 && (o.paperChosen === false || (o.paperChosen === undefined && confidence));
-  return { length: input.lengthDue, confidence, paper: paperOpen };
+  const coding = !!o?.coding && (o.coding.askProportion || o.coding.askLanguage);
+  return { length: input.lengthDue, confidence, paper: paperOpen, coding };
 }
 
 /**
@@ -65,7 +98,7 @@ export function startStepAsks(input: { lengthDue: boolean; options: StartOptions
  * Quick 5: five multiple-choice questions are not written in a paper's style.
  */
 export function startStepShown(asks: StartStepAsks, quickStart: boolean): boolean {
-  return asks.length || asks.confidence || (asks.paper && !quickStart);
+  return asks.length || asks.confidence || ((asks.paper || asks.coding) && !quickStart);
 }
 
 /** What the session will be, from what is chosen on the screen so far. */
@@ -81,6 +114,14 @@ export function startKind(input: { mode: StartMode; quickStart: boolean; minutes
 
 /** The paper question is shown only where the answer is used: a full practice session. */
 export const paperAsked = (asks: StartStepAsks, kind: StartKind) => asks.paper && kind === "session";
+
+/** The coding questions too: a Quick 5 is five multiple-choice questions, a study session has none. */
+export const codingAsked = (asks: StartStepAsks, kind: StartKind) => asks.coding && kind === "session";
+
+/** The line under the coding choice: what it changes in this session. */
+export function codingEffectKey(proportion: CodingProportion): string {
+  return `coding.effect.${proportion}`;
+}
 
 /**
  * The i18n key of the line under the confidence slider: what this rating
@@ -104,12 +145,15 @@ export interface StartStepAnswer {
   confidence?: number;
   /** Set when the paper question was on screen: an id, or null for "Mix". */
   paperId?: string | null;
+  /** Set when the coding questions were on screen. */
+  coding?: CodingAnswer;
 }
 
 export interface StartAnswers {
   confidence?: number;
   confidenceTopicIds?: string[];
   paperId?: string | null;
+  coding?: CodingAnswer;
 }
 
 /** What the start call sends: the server's `startCheck` answers, or undefined when none were given. */
@@ -118,6 +162,7 @@ export function startCheckAnswers(answer: StartStepAnswer, options: StartOptions
     ...(typeof answer.confidence === "number" ? { confidence: answer.confidence } : {}),
     ...(typeof answer.confidence === "number" && options?.askTopicIds.length ? { confidenceTopicIds: options.askTopicIds } : {}),
     ...(answer.paperId !== undefined ? { paperId: answer.paperId } : {}),
+    ...(answer.coding && Object.keys(answer.coding).length && options?.coding ? { coding: answer.coding } : {}),
   };
   return Object.keys(out).length ? out : undefined;
 }

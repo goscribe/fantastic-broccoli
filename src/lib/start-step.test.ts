@@ -1,7 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
+  CODING_PROPORTIONS,
   applyStartAnswer,
+  codingAsked,
+  codingEffectKey,
   confidenceEffectKey,
   paperAsked,
   practiceStart,
@@ -20,7 +23,7 @@ const options = (over: Partial<StartOptions> = {}): StartOptions => ({ askConfid
 
 test("nothing due: no screen, the session starts at once", () => {
   const asks = startStepAsks({ lengthDue: false, options: options(), skipped: false, quickStart: false });
-  assert.deepEqual(asks, { length: false, confidence: false, paper: false });
+  assert.deepEqual(asks, { length: false, confidence: false, paper: false, coding: false });
   assert.equal(startStepShown(asks, false), false);
   // No server answer (offline, an older server) and no length to ask: no screen either.
   assert.equal(startStepShown(startStepAsks({ lengthDue: false, options: null, skipped: false, quickStart: true }), true), false);
@@ -43,7 +46,7 @@ test("a paper is asked once per course; one paper is no choice; Skip quiets both
   assert.equal(startStepAsks({ lengthDue: false, options: options({ papers: PAPERS, paperChosen: undefined }), skipped: false, quickStart: false }).paper, false);
   assert.equal(startStepAsks({ lengthDue: false, options: options({ papers: PAPERS, paperChosen: undefined, askConfidence: true }), skipped: false, quickStart: false }).paper, true);
   const skipped = startStepAsks({ lengthDue: true, options: options({ askConfidence: true, papers: PAPERS }), skipped: true, quickStart: false });
-  assert.deepEqual(skipped, { length: true, confidence: false, paper: false });
+  assert.deepEqual(skipped, { length: true, confidence: false, paper: false, coding: false });
 });
 
 test("what the session will be follows the choices on the screen", () => {
@@ -52,7 +55,7 @@ test("what the session will be follows the choices on the screen", () => {
   assert.equal(startKind({ mode: "practice", quickStart: true, minutes: 15 }), "session");
   assert.equal(startKind({ mode: "practice", quickStart: false }), "session");
   assert.equal(startKind({ mode: "study", quickStart: true, minutes: 5 }), "study");
-  const asks = { length: false, confidence: true, paper: true };
+  const asks = { length: false, confidence: true, paper: true, coding: false };
   assert.equal(paperAsked(asks, "session"), true);
   assert.equal(paperAsked(asks, "quick5"), false);
   assert.equal(paperAsked(asks, "study"), false);
@@ -126,4 +129,37 @@ test("a Quick 5 is never preceded by the confidence question: straight to its qu
   assert.equal(startStepShown(asks, true), false);
   // A full session still asks it when the server says it is due.
   assert.equal(startStepAsks({ lengthDue: false, options: options({ askConfidence: true }), skipped: false, quickStart: false }).confidence, true);
+});
+
+const CODING = { askProportion: true, askLanguage: false, askDifficulty: true, proportion: null, language: "java" as const, difficulty: null, languageOptions: ["java" as const], why: "course" as const };
+
+test("coding is asked in a subject with programming until answered, and never for a Quick 5 or a study session", () => {
+  const withCoding = options({ coding: CODING });
+  const asks = startStepAsks({ lengthDue: false, options: withCoding, skipped: false, quickStart: false });
+  assert.equal(asks.coding, true);
+  assert.equal(startStepShown(asks, false), true);
+  // A Quick 5 is five multiple-choice questions: coding alone does not open the screen.
+  assert.equal(startStepShown(startStepAsks({ lengthDue: false, options: withCoding, skipped: false, quickStart: true }), true), false);
+  assert.equal(codingAsked(asks, "session"), true);
+  assert.equal(codingAsked(asks, "quick5"), false);
+  assert.equal(codingAsked(asks, "study"), false);
+  // Answered (or a subject with no programming, or an older server): not asked.
+  assert.equal(startStepAsks({ lengthDue: false, options: options({ coding: { ...CODING, askProportion: false, askDifficulty: false, proportion: "half" } }), skipped: false, quickStart: false }).coding, false);
+  assert.equal(startStepAsks({ lengthDue: false, options: options(), skipped: false, quickStart: false }).coding, false);
+  // Skipped lately: quiet, like the other questions.
+  assert.equal(startStepAsks({ lengthDue: false, options: withCoding, skipped: true, quickStart: false }).coding, false);
+  // Wants coding but the language was never settled: asked again for the language.
+  assert.equal(startStepAsks({ lengthDue: false, options: options({ coding: { ...CODING, askProportion: false, askLanguage: true, proportion: "half" } }), skipped: false, quickStart: false }).coding, true);
+});
+
+test("the coding answers go to the server with the start, and only when the server asked", () => {
+  const coding = { proportion: "mostly" as const, language: "python" as const, difficulty: "harder" as const };
+  assert.deepEqual(startCheckAnswers({ mode: "practice", coding }, options({ coding: CODING })), { coding });
+  assert.equal(startCheckAnswers({ mode: "practice", coding }, options()), undefined);
+  const input = { depth: "moderate" as const, durationMinutes: 30, quickStart: false };
+  assert.deepEqual(applyStartAnswer(input, { mode: "practice", coding }, options({ coding: CODING })), { ...input, startCheck: { coding } });
+});
+
+test("each proportion has a line saying what it changes", () => {
+  assert.deepEqual(CODING_PROPORTIONS.map(codingEffectKey), ["coding.effect.none", "coding.effect.little", "coding.effect.half", "coding.effect.mostly"]);
 });
