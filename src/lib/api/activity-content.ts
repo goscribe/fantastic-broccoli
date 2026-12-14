@@ -1,5 +1,6 @@
 import { MAX_LIVE_VISUALS_PER_READING } from "../visual-sandbox";
 import { codeQuestion } from "../coding/code-question";
+import { lmcSpec } from "../coding/lmc";
 import type {
   ActivityContent,
   ActivityType,
@@ -285,12 +286,14 @@ function worksheetPart(raw: Raw): WorksheetPart {
   const table = type === "conjugation" ? conjugationTable(raw.table) : undefined;
   // A coding part the app cannot show (unknown kind, no code) stays a written question on its answer.
   const code = type === "code" ? codeQuestion(raw.code) : undefined;
+  const lmc = type === "lmc" ? lmcSpec(raw.lmc) : null;
   return {
     label: str(raw.label),
     prompt: str(raw.prompt ?? raw.question),
-    type: table ? "conjugation" : code ? "code" : type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
+    type: table ? "conjugation" : code ? "code" : lmc ? "lmc" : type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
     ...(table ? { table } : {}),
     ...(code ? { code } : {}),
+    ...(lmc ? { lmc } : {}),
     ...(arr(raw.alternatives).length ? { alternatives: arr(raw.alternatives).map(str).filter(Boolean) } : {}),
     ...(str(raw.commandTerm) ? { commandTerm: str(raw.commandTerm) } : {}),
     answer: typeof raw.answer === "string" ? raw.answer : undefined,
@@ -319,7 +322,7 @@ function normalizeWorksheet(raw: Raw): WorksheetContent {
     };
   });
   // Coding: only when every question can be shown as one (else the plain worksheet, code in the intro).
-  const coding = raw.format === "coding" && steps.length > 0 && steps.every((s) => s.parts.length > 0 && s.parts.every((p) => p.type === "code"));
+  const coding = raw.format === "coding" && steps.length > 0 && steps.every((s) => s.parts.length > 0 && s.parts.every((p) => p.type === "code" || p.type === "lmc"));
   return {
     type: "worksheet",
     ...(raw.format === "long_answer" || raw.format === "timed_writing" || raw.format === "conjugation"

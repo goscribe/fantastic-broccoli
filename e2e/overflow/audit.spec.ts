@@ -52,6 +52,8 @@ export const ROUTES: string[] = [
   "/design/coding?view=trace",
   "/design/coding?view=java",
   "/design/coding?view=ask",
+  "/design/coding?view=lmc",
+  "/design/coding?view=lmc&state=fail",
 ];
 
 export const VIEWPORTS = [

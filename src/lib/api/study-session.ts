@@ -74,8 +74,10 @@ export interface ApiPartMarking {
   note?: string;
   /** Coding parts: how it was marked, and per test, output line or trace cell. */
   code?: {
-    gradedBy: "tests" | "reasoning" | "exact";
+    gradedBy: "tests" | "reasoning" | "exact" | "simulator";
     tests?: { passed: boolean }[];
+    /** LMC: each check run in the simulator. */
+    checks?: { passed: boolean; got: number[]; error?: string }[];
     lines?: boolean[];
     expectedOutput?: string;
     cells?: ("right" | "wrong" | "empty")[][];

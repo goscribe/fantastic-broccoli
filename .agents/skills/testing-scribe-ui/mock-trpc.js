@@ -396,17 +396,29 @@ const JAVA_STEPS = [
     tests: [{ call: "sumDigits(123)", expected: "6" }, { call: "sumDigits(0)", expected: "0" }, { call: "sumDigits(9045)", expected: "18" }],
     explanation: "n % 10 is the last digit and n / 10 drops it; repeat until n is 0." }, 3),
 ];
+// ses-code-lmc: a Little Man Computer exercise (a JSON spec; the app runs the program in its simulator).
+const LMC_SPEC = {
+  task: "Input two numbers and output the larger one.",
+  starter: "        INP\n        STA A\n        INP\n        STA B\n// compare A and B, then OUT the larger\n        HLT\nA       DAT\nB       DAT\n",
+  solution: "        INP\n        STA A\n        INP\n        STA B\n        SUB A\n        BRP BBIG\n        LDA A\n        OUT\n        HLT\nBBIG    LDA B\n        OUT\n        HLT\nA       DAT\nB       DAT\n",
+  checks: [{ inputs: [3, 8], outputs: [8] }, { inputs: [9, 2], outputs: [9] }, { inputs: [5, 5], outputs: [5] }],
+  hints: ["B − A is zero or positive exactly when B is the larger (or they are equal).", "SUB A, then BRP jumps when the result is not negative."],
+  explanation: "Work out B − A. BRP branches when it is zero or positive, so B is output; otherwise the NEG flag is set, there is no branch, and A is output.",
+  maxInstructions: 1000,
+};
+const LMC_STEPS = [{ title: "The larger of two numbers", parts: [{ label: "a", type: "lmc", prompt: "Write an LMC program that inputs two numbers and outputs the larger one.", marks: 3, lmc: LMC_SPEC }] }];
 const codingSession = (id) => {
   const java = id === "ses-code-java";
+  const lmc = id === "ses-code-lmc";
   const at = "2026-02-16T10:00:00.000Z";
   return {
     __superjson: {
       json: {
-        id, workspaceId: "ws-1", userId: "u1", title: java ? "Loops and methods" : "Loops and functions", description: null, depth: "MODERATE", durationMinutes: 20,
+        id, workspaceId: "ws-1", userId: "u1", title: lmc ? "The fetch-decode-execute cycle" : java ? "Loops and methods" : "Loops and functions", description: null, depth: "MODERATE", durationMinutes: 20,
         status: "ACTIVE", progress: 0, generating: false, examBoard: null, syllabus: null, topics: null, startDate: at, endDate: null, createdAt: at, updatedAt: at,
         activities: [{
-          id: `${id}-act-0`, sessionId: id, type: "WORKSHEET", title: java ? "Code: methods" : "Code: loops and lists", description: null,
-          content: { type: "worksheet", format: "coding", language: java ? "java" : "python", steps: java ? JAVA_STEPS : CODING_STEPS },
+          id: `${id}-act-0`, sessionId: id, type: "WORKSHEET", title: lmc ? "Little Man Computer" : java ? "Code: methods" : "Code: loops and lists", description: null,
+          content: { type: "worksheet", format: "coding", language: lmc ? "pseudocode" : java ? "java" : "python", steps: lmc ? LMC_STEPS : java ? JAVA_STEPS : CODING_STEPS },
           order: 0, status: "PENDING", estimatedMinutes: 15, timeSpentSeconds: null, meta: null, highlights: [], createdAt: at, updatedAt: at,
         }],
         comments: [],
@@ -418,6 +430,15 @@ const codingSession = (id) => {
 const normOut = (t) => String(t || "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/\s+$/, "")).join("\n").replace(/\n+$/, "");
 const normCell = (v) => { let t = String(v || "").trim(); if (t.length >= 2 && t[0] === t[t.length - 1] && `"'`.includes(t[0])) t = t.slice(1, -1); const l = t.toLowerCase(); if (l === "true" || l === "false") return l; if (["-", "—", "none", "null"].includes(l)) return ""; return t.replace(/ /g, ""); };
 function markCoding(input) {
+  if (String(input.activityId).startsWith("ses-code-lmc")) {
+    // The real server runs the program (src/lib/lmc/lmc.ts); the mock knows the one wrong answer the shots use.
+    const ok = /\bBRP\b/i.test(input.answer) && /\bOUT\b/i.test(input.answer);
+    const checks = LMC_SPEC.checks.map((c, i) => ({ passed: ok || i > 0, got: ok || i > 0 ? c.outputs : [3] }));
+    const achievedPoints = checks.filter((c) => c.passed).length;
+    const points = LMC_SPEC.checks.map((c, i) => ({ requirements: `With inputs ${c.inputs.join(", ")} the program outputs ${c.outputs.join(", ")}`, point: 1, achievedPoints: checks[i].passed ? 1 : 0, feedback: "" }));
+    const summary = ok ? `All 3 checks pass. ${LMC_SPEC.explanation}` : "With 3 then 8, B − A is 5: positive, not zero, so BRZ does not branch and your program outputs A (3). BRZ only catches equal numbers; BRP branches whenever B − A is zero or positive.";
+    return { marking: { points, totalPoints: 3, summary }, achievedPoints, totalPoints: 3, correct: ok, summary, explanation: LMC_SPEC.explanation, code: { gradedBy: "simulator", checks } };
+  }
   const steps = String(input.activityId).startsWith("ses-code-java") ? JAVA_STEPS : CODING_STEPS;
   const code = steps[input.stepIndex] && steps[input.stepIndex].parts[0].code;
   if (!code) return null;
@@ -674,7 +695,7 @@ function handleProc(path, input) {
     }
     case "studySession.get": {
       const id = (input && input.id) || "ses-1";
-      if (id === "ses-code" || id === "ses-code-java") return codingSession(id);
+      if (id === "ses-code" || id === "ses-code-java" || id === "ses-code-lmc") return codingSession(id);
       if (createdSessions[id]) return sessionEnvelope(createdSessions[id]);
       if (id === "ses-q1" || id === "ses-q1-wait" || id === "ses-bank") return sessionEnvelope(q1Session(id));
       const act = (n, title, text) => ({
