@@ -80,7 +80,7 @@ export function CodeEditor({
   return (
     <div className={cn("overflow-hidden rounded-[16px] border-2 border-border bg-zinc-50 focus-within:border-foreground dark:bg-zinc-950", disabled && "opacity-80")} data-code-editor>
       <div className="flex max-h-[60vh] overflow-auto">
-        <div aria-hidden className="sticky left-0 z-[1] select-none border-r border-border bg-muted/70 py-3 pl-2 pr-2 text-right font-mono text-[14px] leading-[1.6] text-faint tabular-nums sm:text-[15px]">
+        <div aria-hidden className="sticky left-0 z-[1] select-none border-r border-border bg-muted/70 py-3 pl-2 pr-2 text-right font-mono text-[16px] leading-[1.6] text-faint tabular-nums sm:text-[15px]">
           {Array.from({ length: lines }, (_, i) => (
             <div key={i}>{i + 1}</div>
           ))}
@@ -99,7 +99,7 @@ export function CodeEditor({
           autoCorrect="off"
           autoComplete="off"
           data-gramm="false"
-          className="block min-w-0 flex-1 resize-none overflow-hidden whitespace-pre bg-transparent px-3 py-3 font-mono text-[14px] leading-[1.6] text-foreground outline-none [tab-size:4] sm:text-[15px]"
+          className="block min-w-0 flex-1 resize-none overflow-hidden whitespace-pre bg-transparent px-3 py-3 font-mono text-[16px] leading-[1.6] text-foreground outline-none [tab-size:4] sm:text-[15px]"
           style={{ minWidth: `${Math.max(...value.split("\n").map((l) => l.length), 20) + 2}ch` }}
         />
       </div>
