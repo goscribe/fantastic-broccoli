@@ -155,11 +155,15 @@ export function RevenueSection({ days }: { days: MetricDays }) {
         <>
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <MetricTile label="Cash collected" value={data.payments.cashCents.current} previous={data.payments.cashCents.previous} change={data.payments.cashCents.change} unit="cents" definition={`Paid invoices above $0 in the period (${data.payments.count.current ?? 0} payments). Accounts deleted since still count.`} />
-            <MetricTile label="MRR now" value={data.subscribersNow.mrr} unit="usd" definition="Monthly value of active and past-due paid subscriptions today (yearly plans ÷ 12). A snapshot: no history is stored." />
+            <MetricTile label="MRR now" value={data.subscribersNow.mrr} unit="usd" definition="Monthly value of paying subscriptions today: status active, period not ended, not a grant (yearly plans ÷ 12). A snapshot: no history is stored." />
             <MetricTile
               label="Paying subscribers now"
               value={data.subscribersNow.paying}
-              definition={`Active or past-due paid subscriptions today; ${data.subscribersNow.trialing} more on a trial. Click for the users.`}
+              definition={`Status active with a period that has not ended, not a complimentary grant; ${data.subscribersNow.trialing} more on a trial${
+                data.subscribersNow.stale !== undefined
+                  ? `, ${data.subscribersNow.comp ?? 0} on a grant and ${data.subscribersNow.stale} stale (still marked active, period ended) left out`
+                  : ""
+              }. Click for the users.`}
               onOpen={() => users.open({ list: "paying", key: "all", title: "Paying subscribers" })}
             />
             <MetricTile label="Checkout → subscribed" value={data.conversion.subscribedRate.current} previous={data.conversion.subscribedRate.previous} change={data.conversion.subscribedRate.change} unit="percent" definition={`Of ${data.conversion.current.starters} users who tried checkout, share who started a trial or paid plan within 7 days (${formatMetric(data.conversion.paidRate.current, "percent")} paid).`} />
@@ -252,6 +256,41 @@ export function RevenueSection({ days }: { days: MetricDays }) {
                   )}
                 </tbody>
               </table>
+            </Card>
+            <Card title="Subscribers by plan now" note="paying · trial · comp · stale">
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="border-b border-border">
+                    <th className={TH}>Plan</th>
+                    <th className={`${TH} text-right`}>Paying</th>
+                    <th className={`${TH} text-right`}>Trial</th>
+                    <th className={`${TH} text-right`}>Comp</th>
+                    <th className={`${TH} text-right`}>Stale</th>
+                    <th className={`${TH} text-right`}>MRR</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-border">
+                  {data.subscribersNow.byPlan.length === 0 ? (
+                    <tr>
+                      <td colSpan={6} className="px-3 py-6 text-center text-muted-foreground">No subscriptions.</td>
+                    </tr>
+                  ) : (
+                    data.subscribersNow.byPlan.map((p) => (
+                      <tr key={p.plan}>
+                        <td className={TD}>{p.plan}</td>
+                        <td className={`${TD} text-right font-medium`}>{p.paying}</td>
+                        <td className={`${TD} text-right text-muted-foreground`}>{p.trialing}</td>
+                        <td className={`${TD} text-right text-muted-foreground`}>{p.comp ?? 0}</td>
+                        <td className={`${TD} text-right ${p.stale ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground"}`}>{p.stale ?? 0}</td>
+                        <td className={`${TD} text-right`}>{formatMetric(p.mrr, "usd")}</td>
+                      </tr>
+                    ))
+                  )}
+                </tbody>
+              </table>
+              <p className="border-t border-border px-3 py-2 text-[11px] text-muted-foreground">
+                Stale: still marked active but the period has ended, so nobody is paying (e.g. Stripe subscriptions left over from before Airwallex). Never in paying or MRR.
+              </p>
             </Card>
             <Card title="Free access outstanding" note="active today · granted this period">
               <table className="w-full text-sm">

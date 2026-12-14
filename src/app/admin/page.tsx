@@ -122,8 +122,13 @@ export default function AdminOverviewPage() {
           loading={isLoading}
         />
         <StatCard
-          label="Active subscriptions"
+          label="Paying subscriptions"
           value={(stats?.totalSubscriptions ?? 0).toLocaleString()}
+          hint={
+            stats?.staleSubscriptions !== undefined
+              ? `${stats.staleSubscriptions} stale (period ended) · ${stats.compSubscriptions ?? 0} comp, not counted`
+              : undefined
+          }
           loading={isLoading}
         />
         <StatCard

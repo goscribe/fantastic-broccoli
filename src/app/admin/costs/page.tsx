@@ -96,7 +96,9 @@ export default function AdminCostsPage() {
         <StatCard
           label="MRR"
           value={usd(data?.revenue.mrrUsd ?? 0)}
-          hint={`${data?.revenue.activePaidSubs ?? 0} active paid subs`}
+          hint={`${data?.revenue.activePaidSubs ?? 0} paying subs${
+            data?.revenue.staleSubs ? ` · ${data.revenue.staleSubs} stale left out` : ""
+          }${data?.revenue.compSubs ? ` · ${data.revenue.compSubs} comp` : ""}`}
           loading={isLoading}
         />
         <StatCard
@@ -268,25 +270,60 @@ export default function AdminCostsPage() {
       </section>
 
       <section className="mt-10">
-        <h2 className="mb-3 text-lg font-semibold">Plans</h2>
+        <h2 className="mb-1 text-lg font-semibold">Plans</h2>
+        <p className="mb-4 text-[12px] text-muted-foreground">
+          Paying: status active, period not ended, not a complimentary grant;
+          only these make MRR. Comp: free grants (admin, referral, apology).
+          Stale: still marked active but the period has ended, so nobody is
+          paying (e.g. Stripe subscriptions left over from before Airwallex).
+          Lifetime: every real subscription that got past checkout.
+        </p>
         <Table
-          headers={["Plan", "Price", "Tokens/mo", "Active subs", "Total subs"]}
+          headers={[
+            "Plan",
+            "Price",
+            "Tokens/mo",
+            "Paying",
+            "Trialing",
+            "Comp",
+            "Stale",
+            "MRR",
+            "Lifetime",
+          ]}
         >
           {isLoading ? (
-            <TableSkeletonRows cols={5} rows={3} />
+            <TableSkeletonRows cols={9} rows={3} />
           ) : !data?.revenue.plans.length ? (
-            <EmptyRow colSpan={5}>No plans configured.</EmptyRow>
+            <EmptyRow colSpan={9}>No plans configured.</EmptyRow>
           ) : (
             data.revenue.plans.map((plan) => (
               <tr key={plan.name} className="hover:bg-muted/40">
                 <Td>
                   <span className="font-medium">{plan.name}</span>
                 </Td>
-                <Td className="tabular-nums">{usd(plan.priceUsd)}</Td>
+                <Td className="tabular-nums">
+                  {usd(plan.priceUsd)}
+                  {perInterval(plan.interval ?? null)}
+                </Td>
                 <Td className="tabular-nums">
                   {plan.monthlyTokens.toLocaleString()}
                 </Td>
-                <Td className="tabular-nums">{plan.activeSubs}</Td>
+                <Td className="tabular-nums font-medium">{plan.activeSubs}</Td>
+                <Td className="tabular-nums text-muted-foreground">
+                  {plan.trialingSubs ?? 0}
+                </Td>
+                <Td className="tabular-nums text-muted-foreground">
+                  {plan.compSubs ?? 0}
+                </Td>
+                <Td
+                  className={cn(
+                    "tabular-nums",
+                    plan.staleSubs ? "text-amber-700 dark:text-amber-400" : "text-muted-foreground",
+                  )}
+                >
+                  {plan.staleSubs ?? 0}
+                </Td>
+                <Td className="tabular-nums">{usd(plan.mrrUsd ?? 0)}</Td>
                 <Td className="tabular-nums text-muted-foreground">
                   {plan.totalSubs}
                 </Td>
