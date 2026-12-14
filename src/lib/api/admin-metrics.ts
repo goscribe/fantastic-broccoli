@@ -110,7 +110,17 @@ export interface RevenueMetrics extends WindowOut {
   };
   newSubscriptions: { total: Compared; byPlanProvider: PlanProvider[] };
   payments: { count: Compared; cashCents: Compared; byPlanProvider: Array<PlanProvider & { payments: number }> };
-  subscribersNow: { paying: number; trialing: number; mrr: number; byPlan: Array<{ plan: string; paying: number; trialing: number; mrr: number }> };
+  /** `comp` and `stale` are absent on servers older than the stale-subscription fix. */
+  subscribersNow: {
+    paying: number;
+    trialing: number;
+    /** Complimentary grants with a live period: access, no revenue. */
+    comp?: number;
+    /** Marked active but the period has ended: nobody pays for these. */
+    stale?: number;
+    mrr: number;
+    byPlan: Array<{ plan: string; paying: number; trialing: number; comp?: number; stale?: number; mrr: number }>;
+  };
   cancellations: { total: Compared; afterPaying: Compared; duringTrial: Compared; churnRate: Compared };
   complimentary: Array<{ kind: string; label: string; outstanding: number; grantedCurrent: number; grantedPrevious: number }>;
   courseworkCredits: { grantedAllTime: number; usedAllTime: number; outstanding: number; granted: Compared; used: Compared };

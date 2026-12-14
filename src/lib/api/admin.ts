@@ -104,7 +104,12 @@ export interface RevokeResult {
 export interface SystemStats {
   totalUsers: number;
   totalWorkspaces: number;
+  /** Paying subscribers now: status active, period not ended, not a complimentary grant. */
   totalSubscriptions: number;
+  /** Marked active but the period has ended: nobody pays for these (absent on older servers). */
+  staleSubscriptions?: number;
+  /** Complimentary grants with a live period (absent on older servers). */
+  compSubscriptions?: number;
   revenue: number;
   subscriptionRevenue: number;
   topupRevenue: number;
@@ -188,15 +193,29 @@ export interface CostAnalytics {
   /** Cost figures are per-operation estimates, not measured provider usage. */
   estimated: boolean;
   revenue: {
+    /** Monthly value of paying recurring subscriptions (active, period not ended, not a grant). */
     mrrUsd: number;
     activePaidSubs: number;
+    /** The fields below are absent on servers older than the stale-subscription fix. */
+    trialingSubs?: number;
+    /** Complimentary grants with a live period: access, no revenue. */
+    compSubs?: number;
+    /** Marked active but the period has ended: nobody pays for these. */
+    staleSubs?: number;
     collectedUsd: number;
     topupCollectedUsd: number;
     plans: Array<{
       name: string;
       priceUsd: number;
+      interval?: string | null;
       monthlyTokens: number;
+      /** Paying now: status active, period not ended, not a grant. */
       activeSubs: number;
+      trialingSubs?: number;
+      compSubs?: number;
+      staleSubs?: number;
+      mrrUsd?: number;
+      /** Lifetime: every non-complimentary subscription that got past checkout. */
       totalSubs: number;
     }>;
   };
@@ -237,6 +256,8 @@ export interface ProjectedIncome {
   asOf: string;
   mrrUsd: number;
   activePaidSubs: number;
+  /** Marked active but the period has ended: not run-rate (absent on older servers). */
+  staleSubs?: number;
   trials: {
     open: number;
     cancelling: number;
