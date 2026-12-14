@@ -54,6 +54,7 @@ import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/practice-paper";
 import "@/lib/i18n/language";
 import { SubjectWriting } from "@/components/learn/subject-writing";
+import { SubjectCoding } from "@/components/learn/subject-coding";
 
 /** How long the subject page's "next thing" waits for today's exam plan before deciding without it. */
 const PLAN_WAIT_MS = 1200;
@@ -618,6 +619,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
         <SubjectProgress key={`progress-${workspaceId}`} workspaceId={workspaceId} />
         <SpeakingHistory key={`speaking-${workspaceId}`} workspaceId={workspaceId} />
         <SubjectWriting key={`writing-${workspaceId}`} workspaceId={workspaceId} />
+        <SubjectCoding key={`coding-${workspaceId}`} workspaceId={workspaceId} />
 
         <SessionList
           sessions={[...sessions].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime())}

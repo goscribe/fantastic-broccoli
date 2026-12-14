@@ -94,6 +94,8 @@ export async function markWorksheetAnswer(input: {
   earlier?: { partIndex: number; answer: string }[];
   /** Timed writing: how it went against the timer (kept with the piece). */
   timing?: ApiWritingTiming;
+  /** Coding (Python): which tests passed when the code ran in the browser. */
+  codeRun?: { results: { passed: boolean; got?: string; error?: string }[] };
 }): Promise<PartMarking> {
   const result = await studySessionApi.markWorksheetAnswer(input);
   const summary = result.summary ?? result.marking.summary;
@@ -107,6 +109,7 @@ export async function markWorksheetAnswer(input: {
     ...(result.corrections?.length ? { corrections: result.corrections } : {}),
     ...(result.cells?.length ? { cells: result.cells } : {}),
     ...(result.note ? { note: result.note } : {}),
+    ...(result.code ? { code: result.code } : {}),
   };
 }
 

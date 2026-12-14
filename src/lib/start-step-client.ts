@@ -34,6 +34,8 @@ export interface StartStepRequest {
   initialMinutes: number;
   papers: StartOptions["papers"];
   paperId: string | null;
+  /** The coding questions' options (asks.coding). */
+  coding?: StartOptions["coding"];
   resolve: (answer: StartStepAnswer | null) => void;
 }
 
@@ -117,13 +119,14 @@ async function ask(input: {
       initialMinutes: initialStudyMinutes(input.durationMinutes),
       papers: options?.papers ?? [],
       paperId: options?.paperId ?? null,
+      ...(options?.coding ? { coding: options.coding } : {}),
       resolve,
     };
     notify();
   });
   // What the server said is out of date either way: answered, or to be asked again after the quiet week.
   optionsCache.delete(input.cacheKey);
-  const skipped = !answer && (asks.confidence || asks.paper);
+  const skipped = !answer && (asks.confidence || asks.paper || asks.coding);
   if (skipped) rememberSkip(input.skipKey);
   await settleWithin(early);
   return { answer, options, skipped };

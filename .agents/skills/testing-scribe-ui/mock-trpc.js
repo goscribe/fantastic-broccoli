@@ -351,6 +351,105 @@ function planPreviewFixture(input) {
   };
 }
 // One public course for /notes/ib-biology/... (server public-notes.service.ts shapes).
+
+// ---- Coding practice (CODING=1): the start step's coding question, coding sessions, marking ----
+const codingOptions = () => ({
+  askProportion: true, askLanguage: process.env.CODING_LANG === "1", askDifficulty: true,
+  proportion: null, language: process.env.CODING_LANG === "1" ? null : "python", difficulty: null,
+  languageOptions: process.env.CODING_LANG === "1" ? ["python", "java", "pseudocode"] : ["python"], why: "course",
+});
+const codeStep = (title, prompt, code, marks) => ({ title, intro: "```\n" + code.code + "```", parts: [{ label: "a", type: "code", prompt, marks, code, answer: code.solution || code.expectedOutput || "", ...(code.hint ? { hint: code.hint } : {}) }] });
+const CODING_STEPS = [
+  codeStep("Count the even numbers", "Write `count_evens(nums)` so it returns how many numbers in the list `nums` are even.", {
+    kind: "write", language: "python", runnable: true, entry: "count_evens",
+    code: "def count_evens(nums):\n    # return how many numbers in nums are even\n    pass\n",
+    solution: "def count_evens(nums):\n    count = 0\n    for n in nums:\n        if n % 2 == 0:\n            count += 1\n    return count\n",
+    tests: [{ call: "count_evens([1, 2, 3, 4])", expected: "2" }, { call: "count_evens([])", expected: "0" }, { call: "count_evens([-2, 7, 0])", expected: "2" }],
+    explanation: "Go through the list once and add one to a counter each time n % 2 == 0.", hint: "Start a counter at 0 and loop over nums." }, 3),
+  codeStep("A running total", "Write exactly what this program prints.", {
+    kind: "predict", language: "python", runnable: false, solution: "",
+    code: 'total = 0\nfor i in range(1, 4):\n    total += i * 2\n    print(i, total)\nprint("done")\n',
+    expectedOutput: "1 2\n2 6\n3 12\ndone", explanation: "range(1, 4) gives 1, 2, 3; total grows by 2, 4, then 6." }, 2),
+  codeStep("The average is off", "`average([4, 6])` should be `5.0`, but this gives `4.0`. Find the bug and fix it.", {
+    kind: "fix", language: "python", runnable: true, entry: "average",
+    code: "def average(marks):\n    total = 0\n    for m in marks:\n        total += m\n    return total / len(marks) - 1\n",
+    solution: "def average(marks):\n    total = 0\n    for m in marks:\n        total += m\n    return total / len(marks)\n",
+    tests: [{ call: "average([4, 6])", expected: "5.0" }, { call: "average([10])", expected: "10.0" }],
+    explanation: "The last line subtracted 1 from the mean." }, 2),
+  codeStep("The largest number", "Fill in the gap so `largest(nums)` returns the biggest number in the list.", {
+    kind: "complete", language: "python", runnable: true, entry: "largest",
+    code: "def largest(nums):\n    best = nums[0]\n    for n in nums:\n        if ____:\n            best = n\n    return best\n",
+    solution: "def largest(nums):\n    best = nums[0]\n    for n in nums:\n        if n > best:\n            best = n\n    return best\n",
+    tests: [{ call: "largest([3, 9, 2])", expected: "9" }, { call: "largest([-5, -1, -7])", expected: "-1" }],
+    explanation: "best only changes when n is bigger than the best so far: n > best." }, 2),
+  codeStep("Trace the loop", "Complete the trace table for this program.", {
+    kind: "trace", language: "python", runnable: false, solution: "",
+    code: "x = 3\ny = 1\nwhile x > 0:\n    y = y * x\n    x = x - 1\nprint(y)\n",
+    trace: { columns: ["x", "y", "output"], rows: [["3", "1", ""], ["2", "3", ""], ["1", "6", ""], ["0", "6", "6"]] },
+    explanation: "Each pass multiplies y by x, then takes one off x: y is 3, 6, then 6." }, 3),
+];
+const JAVA_STEPS = [
+  codeStep("Sum of the digits", "Write the method `sumDigits(int n)` so it returns the sum of the digits of `n`.", {
+    kind: "write", language: "java", runnable: false, entry: "sumDigits",
+    code: "public static int sumDigits(int n) {\n    // return the sum of the digits of n (n >= 0)\n}\n",
+    solution: "public static int sumDigits(int n) {\n    int sum = 0;\n    while (n > 0) {\n        sum += n % 10;\n        n /= 10;\n    }\n    return sum;\n}\n",
+    tests: [{ call: "sumDigits(123)", expected: "6" }, { call: "sumDigits(0)", expected: "0" }, { call: "sumDigits(9045)", expected: "18" }],
+    explanation: "n % 10 is the last digit and n / 10 drops it; repeat until n is 0." }, 3),
+];
+const codingSession = (id) => {
+  const java = id === "ses-code-java";
+  const at = "2026-02-16T10:00:00.000Z";
+  return {
+    __superjson: {
+      json: {
+        id, workspaceId: "ws-1", userId: "u1", title: java ? "Loops and methods" : "Loops and functions", description: null, depth: "MODERATE", durationMinutes: 20,
+        status: "ACTIVE", progress: 0, generating: false, examBoard: null, syllabus: null, topics: null, startDate: at, endDate: null, createdAt: at, updatedAt: at,
+        activities: [{
+          id: `${id}-act-0`, sessionId: id, type: "WORKSHEET", title: java ? "Code: methods" : "Code: loops and lists", description: null,
+          content: { type: "worksheet", format: "coding", language: java ? "java" : "python", steps: java ? JAVA_STEPS : CODING_STEPS },
+          order: 0, status: "PENDING", estimatedMinutes: 15, timeSpentSeconds: null, meta: null, highlights: [], createdAt: at, updatedAt: at,
+        }],
+        comments: [],
+      },
+      meta: { values: { startDate: ["Date"], createdAt: ["Date"], updatedAt: ["Date"] } },
+    },
+  };
+};
+const normOut = (t) => String(t || "").replace(/\r\n?/g, "\n").split("\n").map((l) => l.replace(/\s+$/, "")).join("\n").replace(/\n+$/, "");
+const normCell = (v) => { let t = String(v || "").trim(); if (t.length >= 2 && t[0] === t[t.length - 1] && `"'`.includes(t[0])) t = t.slice(1, -1); const l = t.toLowerCase(); if (l === "true" || l === "false") return l; if (["-", "—", "none", "null"].includes(l)) return ""; return t.replace(/ /g, ""); };
+function markCoding(input) {
+  const steps = String(input.activityId).startsWith("ses-code-java") ? JAVA_STEPS : CODING_STEPS;
+  const code = steps[input.stepIndex] && steps[input.stepIndex].parts[0].code;
+  if (!code) return null;
+  const done = (points, summary, extra) => {
+    const achievedPoints = points.reduce((s, p) => s + p.achievedPoints, 0);
+    const totalPoints = points.reduce((s, p) => s + p.point, 0);
+    return { marking: { points, totalPoints, ...(summary ? { summary } : {}) }, achievedPoints, totalPoints, correct: achievedPoints >= totalPoints, ...(summary ? { summary } : {}), explanation: code.explanation, ...extra };
+  };
+  if (code.kind === "predict") {
+    const want = normOut(code.expectedOutput).split("\n"); const got = normOut(input.answer).split("\n");
+    const lines = want.map((w, i) => (got[i] || "").trim() === w.trim()); const ok = lines.every(Boolean) && got.length === want.length;
+    return done([{ requirements: "Output", point: 2, achievedPoints: ok ? 2 : 0, feedback: ok ? code.explanation : "You added i each time instead of i * 2, so your totals stopped at 6. The real totals are 2, 6 and 12." }], "", { code: { gradedBy: "exact", lines, expectedOutput: code.expectedOutput } });
+  }
+  if (code.kind === "trace") {
+    let rows = []; try { rows = JSON.parse(input.answer).rows || []; } catch {}
+    const cells = code.trace.rows.map((row, r) => code.trace.columns.map((_, c) => { const w = normCell(row[c]); const h = normCell((rows[r] || [])[c]); return !w ? (h ? "wrong" : "empty") : h === w ? "right" : "wrong"; }));
+    const cols = code.trace.columns.map((_, c) => cells.every((row) => row[c] !== "wrong"));
+    const ok = cols.every(Boolean);
+    return done(code.trace.columns.map((c, i) => ({ requirements: `Column ${c}`, point: 1, achievedPoints: cols[i] ? 1 : 0, feedback: "" })), ok ? code.explanation : "The third pass goes wrong: y is 3 and x is 2, so y becomes 3 × 2 = 6. Multiply, don't add.", { code: { gradedBy: "exact", cells } });
+  }
+  if (input.codeRun && Array.isArray(input.codeRun.results) && input.codeRun.results.length === code.tests.length) {
+    const r = input.codeRun.results; const all = r.every((x) => x.passed);
+    const failed = r.map((x, i) => (x.passed ? null : `Test ${i + 1} (${code.tests[i].call}) ${x.error ? `stopped with ${x.error}` : `gave ${x.got}, not ${code.tests[i].expected}`}.`)).filter(Boolean);
+    const summary = all ? `All tests pass. ${code.explanation}` : `${failed.join(" ")} ${code.kind === "write" ? "Check the condition in your if: n % 2 == 0 is true for even numbers, including 0 and negatives." : code.explanation}`;
+    return done(code.tests.map((t, i) => ({ requirements: `${t.call} gives ${t.expected}`, point: 1, achievedPoints: r[i].passed ? 1 : 0, feedback: "" })), summary, { code: { gradedBy: "tests", tests: r.map((x) => ({ passed: !!x.passed })) } });
+  }
+  // Java: reasoned (the mock looks for the reference loop condition).
+  const ok = /while\s*\(\s*n\s*>\s*0\s*\)/.test(input.answer) && /%\s*10/.test(input.answer);
+  return done(code.tests.map((t, i) => ({ requirements: `${t.call} gives ${t.expected}`, point: 1, achievedPoints: ok || i === 1 ? 1 : 0, feedback: "" })), ok ? `Each test works through correctly. ${code.explanation}` : "With while (n > 10) the loop stops while n is still one digit, so that digit is never added: sumDigits(123) gives 5 and sumDigits(9045) gives 9. Use while (n > 0).", { code: { gradedBy: "reasoning" } });
+}
+const codingPrefs = {};
+
 const notesCourse = {
   id: "ib-biology", title: "IB Biology", board: "IB", boardName: "IB Diploma", subject: "Biology", qualification: "IB Diploma",
   levels: ["SL", "HL"], unitLabel: "Theme", sourceNote: "Written against the IB Biology guide (first assessment 2025).", checkedLabel: true,
@@ -559,8 +658,23 @@ function handleProc(path, input) {
       createdSessions[id] = session;
       return sessionEnvelope(session);
     }
+    case "studySession.startCheck":
+    case "course.startCheck":
+      if (process.env.CODING !== "1") return null;
+      return { askConfidence: false, askTopicIds: [], papers: [], paperId: null, paperChosen: true, ...(codingPrefs.proportion ? {} : { coding: codingOptions() }) };
+    case "studySession.codingSettings":
+      if (process.env.CODING !== "1") return { relevant: false, proportion: null, language: null, difficulty: null, languageOptions: [], why: "title" };
+      return { relevant: true, proportion: codingPrefs.proportion || null, language: codingPrefs.language || "python", difficulty: codingPrefs.difficulty || null, languageOptions: ["python", "java", "pseudocode"], why: "course" };
+    case "studySession.setCodingPreference":
+      Object.assign(codingPrefs, Object.fromEntries(Object.entries(input || {}).filter(([k, v]) => k !== "workspaceId" && v != null)));
+      return { relevant: true, proportion: codingPrefs.proportion || "none", language: codingPrefs.language || "python", difficulty: codingPrefs.difficulty || null, languageOptions: ["python", "java", "pseudocode"], why: "course" };
+    case "studySession.markWorksheetAnswer": {
+      if (input && String(input.activityId).startsWith("ses-code")) return markCoding(input);
+      return null;
+    }
     case "studySession.get": {
       const id = (input && input.id) || "ses-1";
+      if (id === "ses-code" || id === "ses-code-java") return codingSession(id);
       if (createdSessions[id]) return sessionEnvelope(createdSessions[id]);
       if (id === "ses-q1" || id === "ses-q1-wait" || id === "ses-bank") return sessionEnvelope(q1Session(id));
       const act = (n, title, text) => ({
