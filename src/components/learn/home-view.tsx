@@ -51,9 +51,9 @@ export function useGreeting(): string {
 }
 
 /**
- * The signed-in home, top to bottom: the greeting, a slim band of scene and
- * hanging under it the cat's strip with today's one action (at the top at
- * every width); then the week's plan, the subjects and the
+ * The signed-in home, top to bottom: the greeting, the card whose picture
+ * carries today's one action (at the top at every width); then the week's
+ * plan, the subjects and the
  * courses as quiet content on the white page; beside them the rail (the
  * streak and its week, the cat and its points, a quiet way into flashcards).
  * On phones the streak card and the flashcards / cat tiles sit in the column
@@ -61,7 +61,7 @@ export function useGreeting(): string {
  * anywhere on home.
  *
  * A student who has not finished anything yet sees their subject right under
- * the strip; the week to plan and the empty streak come after it, so nothing
+ * the card; the week to plan and the empty streak come after it, so nothing
  * with a zero on it stands between them and the first question.
  *
  * The action, the subject tiles and the due counts come from one
@@ -209,7 +209,7 @@ function HomeCatCard() {
   );
 }
 
-/** The summary failed: the cat's strip says so with Retry; nothing on the page pretends there are no subjects. */
+/** The summary failed: the top card says so with Retry; nothing on the page pretends there are no subjects. */
 export function HomeError({ onRetry, retrying }: { onRetry: () => void; retrying: boolean }) {
   const greeting = useGreeting();
   return (
