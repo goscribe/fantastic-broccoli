@@ -102,7 +102,7 @@ import { resolveSubjectFamily } from "@/lib/subject-family";
 import { ACTIVITY_TYPE_LABELS } from "@/components/session/activity-item";
 import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
 import { getItemNav, useCurrentItemIndex } from "@/lib/current-item";
-import { footerBackStep, footerNextStep, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
+import { footerBackStep, footerNextStep, nextActivityId, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
 import { flushActivityDraft } from "@/lib/use-activity-draft";
 import { playableWhileWriting } from "@/lib/first-question";
 import "@/lib/i18n/purpose";
@@ -451,6 +451,8 @@ export default function SessionDetailPage() {
     if (session?.quickStart) track("quick5.started", {}, workspaceId);
   }, [activeActivity, session?.quickStart, workspaceId]);
 
+  // What this visit has sent as done: "what is left" counts it before the server's answer is back.
+  const settledHere = useRef(new Map<string, "completed" | "skipped">());
   const completeActivity = useMutation({
     // A dropped request here costs the learner their streak day; retry it.
     retry: 2,
@@ -486,7 +488,8 @@ export default function SessionDetailPage() {
       }
       return { previous };
     },
-    onError: (_err, _input, context) => {
+    onError: (_err, input, context) => {
+      settledHere.current.delete(input.activityId);
       if (context?.previous) {
         queryClient.setQueryData(
           ["study-session", sessionId],
@@ -655,36 +658,55 @@ export default function SessionDetailPage() {
     setReward(null);
   };
 
+  /** Which way the feed slides from one activity to another (null: the end screen). */
+  const directionTo = (fromId: string, toId: string | null): "forward" | "back" => {
+    const to = toId ? activities.findIndex((a) => a.id === toId) : activities.length;
+    return to >= activities.findIndex((a) => a.id === fromId) ? "forward" : "back";
+  };
+
   /** Leave the reward card for the activity after it (if still on it). */
   const advanceFrom = (fromId: string, nextId: string | null) => {
     clearReward();
-    setNavDirection("forward");
+    setNavDirection(directionTo(fromId, nextId));
     setChosenActivityId((prev) => (prev === fromId ? nextId : prev));
   };
+
+  /** Records an activity as completed (or skipped). */
+  const sendDone = (activityId: string, skipped = false) => {
+    settledHere.current.set(activityId, skipped ? "skipped" : "completed");
+    completeActivity.mutate({ activityId, skipped });
+  };
+  /** The plan as it stands now, with what this visit has just sent as done. */
+  const planNow = () =>
+    activities.map((a) => {
+      const sent = settledHere.current.get(a.id);
+      return sent && a.status !== "completed" ? { ...a, status: sent } : a;
+    });
 
   const goToNext = (skipped = false) => {
     if (!activeActivity) return;
     const fromId = activeActivity.id;
-    const idx = activities.findIndex((a) => a.id === fromId);
-    const next = activities[idx + 1];
-    const nextId = next?.id ?? null;
     // A second "done" tap while the reward is up just skips the wait.
     if (reward?.fromId === fromId) {
-      advanceFrom(fromId, nextId);
+      advanceFrom(fromId, reward.next?.id ?? null);
       return;
     }
     // Already recorded (e.g. an MCQ finished on its last answer): don't send it twice.
     if (skipped || activeActivity.status !== "completed") {
-      completeActivity.mutate({ activityId: fromId, skipped });
+      sendDone(fromId, skipped);
     }
-    setNavDirection("forward");
+    // The next activity still to do, or the end: never one already finished (lib/session-footer.ts).
+    const plan = planNow();
+    const nextId = nextActivityId(plan, fromId);
+    const next = activities.find((a) => a.id === nextId);
+    setNavDirection(directionTo(fromId, nextId));
     if (skipped) {
       clearReward();
       setActiveActivityId(nextId);
       return;
     }
     // The optional end-of-session review is not "left to do".
-    const remaining = activities.filter(
+    const remaining = plan.filter(
       (a) =>
         a.id !== fromId && !a.optional && a.status !== "completed" && a.status !== "skipped",
     ).length;
@@ -699,7 +721,7 @@ export default function SessionDetailPage() {
       pts: POINTS_PER_ACTIVITY,
       // The session bonus needs every activity completed (skips don't count).
       bonusPts:
-        remaining <= 1 && !activities.some((a) => a.status === "skipped" && !a.optional)
+        remaining <= 1 && !plan.some((a) => a.status === "skipped" && !a.optional)
           ? POINTS_PER_SESSION
           : 0,
     });
@@ -722,7 +744,7 @@ export default function SessionDetailPage() {
     // Stay on it (the learner is reading the last explanation): the default
     // "first unfinished" pick would jump ahead as soon as the status flips.
     setActiveActivityId((prev) => (prev === undefined ? activity.id : prev));
-    completeActivity.mutate({ activityId: activity.id });
+    sendDone(activity.id);
   };
 
   // Navigate the feed without completing anything (swipe/arrow/peek click).
@@ -793,7 +815,11 @@ export default function SessionDetailPage() {
     const step = footerNextStep({ canItemNext: !!nav?.canNext(), activeIndex, activityCount: activities.length });
     track("session.footer_next", {}, workspaceId);
     if (step === "item") nav!.next();
-    else if (step !== "none") goToIndex(activeIndex + 1);
+    else if (step !== "none") {
+      // Past this activity's last question: the next activity still to do, or the end.
+      const nextId = nextActivityId(planNow(), activeActivity.id);
+      goToIndex(nextId ? activities.findIndex((a) => a.id === nextId) : activities.length);
+    }
   };
   const footerBack = () => {
     if (!activeActivity) return;
