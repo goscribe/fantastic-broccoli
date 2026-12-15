@@ -1,4 +1,4 @@
-import { expect, test, type Page } from "@playwright/test";
+import { expect, test, type Locator, type Page } from "@playwright/test";
 import { pinPage, settle } from "../pin";
 
 /**
@@ -6,8 +6,9 @@ import { pinPage, settle } from "../pin";
  * marks (tick / part / cross / not marked), score rings at 0%, part and 100%,
  * result cards, worksheet and long-answer mark schemes (incl. long labels),
  * progress dots, charts, the radar, question figures (built-in diagrams, a
- * graph and a sketch from spec, an SVG figure with KaTeX and a table), the
- * cat poses and the illustrations, at 390px and 1440px.
+ * graph and a sketch from spec, an SVG figure with KaTeX and a table, the
+ * diagrams the figure pass draws for worksheet questions), the cat poses and
+ * the illustrations, at 390px and 1440px.
  *
  * Baselines live in __screenshots__ next to this file. After an intended
  * change: `npm run test:visual -- --update-snapshots`, look at every changed
@@ -30,6 +31,25 @@ async function openGallery(page: Page, width: number) {
   await page.waitForTimeout(500);
 }
 
+/**
+ * A figure frame is a sandboxed (cross-origin) iframe: the browser draws it a
+ * moment after it scrolls into view, so a screenshot taken straight away can
+ * show an empty frame. Wait until each frame in the block has drawn once on
+ * screen (or 1.5s, for a frame that stays off screen).
+ */
+async function figuresDrawn(block: Locator) {
+  await block.scrollIntoViewIfNeeded();
+  for (const handle of await block.locator("iframe").elementHandles()) {
+    const frame = await handle.contentFrame();
+    await frame
+      ?.evaluate(() => new Promise((done) => {
+        requestAnimationFrame(() => requestAnimationFrame(() => done(null)));
+        setTimeout(() => done(null), 1500);
+      }))
+      .catch(() => {});
+  }
+}
+
 async function blockIds(page: Page): Promise<string[]> {
   return page.locator("[data-gfx]").evaluateAll((els) => els.map((el) => el.getAttribute("data-gfx")!));
 }
@@ -40,7 +60,9 @@ for (const width of WIDTHS) {
     const ids = await blockIds(page);
     expect(ids.length).toBeGreaterThan(15);
     for (const id of ids) {
-      await expect.soft(page.locator(`[data-gfx="${id}"]`)).toHaveScreenshot(`${id}-${width}.png`);
+      const block = page.locator(`[data-gfx="${id}"]`);
+      await figuresDrawn(block);
+      await expect.soft(block).toHaveScreenshot(`${id}-${width}.png`);
     }
   });
 }

@@ -55,6 +55,28 @@ test("a worksheet question keeps its diagrams (the stem says 'the diagram shows�
   assert.equal("figures" in none.steps[0], false);
 });
 
+test("a multiple-choice question keeps its diagrams (the stem says 'the graph shows…')", () => {
+  const out = normalizeActivityContent("mcq", {
+    questions: [
+      {
+        question: "The graph shows the velocity of a car. [[figure:v]] What is its acceleration?",
+        options: ["1 m/s²", "2 m/s²", "3 m/s²", "4 m/s²"],
+        correctIndex: 1,
+        explanation: "Gradient = 2.",
+        figures: [
+          { id: "v", type: "html", title: "Velocity against time", html: "<svg viewBox='0 0 320 200'></svg>" },
+          { id: "empty", type: "html", title: "", html: "" },
+          "junk",
+        ],
+      },
+      { question: "What is 2 + 2?", options: ["3", "4"], correctIndex: 1, explanation: "", figures: [] },
+    ],
+  }) as import("@/types").McqContent;
+  assert.deepEqual(out.questions[0].figures?.map((f) => f.id), ["v"]);
+  assert.equal(out.questions[0].figures?.[0].type, "html");
+  assert.equal("figures" in out.questions[1], false);
+});
+
 test("a practice paper keeps its cover, sections, sources and multiple-choice options", () => {
   const out = normalizeActivityContent("worksheet", {
     paper: { id: "ib-hist-p1", board: "IB", name: "Paper 1", minutes: 60, calculator: null, instructions: ["Answer all questions."], sections: [{ name: "Section A", instructions: "Sources" }, {}], totalMarks: 24 },
