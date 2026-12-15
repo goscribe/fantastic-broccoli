@@ -47,7 +47,9 @@ const POSE: Record<Exclude<HomeAction["kind"], "upload">, MascotPose> = {
  * landscape lit for the student's own time of day as a slim band with no
  * words on it (tokens.css picks the file from <html data-daypart>; painted in
  * full from the first frame), and hanging under it the cat's strip with the
- * one next step. `children` is the strip.
+ * one next step. The cat stands at the join, in front of the hills: the band
+ * is its place, and band, cat and strip read as one object. `children` is
+ * the strip.
  */
 function HomeTopFrame({ greeting, children }: { greeting: string; children: React.ReactNode }) {
   return (
@@ -68,6 +70,7 @@ export function HomeTopError({ greeting, onRetry, retrying }: { greeting: string
     <HomeTopFrame greeting={greeting}>
       <NextStrip
         joined
+        scene
         alert
         titleId="today-title"
         title={t("today.loadError")}
@@ -86,26 +89,21 @@ export function HomeTopError({ greeting, onRetry, retrying }: { greeting: string
 /**
  * Home's top: the greeting, the scene band and the cat's strip with today's
  * one action (what to do, where, how long, one button). The action comes from
- * `home.summary` and renders at once. On a phone the strip docks above the
- * tab bar (`dock`), so the step stays under the thumb while the page scrolls;
- * with nothing else on the page (the first upload) it stays under the band.
- * A student who has not started anything yet gets one handwritten "start
- * here" beside the button. The week, due counts, the streak and points live
- * further down the page and in the rail, not here.
+ * `home.summary` and renders at once. It is the first thing on the page at
+ * every width, phones included: the step is where the eye lands, not docked
+ * at the bottom of the screen. The week, due counts, the streak and points
+ * live further down the page and in the rail, not here.
  */
 export function HomeTop({
   greeting,
   summary,
   uploading,
   onUpload,
-  firstStep,
 }: {
   greeting: string;
   summary: HomeSummary;
   uploading: boolean;
   onUpload: () => void;
-  /** Nothing finished yet: the strip points at its button in the cat's hand. */
-  firstStep: boolean;
 }) {
   const { t } = useI18n();
   const { action } = summary;
@@ -115,6 +113,7 @@ export function HomeTop({
       <HomeTopFrame greeting={greeting}>
         <NextStrip
           joined
+          scene
           titleId="today-title"
           title={t("today.uploadTitle")}
           meta={t("today.uploadSub")}
@@ -126,7 +125,6 @@ export function HomeTop({
             track("home.today_tapped", { action: "upload" });
             onUpload();
           }}
-          note={t("today.startHere")}
           second={
             <Link href="/new-subject" className={stripSecond}>
               {t("today.uploadAlt")}
@@ -139,13 +137,13 @@ export function HomeTop({
 
   return (
     <HomeTopFrame greeting={greeting}>
-      <TodayStrip action={action} firstStep={firstStep} />
+      <TodayStrip action={action} />
     </HomeTopFrame>
   );
 }
 
 /** Today's one action on the cat's strip: the sentence, how long, one button. */
-function TodayStrip({ action, firstStep }: { action: Exclude<HomeAction, { kind: "upload" }>; firstStep: boolean }) {
+function TodayStrip({ action }: { action: Exclude<HomeAction, { kind: "upload" }> }) {
   const { t } = useI18n();
   const router = useRouter();
   const daypart = useDaypart();
@@ -194,7 +192,7 @@ function TodayStrip({ action, firstStep }: { action: Exclude<HomeAction, { kind:
   return (
     <NextStrip
       joined
-      dock
+      scene
       titleId="today-title"
       title={copy.title}
       mark={actionMark(action, t)}
@@ -204,7 +202,6 @@ function TodayStrip({ action, firstStep }: { action: Exclude<HomeAction, { kind:
       cta={copy.cta}
       busy={busy || !!starter.startingId}
       onCta={() => void go()}
-      note={firstStep ? t("today.startHere") : null}
     />
   );
 }

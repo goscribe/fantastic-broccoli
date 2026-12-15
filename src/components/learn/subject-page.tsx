@@ -41,6 +41,7 @@ import { fetchUploadPreviews, uploadFiles, analyzeFiles } from "@/lib/api/materi
 import { practiceHref } from "@/lib/mistakes";
 import { courseBadge, unitsForLevel } from "@/lib/courses";
 import { chipAction, joinedTitle, latestUpload, newSessionScope, pickSubjectNext, reviewBreakdown, sessionTitleText, subjectChips, subjectNextCopy, type SubjectNext } from "@/lib/subject-page";
+import { countLabel } from "@/lib/plural";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
 import { onTreeChanged, emitTreeChanged } from "@/lib/tree-events";
 import { toastError } from "@/lib/toast";
@@ -55,25 +56,17 @@ import { PaperPicker } from "@/components/session/paper-picker";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/practice-paper";
 import "@/lib/i18n/language";
+import "@/lib/i18n/today";
+import "@/lib/i18n/subjects";
 import { SubjectWriting } from "@/components/learn/subject-writing";
 import { SubjectCoding } from "@/components/learn/subject-coding";
 
 /** How long the subject page's "next thing" waits for today's exam plan before deciding without it. */
 const PLAN_WAIT_MS = 1200;
 
-const ACTIVITY_LABEL: Record<string, string> = {
-  mcq: "Quick 5",
-  comprehension_check: "Comprehension check",
-  flashcard_review: "Flashcards",
-  reading: "Reading",
-  worksheet: "Worksheet",
-  interactive: "Interactive",
-  vocab_recall: "Vocab recall",
-  cloze: "Cloze",
-  explain_aloud: "Explain aloud",
-  speaking: "Speaking",
-};
-const activityLabel = (type: string) => ACTIVITY_LABEL[type.toLowerCase()] ?? type;
+/** Activity types with a name in i18n/subjects.ts (`subj.act.<type>`); any other type shows as the server names it. */
+const ACTIVITY_TYPES = new Set(["mcq", "comprehension_check", "flashcard_review", "reading", "worksheet", "interactive", "vocab_recall", "cloze", "explain_aloud", "speaking"]);
+const activityLabel = (type: string, t: (key: string) => string) => (ACTIVITY_TYPES.has(type.toLowerCase()) ? t(`subj.act.${type.toLowerCase()}`) : type);
 
 /** The cat's pose on the strip follows the next step, as on home. */
 const NEXT_POSE: Partial<Record<SubjectNext["kind"], MascotPose>> = { mistakes: "think", plan: "pencil", review: "think", building: "pencil" };
@@ -371,7 +364,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
         const { artifact } = await studySessionApi.generateFlashcards({ workspaceId, prompt: `Flashcards from ${titles.join(", ")}`, title: deckTitle, numCards: 20 });
         router.push(`/flashcards/${artifact.id}?ws=${workspaceId}`);
       },
-      "Couldn't make the flashcards",
+      t("subj.deckFailed"),
     );
   const onChip = (id: "flashcards" | "mistakes") => {
     const action = chipAction(id, { workspaceId, latestUploadId: latest?.id ?? null });
@@ -408,9 +401,9 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       analyzeFiles(workspaceId, fileIds).catch(() => {});
       setUploadedAt(Date.now());
       emitTreeChanged();
-      toast.success(`Added ${list.length} file${list.length === 1 ? "" : "s"}. Scribe sorts them into your topics once it has read them.`);
+      toast.success(countLabel(t, "subj.added", list.length));
     } catch (e) {
-      toastError(e, "Upload failed");
+      toastError(e, t("subj.uploadFailed"));
     } finally {
       setUploading(false);
     }
@@ -419,7 +412,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   if (loadError && !workspace) {
     return (
       <div className="mx-auto w-full max-w-[1180px] px-4 pb-12 pt-5 sm:px-6 sm:pt-6">
-        <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← Home</Link>
+        <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← {t("nav.home")}</Link>
         <LoadError
           className="mt-10"
           onRetry={() => {
@@ -433,10 +426,8 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   }
 
   const badge = course.state === "ready" ? courseBadge(title, course.course.title, course.level) : null;
-  const copy = next.kind === "loading" ? null : subjectNextCopy(next, title || "this subject");
-  // On the strip the sentence stands alone and "how long" goes on the line under it (the copy ends "… · 12 min left").
-  const cut = copy ? copy.sentence.lastIndexOf(" · ") : -1;
-  const nextLine = { title: copy && cut > 0 ? copy.sentence.slice(0, cut) : (copy?.sentence ?? ""), meta: copy && cut > 0 ? copy.sentence.slice(cut + 3) : undefined };
+  // The strip's sentence, the quieter line under it and the one button, in the student's language.
+  const copy = next.kind === "loading" ? null : subjectNextCopy(next, title || t("subj.thisSubject"), t);
   const reviewIsPrimary = next.kind === "mistakes" || next.kind === "review";
   const reviewLine = (className: string) => (
     <ReviewLine summary={review.data ?? null} isPrimary={reviewIsPrimary} busy={busy === "review"} workspaceId={workspaceId} onStart={(a) => void startReview(a)} className={className} />
@@ -447,15 +438,15 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
       <input ref={fileRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" onChange={(e) => void onFiles(e.target.files)} />
       <div className="flex min-w-0 flex-1 flex-col gap-8">
         <div>
-          <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← Home</Link>
+          <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← {t("nav.home")}</Link>
           {workspace ? (
             // The tile the student tapped on home, opened out: the subject's colour and art, where it stands, the one thing to do next.
             <SubjectBand match={title} stored={workspace.subjectFamily} seed={workspaceId} className="mt-2 !rounded-b-none !rounded-t-[var(--r-card)] px-[18px] py-4 sm:px-6 sm:py-5" artClassName="max-sm:!bottom-[-30%] max-sm:!right-[-5%] max-sm:!h-[125%]">
               <h1 title={title} className={cn("subject-band__title max-w-[66%] font-extrabold text-white", title.length > 40 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[26px]", "leading-[1.15]")}>{title}</h1>
               <p className="subject-tile__sub mt-1 max-w-[66%] text-small font-semibold">
                 {badge && <span className="mr-1.5 inline-block rounded-full bg-white/25 px-2 py-px align-[1px] text-[11px] font-extrabold leading-[16px] text-white">{badge}</span>}
-                {materials.length} material{materials.length === 1 ? "" : "s"}
-                {sessions.length > 0 ? ` · ${sessionsDone} of ${sessions.length} sessions done` : ""}
+                {countLabel(t, "subj.materials", materials.length)}
+                {sessions.length > 0 ? ` · ${t("subj.sessionsDone").replace("{done}", String(sessionsDone)).replace("{total}", String(sessions.length))}` : ""}
               </p>
               {sessions.length > 0 && (
                 <div className="subject-track mt-3 w-[52%] max-w-[300px]" role="progressbar" aria-valuemin={0} aria-valuemax={sessions.length} aria-valuenow={sessionsDone}>
@@ -473,8 +464,9 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
                 joined
                 className="!rounded-b-[var(--r-card)]"
                 titleId="subject-next-title"
-                title={nextLine.title}
-                meta={nextLine.meta}
+                title={copy.title}
+                mark={copy.mark}
+                meta={copy.meta}
                 pose={NEXT_POSE[next.kind as keyof typeof NEXT_POSE] ?? "book"}
                 cta={copy.cta}
                 busy={nextBusy}
@@ -489,7 +481,9 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
               />
             </section>
           ) : (
-            <div aria-hidden className="next-strip next-strip--joined h-[150px] animate-pulse !rounded-b-[var(--r-card)] sm:h-[104px]" />
+            <div aria-hidden className="next-strip next-strip--joined animate-pulse !rounded-b-[var(--r-card)]">
+              <div className="next-strip__ghost" />
+            </div>
           )}
         </div>
 
@@ -501,10 +495,10 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
           }}
         >
           <div className="flex items-center gap-3">
-            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What should the next session cover?" aria-label="What should the next session cover?" className={cn(bareInputClass, "text-[15px]")} />
+            <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder={t("subj.ask")} aria-label={t("subj.ask")} className={cn(bareInputClass, "text-[15px]")} />
             <button
               type="submit"
-              aria-label="Build the session"
+              aria-label={t("subj.askSend")}
               disabled={!prompt.trim() || busy === "ask"}
               className={cn("grid size-9 shrink-0 place-items-center rounded-[10px] disabled:opacity-40", prompt.trim() ? "bg-accent text-white" : "bg-muted text-foreground")}
             >
@@ -519,7 +513,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
               {chips.map((c) => (
                 <button key={c.id} type="button" disabled={!!busy} onClick={() => onChip(c.id)} className="inline-flex max-w-full items-center gap-1.5 rounded-full border border-border px-3 py-1.5 text-left text-[12.5px] font-semibold hover:bg-muted disabled:opacity-60">
                   {busy === "chip" && c.id === "flashcards" && <Loader2 className="size-3.5 animate-spin" />}
-                  {c.label}
+                  {t(`subj.chip.${c.id}`)}
                 </button>
               ))}
             </div>
@@ -536,14 +530,14 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
         <div>
           <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-2">
             <h2 className="whitespace-nowrap text-[16px] font-semibold">
-              Your materials <span className="font-medium text-faint">· {materials.length}</span>
+              {t("subj.yourMaterials")} <span className="font-medium text-faint">· {materials.length}</span>
             </h2>
             <div className="flex items-center gap-2 whitespace-nowrap sm:gap-3">
               {/* With one or two files the dashed tile in the grid is the way to add; from three up, this button is. */}
               {own.available && (
                 <button type="button" onClick={() => void newNote.create(workspaceId)} disabled={newNote.creating} aria-busy={newNote.creating} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-muted px-3 text-[12.5px] font-semibold hover:bg-accent-soft">
                   {newNote.creating && <Loader2 className="size-3.5 animate-spin" />}
-                  New note
+                  {t("subj.newNote")}
                 </button>
               )}
               {(loading || materials.length >= 3) &&
@@ -557,18 +551,18 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
                 ) : (
                   <button type="button" onClick={() => fileRef.current?.click()} disabled={uploading} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-muted px-3 text-[12.5px] font-semibold hover:bg-accent-soft">
                     {uploading && <Loader2 className="size-3.5 animate-spin" />}
-                    Add material
+                    {t("subj.addMaterial")}
                   </button>
                 ))}
               {materials.length > 3 && (
                 <button type="button" onClick={() => setExpanded((v) => !v)} className="inline-flex items-center gap-1 text-[13px] font-semibold text-accent hover:underline">
                   {expanded ? (
                     <>
-                      Show less <ChevronUp className="size-4" />
+                      {t("subj.showLess")} <ChevronUp className="size-4" />
                     </>
                   ) : (
                     <>
-                      Show all {materials.length} <ChevronDown className="size-4" />
+                      {t("subj.showAll").replace("{n}", String(materials.length))} <ChevronDown className="size-4" />
                     </>
                   )}
                 </button>
@@ -585,7 +579,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
               ) : (
                 <div key={m.id} data-file-id={m.id} className={cn("life-card relative flex min-w-0 flex-col p-2.5 transition-colors sm:p-3", selected.has(m.id) && "border-accent ring-2 ring-accent/20")}>
                   <label className="absolute left-[18px] top-[18px] z-10 grid size-6 cursor-pointer place-items-center rounded-md border border-border bg-white shadow-sm has-[:checked]:border-accent has-[:checked]:bg-accent has-[:checked]:text-white">
-                    <input type="checkbox" className="peer sr-only" checked={selected.has(m.id)} onChange={() => toggleSelected(m.id)} aria-label={`Select ${m.title}`} />
+                    <input type="checkbox" className="peer sr-only" checked={selected.has(m.id)} onChange={() => toggleSelected(m.id)} aria-label={t("subj.select").replace("{name}", () => m.title)} />
                     <Check className="size-3.5 opacity-0 peer-checked:opacity-100" />
                   </label>
                   <button type="button" onClick={() => toggleSelected(m.id)} className="block w-full rounded-xl text-left">
@@ -607,19 +601,19 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
                 <div>
                   <div className="inline-flex items-center gap-1.5 text-ui font-semibold">
                     {uploading && <Loader2 className="size-3.5 animate-spin" />}
-                    Add material
+                    {t("subj.addMaterial")}
                   </div>
-                  <div className="mt-0.5 text-caption text-faint">PDF · slides · photos of notes</div>
+                  <div className="mt-0.5 text-caption text-faint">{t("subj.materialKinds")}</div>
                 </div>
               </button>
             )}
           </div>
           {attached.available && !loading && materials.length < 3 && (
             <button type="button" onClick={() => setAttachOpen(true)} className="mx-auto mt-3 flex min-h-10 items-center text-[13.5px] font-semibold text-accent hover:underline">
-              Or add Scribe&apos;s notes for your course
+              {t("subj.addScribeNotes")}
             </button>
           )}
-          {attachOpen && <AttachNotesDialog workspaceId={workspaceId} workspaceTitle={title || "this subject"} onClose={() => setAttachOpen(false)} onAttached={() => attached.reload()} />}
+          {attachOpen && <AttachNotesDialog workspaceId={workspaceId} workspaceTitle={title || t("subj.thisSubject")} onClose={() => setAttachOpen(false)} onAttached={() => attached.reload()} />}
         </div>
 
         <SubjectTopics key={`topics-${workspaceId}`} workspaceId={workspaceId} course={course} notes={notes} materials={workspace?.materials ?? []} />
@@ -669,6 +663,7 @@ function ReviewLine({
   onStart: (a: ReviewSummary["nextAction"]) => void;
   className?: string;
 }) {
+  const { t } = useI18n();
   if (!summary) return <Skeleton className={cn("h-[92px] rounded-2xl", className)} />;
   // Due flashcards are not counted here: reviews are optional and live on
   // the Flashcards page. Mistakes and due questions only.
@@ -679,15 +674,15 @@ function ReviewLine({
     <div className={cn("life-card flex items-center gap-4 p-[18px]", className)}>
       <div className="min-w-0 flex-1">
         <div className="flex items-baseline gap-2">
-          <span className="text-[16px] font-extrabold">Review</span>
+          <span className="text-[16px] font-extrabold">{t("home.review")}</span>
           <span className="text-[16px] font-extrabold tabular-nums text-faint">{total}</span>
         </div>
         <p className="mt-0.5 text-small text-muted-foreground">
-          {reviewBreakdown({ ...summary, dueCards: 0 })}
+          {reviewBreakdown(summary, t)}
         </p>
         {summary.mistakes > 0 && (
           <Link href={`/mistakes?workspace=${encodeURIComponent(workspaceId)}`} className="mt-1 inline-block text-caption font-semibold text-accent hover:underline">
-            See your mistakes
+            {t("subj.seeMistakes")}
           </Link>
         )}
       </div>
@@ -715,21 +710,22 @@ function CatNudge({
   onFlashcards: () => void;
   onClear: () => void;
 }) {
+  const { t } = useI18n();
   return (
     <div className="pointer-events-none fixed bottom-5 right-5 z-30 flex items-end gap-2 max-md:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] sm:bottom-6 sm:right-6">
       <div className="pointer-events-auto relative max-w-[260px] rounded-2xl border border-border bg-white px-4 py-3 text-small shadow-[0_12px_32px_-16px_rgba(0,0,0,0.25)]">
-        {`${count} file${count === 1 ? "" : "s"} picked — ready when you are.`}
+        {countLabel(t, "subj.picked", count)}
         <div className="mt-2.5 flex flex-wrap gap-1.5">
           <button type="button" disabled={!!starting} onClick={onSession} className={buttonClass({ size: "sm", className: "gap-1.5" })}>
             {starting === "session" ? <Loader2 className="size-3.5 animate-spin" /> : <Play className="size-3.5" fill="currentColor" />}
-            Study session
+            {t("subj.studySession")}
           </button>
           <button type="button" disabled={!!starting} onClick={onFlashcards} className="inline-flex h-8 items-center gap-1.5 rounded-[9px] bg-muted px-3 text-[12.5px] font-semibold hover:bg-accent-soft disabled:opacity-60">
             {starting === "flashcards" && <Loader2 className="size-3.5 animate-spin" />}
-            Flashcards
+            {t("nav.flashcards")}
           </button>
           <button type="button" onClick={onClear} className="h-8 px-2 text-[12.5px] font-semibold text-faint hover:text-foreground">
-            Clear
+            {t("subj.clear")}
           </button>
         </div>
         <span className="absolute -right-1.5 bottom-4 size-3 rotate-45 border-b border-r border-border bg-white" />
@@ -755,12 +751,13 @@ function SessionList({
   pickedCount: number;
   onAdd: () => void;
 }) {
+  const { t } = useI18n();
   const doneCount = sessions.filter((s) => s.status === "completed").length;
   return (
     <div>
       <div className="flex items-center justify-between">
         <h2 className="text-[16px] font-semibold">
-          Study sessions <span className="font-medium text-faint">· {doneCount}/{sessions.length} done</span>
+          {t("subj.sessions")} <span className="font-medium text-faint">· {t("subj.doneOf").replace("{done}", String(doneCount)).replace("{total}", String(sessions.length))}</span>
         </h2>
         <button
           type="button"
@@ -769,7 +766,7 @@ function SessionList({
           className="inline-flex h-9 items-center gap-1.5 rounded-[12px] border border-border bg-white px-3.5 text-[13.5px] font-bold text-foreground hover:border-border-strong hover:bg-muted disabled:opacity-60"
         >
           {adding && <Loader2 className="size-3.5 animate-spin" />}
-          {pickedCount > 0 ? `New session from ${pickedCount} file${pickedCount === 1 ? "" : "s"}` : "New session"}
+          {pickedCount > 0 ? countLabel(t, "subj.newSessionFrom", pickedCount) : t("subj.newSession")}
         </button>
       </div>
       <div className="mt-3 flex flex-col gap-2.5">
@@ -788,7 +785,7 @@ function SessionList({
         {!loading && sessions.length === 0 && (
           <div className="flex items-center gap-4 py-3 text-ui text-muted-foreground">
             <Image src="/design/cat3-book.webp" alt="" width={363} height={400} unoptimized className="cat-bob h-14 w-auto" />
-            No sessions yet. New session builds one on the whole subject.
+            {t("subj.noSessions")}
           </div>
         )}
         {sessions.map((s) => {
@@ -805,12 +802,16 @@ function SessionList({
               <div className="min-w-0 flex-1">
                 <div className="flex items-center gap-2">
                   <span className="truncate text-ui font-semibold">{s.title}</span>
-                  {finished && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-caption font-semibold text-emerald-700">Done</span>}
-                  {s.generating && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-caption font-semibold text-accent">Building…</span>}
+                  {finished && <span className="rounded-md bg-emerald-50 px-1.5 py-0.5 text-caption font-semibold text-emerald-700">{t("subj.done")}</span>}
+                  {s.generating && <span className="rounded-md bg-accent-soft px-1.5 py-0.5 text-caption font-semibold text-accent">{t("subj.building")}</span>}
                 </div>
                 <div className="truncate text-caption text-faint">
-                  {s.durationMinutes} min
-                  {next && !finished ? ` · next: ${activityLabel(next.type)}` : total ? ` · ${done}/${total} activities` : ""}
+                  {t("home.min").replace("{m}", String(s.durationMinutes))}
+                  {next && !finished
+                    ? ` · ${t("subj.sessionNext").replace("{activity}", activityLabel(next.type, t))}`
+                    : total
+                      ? ` · ${t("subj.activities").replace("{done}", String(done)).replace("{total}", String(total))}`
+                      : ""}
                 </div>
               </div>
               <div className="hidden w-20 shrink-0 text-right text-caption text-faint sm:block">{formatRelativeDate(s.updatedAt)}</div>
@@ -822,7 +823,7 @@ function SessionList({
                   finished ? "bg-muted hover:bg-border" : "border border-border bg-white hover:border-border-strong hover:bg-muted",
                 )}
               >
-                {finished ? "View debrief" : done > 0 ? "Continue" : "Start"}
+                {finished ? t("subj.viewDebrief") : done > 0 ? t("home.continue") : t("home.start")}
               </Link>
             </div>
           );

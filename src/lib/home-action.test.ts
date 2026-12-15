@@ -33,6 +33,12 @@ const EN: Record<string, string> = {
   "home.continue": "Continue",
   "ep.task.mock": "Mock: {exam}",
   "ep.task.recap": "Last look: {exam}",
+  "subj.materials": "{count} materials",
+  "subj.materialsOne": "1 material",
+  "subj.sessionsOf": "{done}/{total} sessions",
+  "subj.buildingNext": "Building the next session…",
+  "subj.nextIs": "Next: {title}",
+  "subj.open": "Open",
 };
 const t = (k: string) => EN[k] ?? k;
 
@@ -113,11 +119,11 @@ test("funnel kinds stay within the server's accepted list", () => {
 test("tile lines: next session, building, or counts when the next title only repeats the subject", () => {
   const repeats = (a: string, b: string) => b.toLowerCase().startsWith(a.toLowerCase());
   const base = { title: "Biology", materialCount: 2, sessionsTotal: 4, sessionsDone: 1 };
-  assert.deepEqual(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: false } }, undefined, repeats), { sub: "Next: Osmosis", progress: 0.25, action: "Continue" });
-  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: true } }, undefined, repeats).sub, "Building the next session…");
-  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Biology notes", generating: false } }, undefined, repeats).sub, "2 materials · 1/4 sessions");
-  assert.deepEqual(tileSummary({ ...base, sessionsTotal: 0, sessionsDone: 0, materialCount: 1, next: null }, undefined, repeats), { sub: "1 material", progress: null, action: "Open" });
-  assert.equal(tileSummary({ ...base, next: null }, "Guide +3", repeats).sub, "Guide +3");
+  assert.deepEqual(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: false } }, undefined, repeats, t), { sub: "Next: Osmosis", progress: 0.25, action: "Continue" });
+  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: true } }, undefined, repeats, t).sub, "Building the next session…");
+  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Biology notes", generating: false } }, undefined, repeats, t).sub, "2 materials · 1/4 sessions");
+  assert.deepEqual(tileSummary({ ...base, sessionsTotal: 0, sessionsDone: 0, materialCount: 1, next: null }, undefined, repeats, t), { sub: "1 material", progress: null, action: "Open" });
+  assert.equal(tileSummary({ ...base, next: null }, "Guide +3", repeats, t).sub, "Guide +3");
 });
 
 test("subjects come most recently active first; app sessions are normalised", () => {

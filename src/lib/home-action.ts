@@ -141,16 +141,18 @@ export function funnelKind(a: HomeAction): "mistakes" | "plan" | "quick5" | "upl
   return a.kind;
 }
 
-/** The tile's second line, ring and verb, from its summary fields. */
+/** The tile's second line, ring and verb, from its summary fields, in the UI's language. */
 export function tileSummary(
   s: Pick<HomeSubject, "title" | "materialCount" | "sessionsTotal" | "sessionsDone" | "next">,
   hint: string | undefined,
   repeatsTitle: (subject: string, session: string) => boolean,
-): { sub: string; progress: number | null; action: "Continue" | "Open" } {
-  const counts = `${s.materialCount} material${s.materialCount === 1 ? "" : "s"}${s.sessionsTotal ? ` · ${s.sessionsDone}/${s.sessionsTotal} sessions` : ""}`;
+  t: Translate,
+): { sub: string; progress: number | null; action: string } {
+  const materials = s.materialCount === 1 ? t("subj.materialsOne") : fill(t("subj.materials"), { count: s.materialCount });
+  const counts = s.sessionsTotal ? `${materials} · ${fill(t("subj.sessionsOf"), { done: s.sessionsDone, total: s.sessionsTotal })}` : materials;
   const sub =
-    hint ?? (!s.next ? counts : s.next.generating ? "Building the next session…" : repeatsTitle(s.title, s.next.title) ? counts : `Next: ${s.next.title}`);
-  return { sub, progress: s.sessionsTotal ? s.sessionsDone / s.sessionsTotal : null, action: s.next ? "Continue" : "Open" };
+    hint ?? (!s.next ? counts : s.next.generating ? t("subj.buildingNext") : repeatsTitle(s.title, s.next.title) ? counts : fill(t("subj.nextIs"), { title: s.next.title }));
+  return { sub, progress: s.sessionsTotal ? s.sessionsDone / s.sessionsTotal : null, action: t(s.next ? "home.continue" : "subj.open") };
 }
 
 // ---------- fallback ranking (copy of the server's; see the header) ----------

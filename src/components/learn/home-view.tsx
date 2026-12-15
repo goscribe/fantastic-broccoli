@@ -24,32 +24,36 @@ import { useRewards, useStreak } from "@/lib/rewards";
 import { useI18n } from "@/lib/i18n";
 import { cn } from "@/lib/utils";
 import "@/lib/i18n/rewards";
+import "@/lib/i18n/misc";
+import "@/lib/i18n/subjects";
 import "@/app/design/design.css";
 import { prepareStart } from "@/lib/start-step-client";
 
 /** The same buckets as the banner's sky (src/lib/daypart.ts), so the words and the scene agree. */
 const GREETING: Record<Daypart, string> = {
-  morning: "Good morning",
-  afternoon: "Good afternoon",
-  evening: "Good evening",
-  night: "Good evening",
-  late: "Up late",
+  morning: "misc.goodMorning",
+  afternoon: "misc.goodAfternoon",
+  evening: "misc.goodEvening",
+  night: "misc.goodEvening",
+  late: "subj.upLate",
 };
 
 /** Home's frame: the main column, and the rail beside it from lg up. */
 const frame = "mx-auto flex w-full max-w-[1180px] flex-col gap-6 px-4 pb-12 pt-5 sm:px-6 sm:pt-6 lg:flex-row";
 
 export function useGreeting(): string {
+  const { t } = useI18n();
   const { user } = useAuthUser();
   const daypart = useDaypart();
   const firstName = user?.name?.trim().split(/\s+/)[0];
-  return `${daypart ? GREETING[daypart] : "Hello"}${firstName ? `, ${firstName}` : ""}`;
+  const greeting = t(daypart ? GREETING[daypart] : "subj.hello");
+  return firstName ? t("subj.greetName").replace("{greeting}", greeting).replace("{name}", () => firstName) : greeting;
 }
 
 /**
  * The signed-in home, top to bottom: the greeting, a slim band of scene and
- * hanging under it the cat's strip with today's one action (on a phone the
- * strip docks above the tab bar); then the week's plan, the subjects and the
+ * hanging under it the cat's strip with today's one action (at the top at
+ * every width); then the week's plan, the subjects and the
  * courses as quiet content on the white page; beside them the rail (the
  * streak and its week, the cat and its points, a quiet way into flashcards).
  * On phones the streak card and the flashcards / cat tiles sit in the column
@@ -110,7 +114,7 @@ export function HomeView({ summary }: { summary: HomeSummary }) {
     <div className={frame}>
       <input ref={fileRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" onChange={(e) => void onFiles(e.target.files)} />
       <div className="flex min-w-0 flex-1 flex-col gap-6 sm:gap-7">
-        <HomeTop greeting={greeting} summary={summary} uploading={uploading} onUpload={() => fileRef.current?.click()} firstStep={notStarted} />
+        <HomeTop greeting={greeting} summary={summary} uploading={uploading} onUpload={() => fileRef.current?.click()} />
         {!notStarted && week}
         {!brandNew && !notStarted && <PhoneStreak />}
         {!brandNew && <SubjectsGrid subjects={summary.subjects} onNew={() => router.push("/new-subject")} />}

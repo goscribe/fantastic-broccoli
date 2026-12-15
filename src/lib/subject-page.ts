@@ -8,6 +8,8 @@
 
 import { translate, type Locale } from "./i18n-registry";
 import "./i18n/session-titles";
+import "./i18n/subjects";
+import { countLabel } from "./plural";
 
 /** A title the app writes itself, in `locale` (the subject's content language; see content-language.ts `titleLanguage`). */
 export function sessionTitleText(locale: Locale, key: "title.allTopics" | "title.andMore" | "title.thisSubject" | "title.review", vars: Record<string, string | number> = {}): string {
@@ -47,9 +49,6 @@ export interface ReviewSummary {
   nextAction: ReviewNextAction;
   queue: ReviewQueueEntry[];
 }
-
-/** "1 mistake", "3 mistakes". */
-export const plural = (n: number, one: string, many = `${one}s`) => `${n} ${n === 1 ? one : many}`;
 
 export interface SubjectSessionInput {
   id: string;
@@ -131,41 +130,51 @@ export function pickSubjectNext(input: {
   return { kind: "quick5", fromFiles: input.materialCount > 0 };
 }
 
-/** The band's sentence (what, and why it is this) and its one button. */
-export function subjectNextCopy(next: Exclude<SubjectNext, { kind: "loading" }>, subject: string): { sentence: string; cta: string } {
+type Translate = (key: string) => string;
+const fill = (s: string, vars: Record<string, string | number>) => s.replace(/\{(\w+)\}/g, (m, k: string) => (k in vars ? String(vars[k]) : m));
+
+/**
+ * The strip's copy in the UI's language: one sentence (what), the quieter
+ * line under it (why it is this, how long), the one button, and the part of
+ * the sentence worth the highlighter (the session, task or topic by name).
+ * `t` needs the keys of i18n/subjects.ts and the `home.*` ones of i18n/today.ts.
+ */
+export function subjectNextCopy(next: Exclude<SubjectNext, { kind: "loading" }>, subject: string, t: Translate): { title: string; meta: string; cta: string; mark: string | null } {
+  const min = (m: number) => fill(t("home.min"), { m });
+  const line = (...parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
+  const one = (n: number) => (n === 1 ? "One" : "");
   switch (next.kind) {
     case "mistakes":
       return {
-        sentence:
-          next.count === 1
-            ? `1 answer you got wrong in ${subject} is waiting. Fix it now, before it sticks · ${next.minutes} min`
-            : `${next.count} answers you got wrong in ${subject} are waiting. Fix them now, before they stick · ${next.minutes} min`,
-        cta: next.count === 1 ? "Fix 1 mistake" : `Fix ${next.count} mistakes`,
+        title: countLabel(t, "subj.wrong", next.count),
+        meta: line(t(`subj.wrongWhy${one(next.count)}`), min(next.minutes)),
+        cta: fill(t(`home.fixAny${one(next.count)}`), { n: next.count }),
+        mark: null,
       };
     case "plan":
-      return { sentence: `${next.label} is on your exam plan for today · ${next.minutes} min`, cta: "Start" };
+      return { title: fill(t("subj.plan"), { task: next.label }), meta: min(next.minutes), cta: t("home.start"), mark: next.label };
     case "continue":
+      if (next.quick) return { title: fill(t("subj.finishFive"), { title: next.title }), meta: min(next.minutes), cta: t("home.continue"), mark: next.title };
       return {
-        sentence: next.quick
-          ? `Finish your 5 questions on ${next.title} · ${next.minutes} min`
-          : `${next.started ? "Carry on with" : "Start"} ${next.title}${next.activityTitle ? `: ${next.activityTitle} is next` : ""} · ${next.minutes} min left`,
-        cta: next.started || next.quick ? "Continue" : "Start",
+        title: fill(t(next.started ? "subj.carryOn" : "subj.startTitle"), { title: next.title }),
+        meta: line(next.activityTitle ? fill(t("subj.nextIs"), { title: next.activityTitle }) : null, next.started ? fill(t("subj.minLeft"), { m: next.minutes }) : min(next.minutes)),
+        cta: t(next.started ? "home.continue" : "home.start"),
+        mark: next.title,
       };
     case "building":
-      return { sentence: `${next.title} is being written. It opens by itself when it's ready.`, cta: "Open" };
+      return { title: fill(t("subj.written"), { title: next.title }), meta: t("subj.writtenWhy"), cta: t("subj.open"), mark: next.title };
     case "review":
       return next.review === "review_items"
-        ? {
-            sentence: `${plural(next.count, "question")} from earlier ${next.count === 1 ? "is" : "are"} due: answering just before you'd forget is what makes ${next.count === 1 ? "it" : "them"} stick · ${next.minutes} min`,
-            cta: `Review ${plural(next.count, "question")}`,
-          }
-        : { sentence: `${plural(next.count, "card")} ${next.count === 1 ? "is" : "are"} due for review today · ${next.minutes} min`, cta: `Review ${plural(next.count, "card")}` };
+        ? { title: countLabel(t, "subj.due", next.count), meta: line(t(`subj.dueWhy${one(next.count)}`), min(next.minutes)), cta: countLabel(t, "subj.dueCta", next.count), mark: null }
+        : { title: countLabel(t, "subj.cards", next.count), meta: min(next.minutes), cta: countLabel(t, "subj.cardsCta", next.count), mark: null };
     case "topic":
-      return { sentence: `Next in ${next.course}: ${next.title}, the first topic you haven't done · 5 questions`, cta: "Start" };
+      return { title: fill(t("home.nextIn"), { subject: next.course, title: next.title }), meta: line(t("subj.topicWhy"), t("subj.fiveQuestions")), cta: t("home.start"), mark: next.title };
     case "quick5":
       return {
-        sentence: next.fromFiles ? `Nothing started here yet: 5 questions from your notes in ${subject} · 5 min` : `Nothing started here yet: 5 questions on ${subject} · 5 min`,
-        cta: "Start 5 questions",
+        title: next.fromFiles ? t("subj.fiveNotes") : fill(t("subj.fiveOn"), { subject }),
+        meta: line(t("subj.fresh"), min(5)),
+        cta: t("subj.fiveCta"),
+        mark: next.fromFiles ? null : subject,
       };
   }
 }
@@ -224,15 +233,13 @@ export function latestUpload<M extends { id: string; updatedAt: string }>(materi
   return [...materials].filter((m) => !exclude(m)).sort((a, b) => b.updatedAt.localeCompare(a.updatedAt))[0] ?? null;
 }
 
-/** "3 mistakes · 4 questions · 6 cards", only the parts there are. */
-export function reviewBreakdown(r: Pick<ReviewSummary, "mistakes" | "dueItems" | "dueCards">): string {
-  return [
-    r.mistakes ? plural(r.mistakes, "mistake") : null,
-    r.dueItems ? plural(r.dueItems, "question") : null,
-    r.dueCards ? plural(r.dueCards, "card") : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+/**
+ * "3 mistakes · 4 questions", only the parts there are, in the UI's language.
+ * Due flashcards are not part of it: reviews are optional and live on the
+ * Flashcards page.
+ */
+export function reviewBreakdown(r: Pick<ReviewSummary, "mistakes" | "dueItems">, t: Translate): string {
+  return [r.mistakes ? countLabel(t, "subj.mistakesCount", r.mistakes) : null, r.dueItems ? countLabel(t, "subj.questionsCount", r.dueItems) : null].filter(Boolean).join(" · ");
 }
 
 // ---------- the student's files on the course's topics ----------
