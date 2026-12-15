@@ -79,7 +79,7 @@ function Debrief({ full = false }: { full?: boolean }) {
   });
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-10">
-      <SessionDebrief activities={ACTIVITIES} confidenceBefore={7} sessionId="fixture-session" subjectTitle="AP US History" quickStart={!full} onBack={noop} />
+      <SessionDebrief activities={ACTIVITIES} confidenceBefore={7} sessionId="fixture-session" subjectTitle="AP US History" quickStart={!full} onFinish={noop} />
     </main>
   );
 }
@@ -125,7 +125,7 @@ function StudyDone() {
   });
   return (
     <main className="mx-auto w-full max-w-3xl px-5 py-6 sm:px-10">
-      <SessionDebrief activities={STUDY_SESSION.activities} confidenceBefore={4} studySession={STUDY_SESSION} sessionId="fixture-study" subjectTitle="AP US History" onBack={noop} />
+      <SessionDebrief activities={STUDY_SESSION.activities} confidenceBefore={4} studySession={STUDY_SESSION} sessionId="fixture-study" subjectTitle="AP US History" onFinish={noop} />
     </main>
   );
 }

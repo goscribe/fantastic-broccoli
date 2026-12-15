@@ -22,9 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWorkspace } from "@/lib/api/workspace";
 import {
   addSessionNote,
-  appendActivities,
   deleteStudySession,
-  fetchExtensionActivities,
   fetchStudySession,
   removeSessionNote,
   retryStudySession,
@@ -305,8 +303,6 @@ export default function SessionDetailPage() {
   const [highlightsByActivity, setHighlightsByActivity] = useState<
     Record<string, ReadingHighlight[]>
   >({});
-  const [extended, setExtended] = useState(false);
-  const [extendDismissed, setExtendDismissed] = useState(false);
   // Horizontal feed navigation: which way the last slide change went, and a
   // short-lived reward card ("Nice — 3 to go" + "Next: …") after an activity
   // is completed. The card holds the finished activity on screen for
@@ -324,25 +320,8 @@ export default function SessionDetailPage() {
   );
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  const { data: extensions = [] } = useQuery({
-    queryKey: ["plan-extensions", sessionId],
-    queryFn: () =>
-      fetchExtensionActivities(
-        workspaceId,
-        sessionId,
-        session?.activities.length ?? 0,
-      ),
-    enabled: planReady,
-  });
-  const activities = useMemo(
-    () =>
-      session
-        ? extended
-          ? [...session.activities, ...extensions]
-          : session.activities
-        : [],
-    [session, extended, extensions],
-  );
+  // The plan is never made longer inside a session: an offer to keep going is a choice on the end screen (lib/follow-on.ts).
+  const activities = useMemo(() => session?.activities ?? [], [session]);
 
   const activeActivity = useMemo(
     () => activities.find((a) => a.id === activeActivityId),
@@ -518,9 +497,6 @@ export default function SessionDetailPage() {
   });
   const removeNote = useMutation({
     mutationFn: (noteId: string) => removeSessionNote(noteId),
-  });
-  const extendPlan = useMutation({
-    mutationFn: () => appendActivities(sessionId, extensions),
   });
 
   const notes = [...(session?.comments ?? []), ...localNotes].filter(
@@ -773,21 +749,6 @@ export default function SessionDetailPage() {
   const activeIndex = activeActivity
     ? activities.findIndex((a) => a.id === activeActivity.id)
     : activities.length;
-  const nearEnd = activeIndex >= activities.length - 2;
-  // Quick 5 ends on purpose — its "more" is tomorrow's 5, not a longer plan.
-  const showExtendPrompt =
-    planReady &&
-    !session.quickStart &&
-    !session.mistakesPractice &&
-    nearEnd &&
-    !extended &&
-    !extendDismissed &&
-    extensions.length > 0;
-  const extensionMinutes = extensions.reduce(
-    (s, a) => s + a.estimatedMinutes,
-    0,
-  );
-
   /** Hint / Why? on a question: Copilot opens on it, with the question pinned at the top. */
   const askAbout = (activity: SessionActivity, index: number, intent: "hint" | "why") => {
     const q = activity.type === "mcq" ? (activity.content as McqContent).questions[index] : undefined;
@@ -1216,31 +1177,6 @@ export default function SessionDetailPage() {
             )}
           >
             <div ref={contentColumn} className={cn("mx-auto w-full", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
-              {showExtendPrompt && (
-                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-[22px] bg-muted px-5 py-4 animate-fade-up">
-                  <div className="min-w-56 flex-1">
-                    <p className="text-sm font-semibold">{t("session.extendTitle")}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {t("session.extendBefore")} {extensions.length} {t("session.extendAfter")} (+{extensionMinutes} {t("session.min")}).
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setExtended(true);
-                        extendPlan.mutate();
-                        if (!activeActivity) setActiveActivityId(extensions[0].id);
-                      }}
-                    >
-                      {t("session.continuePlan")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setExtendDismissed(true)}>
-                      {t("session.finishAsPlanned")}
-                    </Button>
-                  </div>
-                </div>
-              )}
               {planFailed ? (
                 <div className="mx-auto flex max-w-md flex-col items-center pb-10 pt-6 text-center animate-fade-up sm:pt-12" role="alert">
                   <Mascot pose="think" className="h-[112px]" />
@@ -1310,7 +1246,7 @@ export default function SessionDetailPage() {
               ) : !finished ? (
                 <SessionUnfinished activities={activities} onResume={(id) => goToIndex(activities.findIndex((a) => a.id === id))} onLeave={() => router.push(`/workspace/${workspaceId}`)} />
               ) : (
-                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} sessionTitle={session.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
+                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} sessionTitle={session.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} />
               )}
             </div>
           </div>
@@ -1553,40 +1489,6 @@ export default function SessionDetailPage() {
                 }}
               >
                 <div className="mx-auto w-full max-w-3xl px-5 sm:px-10 py-6">
-                  {showExtendPrompt && (
-              <div className="mb-5 rounded-2xl border border-accent/30 bg-accent-soft/60 px-5 py-4 flex flex-wrap items-center gap-3 animate-fade-up">
-                <div className="flex-1 min-w-56">
-                  <p className="text-sm font-semibold">
-                    {t("session.extendTitle")}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {t("session.extendBefore")} {extensions.length}{" "}
-                    {t("session.extendAfter")} (+{extensionMinutes}{" "}
-                    {t("session.min")}).
-                  </p>
-                </div>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setExtended(true);
-                      extendPlan.mutate();
-                      if (!activeActivity) setActiveActivityId(extensions[0].id);
-                    }}
-                  >
-                    {t("session.continuePlan")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setExtendDismissed(true)}
-                  >
-                    {t("session.finishAsPlanned")}
-                  </Button>
-                </div>
-              </div>
-            )}
-
                   {activeActivity ? (
               <div className="space-y-5">
                 {cheerKey && (
@@ -1650,7 +1552,6 @@ export default function SessionDetailPage() {
                 sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0}
                 streakLitDays={streakLitDays}
                 onAskCopilot={askCopilot}
-                onBack={() => router.push(`/workspace/${workspaceId}`)}
               />
             )}
                 </div>

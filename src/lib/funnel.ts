@@ -35,7 +35,7 @@ export type FunnelEvent =
   | "first_run.notes_offered"
   | "first_run.notes_accepted"
   | "first_run.notes_skipped"
-  /** End screen: the one next step was tapped; `kind` says which. */
+  /** End screen: one of its choices was tapped; `kind` says which, `after` whose end screen, `primary` whether it was the main button. */
   | "debrief.next_tapped"
   /** The player's bottom-bar Next (against the card's own "Next question"). */
   | "session.footer_next"
@@ -95,6 +95,10 @@ export interface FunnelProps {
   courseId?: string;
   /** debrief.next_tapped: what the next step offered. */
   kind?: DebriefNextKind;
+  /** debrief.next_tapped: whose end screen it was (a Quick 5, a full session, a "Just study" session). */
+  after?: "quick5" | "session" | "study";
+  /** debrief.next_tapped: the tapped choice was the main button. */
+  primary?: boolean;
   /** tour.closed: seconds the tour was open. */
   seconds?: number;
   /** search.query: the free local index returned at least one row. */
@@ -149,6 +153,17 @@ export function clampMs(ms: number): number {
   return Math.min(86_400_000, Math.max(0, Math.round(ms)));
 }
 
+/** Props a server from before Dec 2026 does not know: it refuses the whole event (400) when one is sent. */
+const NEWER_PROPS = ["after", "primary"] as const;
+
+/** The same event without the props an older server refuses; null when it carries none (exported for tests). */
+export function withoutNewerProps<B extends { props: Record<string, unknown> }>(body: B): B | null {
+  if (!NEWER_PROPS.some((key) => key in body.props)) return null;
+  const props = { ...body.props };
+  for (const key of NEWER_PROPS) delete props[key];
+  return { ...body, props };
+}
+
 /** The request body for one event (exported for tests). */
 export function funnelPayload(
   event: FunnelEvent,
@@ -184,14 +199,22 @@ export function track(event: FunnelEvent, props: FunnelProps = {}, workspaceId?:
       },
       workspaceId,
     );
-    void fetch(`${apiUrl}/trpc/activity.track`, {
-      method: "POST",
-      credentials: "include",
-      keepalive: true,
-      headers: { "content-type": "application/json" },
-      // superjson envelope for plain JSON input.
-      body: JSON.stringify({ json: body }),
-    }).catch(() => {});
+    const post = (json: unknown) =>
+      fetch(`${apiUrl}/trpc/activity.track`, {
+        method: "POST",
+        credentials: "include",
+        keepalive: true,
+        headers: { "content-type": "application/json" },
+        // superjson envelope for plain JSON input.
+        body: JSON.stringify({ json }),
+      });
+    void post(body)
+      .then((res) => {
+        // An older server refused the newer props: the event still counts without them.
+        const older = res.status === 400 ? withoutNewerProps(body) : null;
+        return older ? post(older) : undefined;
+      })
+      .catch(() => {});
   } catch {
     /* never let analytics break the page */
   }

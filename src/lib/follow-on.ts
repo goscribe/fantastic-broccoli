@@ -10,24 +10,27 @@
  *  - while a Quick 5 is answered, the app asks the server to write its
  *    follow-on (a short full session on the same topic, by the usual
  *    planner) — hidden and uncharged until it is started;
- *  - the end screen's one main action is "Keep going", which starts it
- *    (`studySession.create` with `followOn`, claimed by the server); when it
- *    is written, a short countdown starts it unless the student stays;
+ *  - the end screen offers it as "Continue studying", which starts it
+ *    (`studySession.create` with `followOn`, claimed by the server);
  *  - the study-time ask waits for the follow-on's own end screen, so the
- *    sheet never covers "Keep going".
+ *    sheet never covers the choices.
+ *
+ * Nothing starts by itself (founder, Dec 2026). Until then a written
+ * follow-on started after an 8-second countdown unless the student touched
+ * the screen, and a full session offered three more activities near its end;
+ * a session is now never made longer for the student. Its end screen shows
+ * the score and the choices in `endChoices`, and the student picks.
  *
  * Older servers ignore `followOn` and refuse nothing: the button then starts
  * the same 15-minute session as before. Pure functions, tested in
  * follow-on.test.ts.
  */
 import type { CreateSessionInput } from "@/lib/api/study";
+import type { DebriefNextKind, FunnelProps } from "@/lib/funnel";
 import { parseCourseTopics } from "./start-check";
 
 /** Length of the follow-on (server FOLLOW_ON_MINUTES). */
 export const FOLLOW_ON_MINUTES = 15;
-
-/** Seconds the end screen counts down before a ready follow-on starts by itself. */
-export const FOLLOW_ON_COUNTDOWN_S = 8;
 
 /** While its follow-on is still being written, the end screen asks again this often. */
 export const FOLLOW_ON_POLL_MS = 4000;
@@ -121,16 +124,16 @@ export function wantsFollowOnPregen(input: {
 }
 
 export type CarryOn =
-  /** Today's unfinished full session: "Keep going" opens it. */
+  /** Today's unfinished full session: "Continue studying" opens it. */
   | { kind: "open-full"; ready: boolean }
-  /** The follow-on: "Keep going" starts (claims) it. `ready`: already written, so it opens at once. */
+  /** The follow-on: "Continue studying" starts (claims) it. `ready`: already written, so it opens at once. */
   | { kind: "follow-on"; ready: boolean }
   /** Nothing was pregenerated (at the full-session cap, an older server): the button starts a session as before. */
   | { kind: "start"; ready: false }
   /** Still finding out. */
   | { kind: "pending"; ready: false };
 
-/** What a finished Quick 5's "Keep going" does. */
+/** What a finished Quick 5's "Continue studying" does. */
 export function carryOn(input: {
   sessionsLoaded: boolean;
   fullSession: { generating: boolean } | undefined;
@@ -144,19 +147,46 @@ export function carryOn(input: {
   return { kind: "follow-on", ready: input.followOn.ready };
 }
 
+/** What a finished session's end screen offers. */
+export type EndChoice = "fix" | "continue" | "finish";
+
 /**
- * Whether the end screen counts down into the next step by itself: only
- * when there is one to open at once (no wait), and the student has not
- * touched the screen or said "Stay here".
+ * The end screen's choices, the main button first. Nothing starts by itself:
+ *  - "fix": try again what they got wrong (a mistakes round, about a minute).
+ *    The main button whenever there is something to fix;
+ *  - "continue": more studying (after a Quick 5 its follow-on or unfinished
+ *    full session; after a full session its weakest topic). The main button
+ *    when there is nothing to fix; left out when there is nothing to go on to;
+ *  - "finish": done for today. Always there, and the main button when it is
+ *    the only one.
  */
-export function autoAdvances(c: CarryOn, input: { cancelled: boolean; busy: boolean }): boolean {
-  return (c.kind === "follow-on" || c.kind === "open-full") && c.ready && !input.cancelled && !input.busy;
+export function endChoices(input: { mistakes: number; canContinue: boolean }): EndChoice[] {
+  const out: EndChoice[] = [];
+  if (input.mistakes > 0) out.push("fix");
+  if (input.canContinue) out.push("continue");
+  out.push("finish");
+  return out;
+}
+
+/** The session whose end screen it is: a Quick 5, a full session, or a "Just study" session. */
+export type EndScreenOf = "quick5" | "session" | "study";
+
+/**
+ * What `debrief.next_tapped` records for a tapped choice. `kind` keeps the
+ * values it always had, so "started a full session after a Quick 5" stays
+ * `kind: "session"` (until Dec 2026 that row was also written when the
+ * countdown started the session, with no tap). `after` and `primary` are new:
+ * whose end screen it was, and whether the choice was the main button.
+ */
+export function endChoiceProps(choice: EndChoice, input: { after: EndScreenOf; main: EndChoice }): Required<Pick<FunnelProps, "kind" | "after" | "primary">> {
+  const kind: DebriefNextKind = choice === "fix" ? "mistakes" : choice === "finish" ? "home" : input.after === "session" ? "topic" : "session";
+  return { kind, after: input.after, primary: choice === input.main };
 }
 
 /**
  * Whether the study-time ask is held back on this end screen: a Quick 5 that
- * carries on into more studying asks on the next end screen instead (the
- * sheet would cover "Keep going"). When nothing follows (the cap, an older
+ * can carry on into more studying asks on the next end screen instead (the
+ * sheet would cover the choices). When nothing follows (the cap, an older
  * server), it asks here as before.
  */
 export function holdsHabitAsk(c: CarryOn, input: { quickStart: boolean; studyOnly: boolean }): boolean {
@@ -165,7 +195,7 @@ export function holdsHabitAsk(c: CarryOn, input: { quickStart: boolean; studyOnl
 }
 
 /**
- * The create that "Keep going" sends. The server reads the follow-on's
+ * The create that "Continue studying" sends after a Quick 5. The server reads the follow-on's
  * material from the Quick 5 (`followOn`); the title, depth and length are
  * what older servers, which ignore `followOn`, start instead (as before).
  */
@@ -178,9 +208,4 @@ export function followOnCreateInput(input: { workspaceId: string; quick5Id: stri
     quickStart: false,
     followOn: { sessionId: input.quick5Id },
   };
-}
-
-/** Seconds left of the countdown, from when it started (never below 0). */
-export function countdownLeft(startedAt: number, now: number, total: number = FOLLOW_ON_COUNTDOWN_S): number {
-  return Math.max(0, total - Math.floor((now - startedAt) / 1000));
 }

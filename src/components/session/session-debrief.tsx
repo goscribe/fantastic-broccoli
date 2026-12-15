@@ -2,7 +2,7 @@
 
 import { useNewUi } from "@/lib/new-ui";
 import { MathText } from "@/components/ui/markdown-text";
-import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useState, type CSSProperties, type ReactNode } from "react";
 import { Button } from "@/components/ui/button";
 import Link from "next/link";
 import Image from "next/image";
@@ -33,7 +33,7 @@ import { beginMistakesWait, launchStart, sessionResult } from "@/lib/pending-sta
 import { openingSession } from "@/lib/start-handoff";
 import type { StartResult, WaitInfo } from "@/lib/session-wait";
 import { useFollowOn } from "@/components/session/use-follow-on";
-import { autoAdvances, carryOn, carryOnSessions, countdownLeft, FOLLOW_ON_COUNTDOWN_S, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk } from "@/lib/follow-on";
+import { carryOn, carryOnSessions, endChoiceProps, endChoices, FOLLOW_ON_MINUTES, followOnCreateInput, holdsHabitAsk, type EndChoice } from "@/lib/follow-on";
 import "@/lib/i18n/follow-on";
 import { deckEntries } from "@/components/bank/bank-content";
 import { remainingMinutes } from "@/components/session/session-progress";
@@ -55,7 +55,7 @@ import { coursesApi } from "@/lib/api/courses";
 import { loadCourse } from "@/components/courses/course-picker";
 import { notesApi } from "@/lib/api/notes";
 import { noteHref } from "@/lib/notes";
-import { track, type DebriefNextKind } from "@/lib/funnel";
+import { track } from "@/lib/funnel";
 import "@/lib/i18n/purpose";
 import "@/lib/i18n/start-check";
 import { confidenceCat, confidenceFace, confidenceResult, type ConfidenceFace, type ConfidenceVerdict } from "@/lib/start-check";
@@ -403,7 +403,7 @@ function TextAction({
  * a line under the title plus an optional "full report" below.
  */
 export function SessionDebrief({
-  onBack,
+  onFinish,
   sessionId,
   workspaceId,
   subjectTitle,
@@ -426,7 +426,8 @@ export function SessionDebrief({
   confidenceBefore?: number | null;
   /** The session's activities: their saved answers draw the row of answer dots. */
   activities?: SessionActivity[];
-  onBack: () => void;
+  /** "Finish for today": home (where the streak is) unless given. */
+  onFinish?: () => void;
   /** Opens Copilot with this text in the input (the learner sends it). */
   onAskCopilot?: (prompt: string) => void;
   sessionId: string;
@@ -497,7 +498,7 @@ export function SessionDebrief({
   // The follow-on: written while the Quick 5 was answered (session page), asked again here until it is ready.
   const { data: followOn } = useFollowOn(sessionId, handOff && !studyOnly && !!subjectSessions && !fullSession);
   const carry = carryOn({ sessionsLoaded: !!subjectSessions, fullSession, followOn });
-  // "Keep going": the follow-on on this Quick 5's material (claimed when it was pregenerated: then it opens on question 1,
+  // "Continue studying" after a Quick 5: the follow-on on this Quick 5's material (claimed when it was pregenerated: then it opens on question 1,
   // no wait). An older server ignores `followOn` and starts the same 15-minute session as before; at the free limit the
   // wall opens, as before.
   const startFull = {
@@ -510,53 +511,12 @@ export function SessionDebrief({
     },
   };
 
-  /** The one next step was tapped (funnel: which kind gets taken). */
-  const nextTapped = (kind: DebriefNextKind) => track("debrief.next_tapped", { kind }, workspaceId);
+  // After a Quick 5: its unfinished full session, else its follow-on. Only ever on a tap: nothing here starts by itself.
   const keepGoing = () => {
-    nextTapped("session");
     if (fullSession) openSession(fullSession);
     else startFull.mutate();
   };
-  // A ready next step starts by itself after a short, visible countdown, unless the student touches the screen or stays.
-  const [stayed, setStayed] = useState(false);
-  const [ticked, setTicked] = useState<number | null>(null);
-  const keepGoingRef = useRef(keepGoing);
-  useEffect(() => {
-    keepGoingRef.current = keepGoing;
-  });
-  const counting = handOff && !studyOnly && autoAdvances(carry, { cancelled: stayed, busy: startFull.isPending });
-  useEffect(() => {
-    if (!counting) return;
-    const from = Date.now();
-    const timer = window.setInterval(() => {
-      const left = countdownLeft(from, Date.now());
-      setTicked(left);
-      if (left > 0) return;
-      window.clearInterval(timer);
-      // Once: a failed start (shown as usual) does not count down again.
-      setStayed(true);
-      keepGoingRef.current();
-    }, 250);
-    // Any tap or key elsewhere on the screen means they are doing something here: stop counting.
-    const stop = (e: Event) => {
-      if ((e.target as HTMLElement | null)?.closest?.("[data-keep-going]")) return;
-      setStayed(true);
-    };
-    const hidden = () => {
-      if (document.visibilityState === "hidden") setStayed(true);
-    };
-    window.addEventListener("pointerdown", stop, true);
-    window.addEventListener("keydown", stop, true);
-    document.addEventListener("visibilitychange", hidden);
-    return () => {
-      window.clearInterval(timer);
-      window.removeEventListener("pointerdown", stop, true);
-      window.removeEventListener("keydown", stop, true);
-      document.removeEventListener("visibilitychange", hidden);
-    };
-  }, [counting]);
-  const secondsLeft = counting ? (ticked ?? FOLLOW_ON_COUNTDOWN_S) : null;
-  // The study-time ask waits for the follow-on's own end screen, so its sheet never covers "Keep going".
+  // The study-time ask waits for the follow-on's own end screen, so its sheet never covers the choices.
   const holdHabit = handOff && holdsHabitAsk(carry, { quickStart, studyOnly });
   const carrySub =
     quizPath && !fullSession
@@ -664,74 +624,58 @@ export function SessionDebrief({
   // "Fix N mistakes" sits right under the main button; the rest are optional extras further down.
   const showSteps = (!!deck && !!workspaceId) || (!!askRow && !!onAskCopilot);
 
-  const primary = studyOnly ? (
-    <Button
-      size="lg"
-      data-practice-cta
-      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
-      disabled={startPractice.isPending}
-      onClick={() => {
-        nextTapped("session");
-        startPractice.mutate();
-      }}
-    >
-      {startPractice.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4 fill-current" />}
-      <span className="min-w-0 truncate">{t("studyDone.cta")}</span>
-    </Button>
-  ) : handOff ? (
-    <Button
-      size="lg"
-      data-keep-going
-      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
-      disabled={sessionsLoading || startFull.isPending}
-      onClick={keepGoing}
-    >
-      {startFull.isPending || sessionsLoading ? (
-        <Loader2 className="mr-2 h-4 w-4 animate-spin" />
-      ) : (
-        <Play className="mr-2 h-4 w-4 fill-current" />
-      )}
-      <span className="min-w-0 truncate">{t("followOn.cta")}</span>
-      <ArrowRight className="ml-1.5 h-4 w-4" />
-    </Button>
-  ) : quickStart ? (
-    <Button
-      size="lg"
-      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
-      onClick={() => {
-        nextTapped("home");
-        onBack();
-      }}
-    >
-      {t("debrief.continue")}
-      <ArrowRight className="ml-1.5 h-4 w-4" />
-    </Button>
-  ) : weakest ? (
-    <Button
-      size="lg"
-      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
-      disabled={startWeakest.isPending}
-      onClick={() => {
-        nextTapped("topic");
-        startWeakest.mutate(weakest.label);
-      }}
-    >
-      {startWeakest.isPending ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Play className="mr-2 h-4 w-4 fill-current" />}
-      <span className="min-w-0 truncate">{t("debrief.nextTopic").replace("{topic}", weakest.label)}</span>
+  // The end screen's choices, the main button first (lib/follow-on.ts endChoices). Nothing starts by itself.
+  const choices = endChoices({ mistakes: studyOnly ? 0 : mistakes, canContinue: studyOnly || handOff || !!weakest });
+  const mainChoice = choices[0];
+  // Which one is the main button depends on the mistakes count: wait for it, so the buttons never swap under a thumb.
+  const choicesReady = studyOnly || !!stats || statsError;
+  const choiceTapped = (choice: EndChoice) =>
+    track("debrief.next_tapped", endChoiceProps(choice, { after: studyOnly ? "study" : quickStart ? "quick5" : "session", main: mainChoice }), workspaceId);
+  const fixLabel = (mistakes === 1 ? t("endChoice.fixOne") : t("endChoice.fix")).replace("{n}", String(mistakes)).replace("{m}", String(fixMinutes(mistakes)));
+  const tapFix = () => {
+    choiceTapped("fix");
+    beginMistakesWait();
+  };
+  // More studying: practice on what was read, a Quick 5's follow-on (or its unfinished full session), a full session's weakest topic.
+  const continueLabel = studyOnly ? t("studyDone.cta") : t("endChoice.continue").replace("{n}", String(handOff ? fullMinutes : FOLLOW_UP_MINUTES));
+  const continueSub = studySession
+    ? t(studySession.courseTopic?.includes(",") ? "studyDone.ctaSubTopics" : "studyDone.ctaSub").replace("{n}", String(studySession.courseTopic && !studySession.courseTopic.includes(",") ? 30 : studySession.durationMinutes))
+    : handOff
+      ? carrySub
+      : weakest
+        ? t("debrief.nextTopic").replace("{topic}", weakest.label)
+        : "";
+  const continueBusy = launched || (handOff && sessionsLoading);
+  const tapContinue = () => {
+    choiceTapped("continue");
+    if (studyOnly) startPractice.mutate();
+    else if (handOff) keepGoing();
+    else if (weakest) startWeakest.mutate(weakest.label);
+  };
+  // Done for today: home, where the streak is.
+  const tapFinish = () => {
+    choiceTapped("finish");
+    if (onFinish) onFinish();
+    else router.push("/");
+  };
+  const mainButton = "btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold";
+  const main = !choicesReady ? (
+    <span className={cn("block h-[52px] w-full rounded-[var(--r-button)]", newUi ? "skeleton" : "animate-pulse bg-muted")} role="status" />
+  ) : mainChoice === "fix" ? (
+    <Link href={practiceHref({ sessionId })} className="block w-full" data-choice="fix" onClick={tapFix}>
+      <Button size="lg" className={mainButton}>
+        <Play className="mr-2 h-4 w-4 shrink-0 fill-current" />
+        <span className="min-w-0 truncate">{fixLabel}</span>
+      </Button>
+    </Link>
+  ) : mainChoice === "continue" ? (
+    <Button size="lg" data-choice="continue" data-practice-cta={studyOnly ? "" : undefined} className={mainButton} disabled={continueBusy} onClick={tapContinue}>
+      {continueBusy ? <Loader2 className="mr-2 h-4 w-4 shrink-0 animate-spin" /> : <Play className="mr-2 h-4 w-4 shrink-0 fill-current" />}
+      <span className="min-w-0 truncate">{continueLabel}</span>
     </Button>
   ) : (
-    // Nothing else to suggest: back to the subject, never "review due cards"
-    // (flashcard reviews are optional, on the Flashcards page).
-    <Button
-      size="lg"
-      className="btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold"
-      onClick={() => {
-        nextTapped("home");
-        onBack();
-      }}
-    >
-      {t("debrief.continue")}
-      <ArrowRight className="ml-1.5 h-4 w-4" />
+    <Button size="lg" data-choice="finish" className={mainButton} onClick={tapFinish}>
+      {t("endChoice.finish")}
     </Button>
   );
 
@@ -766,10 +710,6 @@ export function SessionDebrief({
     const pose: MascotPose = band === "okay" && streakLitDays ? "flame" : BAND_POSE[band];
     const pct = !studyOnly && stats && stats.accuracy !== null ? Math.round(stats.accuracy * 100) : null;
     const dots = stats ? resultDots(stats.answered, stats.correct, activities ? questionTrail(activities, restoredDraft) : []) : null;
-    // Mistakes to fix come first; a Quick 5 keeps its hand-off to the full session as the main step.
-    const fixFirst = mistakes > 0 && !handOff && !studyOnly;
-    const fixTitle = (mistakes === 1 ? t("habit.fixTitleOne") : t("habit.fixTitle")).replace("{n}", String(mistakes));
-    const fixSub = t("habit.fixSub").replace("{m}", String(fixMinutes(mistakes)));
     // Asked "how confident?" at the start: their number beside the result, on the same scale.
     const said = stats && !studyOnly ? confidenceResult(confidenceBefore, stats.correct, stats.answered) : null;
     // "You got 3/5": the same count as the headline, and (a Quick 5) how the harder questions went.
@@ -777,20 +717,6 @@ export function SessionDebrief({
     const levels = quickStart && activities ? difficultyResults(activities, restoredDraft) : null;
     // Medium + hard after an easy first question; with no easy one (the standard mix), the hard ones only.
     const exam = quick5LevelLine(levels);
-    const mainButton = "btn-chunky rounded-[var(--r-button)] h-[52px] w-full text-[16px] font-extrabold sm:w-auto sm:min-w-[300px]";
-    // What the main button would have been, as a text link under "Fix N mistakes".
-    const demoted = !fixFirst ? null : quickStart ? (
-      <TextAction i={8} title={t("debrief.continue")} onClick={onBack} />
-    ) : weakest ? (
-      <TextAction
-        i={0}
-        title={t("debrief.nextTopic").replace("{topic}", weakest.label)}
-        onClick={() => startWeakest.mutate(weakest.label)}
-        disabled={startWeakest.isPending}
-      />
-    ) : (
-      <TextAction i={8} title={t("debrief.continue")} onClick={onBack} />
-    );
     return (
       <div className="@container mx-auto flex w-full max-w-2xl flex-col pb-10 text-left" data-debrief data-band={stats ? band : undefined}>
         {/*
@@ -879,53 +805,18 @@ export function SessionDebrief({
           </div>
         ) : null}
 
-        {/* One next step. */}
-        <div className="life-rise mt-6 w-full px-1" style={{ ["--i" as string]: 4 }}>
-          {fixFirst ? (
-            <>
-              <Link href={practiceHref({ sessionId })} className="block w-full sm:w-fit" onClick={() => {
-                nextTapped("mistakes");
-                beginMistakesWait();
-              }}>
-                <Button size="lg" className={mainButton}>
-                  <Play className="mr-2 h-4 w-4 fill-current" />
-                  {fixTitle}
-                </Button>
-              </Link>
-              <p className="mt-2.5 text-small text-muted-foreground">{fixSub}</p>
-            </>
-          ) : (
-            <div className="[&_button]:sm:w-auto [&_button]:sm:min-w-[300px] [&>a]:sm:w-fit">{primary}</div>
-          )}
-          {handOff && !fixFirst && (
-            <p className="mt-2.5 text-small text-muted-foreground" data-carry={carry.kind}>
-              {carrySub}
-            </p>
-          )}
-          {secondsLeft !== null && secondsLeft > 0 && (
-            <p className="mt-1.5 flex flex-wrap items-center gap-x-3 text-small font-bold text-foreground" data-countdown={secondsLeft}>
-              <span aria-hidden>{t("followOn.countdown").replace("{s}", String(secondsLeft))}</span>
-              <span className="sr-only" aria-live="polite">{t("followOn.countdown").replace("{s}", String(FOLLOW_ON_COUNTDOWN_S))}</span>
-              <button
-                type="button"
-                onClick={() => setStayed(true)}
-                className="min-h-11 text-muted-foreground underline decoration-border-strong underline-offset-4 hover:text-foreground"
-              >
-                {t("followOn.stay")}
-              </button>
-            </p>
-          )}
-          {studySession && (
-            <p className="mt-2.5 text-small text-muted-foreground">
-              {t(studySession.courseTopic?.includes(",") ? "studyDone.ctaSubTopics" : "studyDone.ctaSub").replace("{n}", String(studySession.courseTopic && !studySession.courseTopic.includes(",") ? 30 : studySession.durationMinutes))}
+        {/* The choices: one main button, the others as links under it. Nothing starts by itself. */}
+        <div className="life-rise mt-6 w-full px-1" style={{ ["--i" as string]: 4 }} data-end-choices={choicesReady ? choices.join(" ") : undefined}>
+          <div className="[&_button]:sm:w-auto [&_button]:sm:min-w-[300px] [&>a]:sm:w-fit [&>span]:sm:w-[300px]">{main}</div>
+          {choicesReady && mainChoice === "continue" && continueSub && (
+            <p className="mt-2.5 text-small text-muted-foreground" data-carry={handOff ? carry.kind : undefined}>
+              {continueSub}
             </p>
           )}
         </div>
-        {/* At most two other ways on, then everything else behind one disclosure. */}
         <ul className="mt-3 w-full px-1">
-          {demoted}
-          {mistakes > 0 && !fixFirst && (
-            <TextAction i={5} title={fixTitle} sub={fixSub} href={practiceHref({ sessionId })} />
+          {choicesReady && mainChoice !== "continue" && choices.includes("continue") && (
+            <TextAction i={5} title={continueLabel} sub={handOff ? undefined : continueSub} onClick={tapContinue} disabled={continueBusy} />
           )}
           {/* An older, unrelated unfinished session: still one tap away, never the main step. */}
           {handOff && otherUnfinished && (
@@ -936,9 +827,7 @@ export function SessionDebrief({
               href={`/workspace/${workspaceId}/session/${otherUnfinished.id}`}
             />
           )}
-          {(handOff || !quickStart) && (
-            <TextAction i={6} title={t("session.backToWorkspace")} onClick={onBack} />
-          )}
+          {choicesReady && mainChoice !== "finish" && <TextAction i={6} title={t("endChoice.finish")} onClick={tapFinish} />}
           <li className="life-rise" style={{ ["--i" as string]: 7 }}>
             <button
               type="button"
@@ -1080,22 +969,18 @@ export function SessionDebrief({
         </p>
       )}
 
-      <div className="mt-4 w-full space-y-3 sm:mt-7">
-        {primary}
-        {handOff && <p className="text-left text-small text-muted-foreground">{carrySub}</p>}
-        {/* The second step sits right under the first, so both are visible without scrolling. */}
-        {mistakes > 0 && (
+      {/* The choices: one main button, the others under it. Nothing starts by itself. */}
+      <div className="mt-4 w-full space-y-3 sm:mt-7" data-end-choices={choicesReady ? choices.join(" ") : undefined}>
+        {main}
+        {choicesReady && mainChoice === "continue" && continueSub && <p className="text-left text-small text-muted-foreground">{continueSub}</p>}
+        {choicesReady && mainChoice !== "continue" && choices.includes("continue") && (
           <div className="life-press overflow-hidden rounded-[22px] bg-muted text-left">
-            <NextStep
-              title={(mistakes === 1 ? t("habit.fixTitleOne") : t("habit.fixTitle")).replace("{n}", String(mistakes))}
-              sub={t("habit.fixSub").replace("{m}", String(fixMinutes(mistakes)))}
-              href={practiceHref({ sessionId })}
-            />
+            <NextStep title={continueLabel} sub={continueSub} onClick={tapContinue} />
           </div>
         )}
-        {(handOff || !quickStart) && (
-          <Button size="md" variant="ghost" className="h-11 w-full text-muted-foreground" onClick={onBack}>
-            {t("session.backToWorkspace")}
+        {choicesReady && mainChoice !== "finish" && (
+          <Button size="md" variant="ghost" className="h-11 w-full text-muted-foreground" onClick={tapFinish}>
+            {t("endChoice.finish")}
           </Button>
         )}
       </div>
