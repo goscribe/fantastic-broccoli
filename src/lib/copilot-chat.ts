@@ -1,9 +1,13 @@
+import type { McqContent, WorksheetContent } from "@/types";
+import { promptWithoutMarks } from "./worksheet-flow";
+
 /**
  * The session copilot's chat logic, kept out of the component so it can be
  * tested: which suggestion chips to offer, the step-by-step hint ladder, the
  * answer-leak guard on what the app sends, how a reply is cut into short
- * bubbles, a lettered quick-check question inside a reply, and quoted note
- * snippets cut without splitting a `$…$`, `$$…$$` or `**…**` pair.
+ * bubbles, a lettered quick-check question inside a reply, quoted note
+ * snippets cut without splitting a `$…$`, `$$…$$` or `**…**` pair, and which
+ * question the panel names at its top.
  */
 
 /**
@@ -327,4 +331,69 @@ function extendToClose(text: string, from: number, reach: number): string | null
     if (unclosedMarker(candidate) < 0 && /[$*]$/.test(candidate)) return candidate;
   }
   return null;
+}
+
+/** The question (and part) on screen in a session, as the copilot's header names it. */
+export interface ScreenItem {
+  /** Changes whenever the question, or the part of it, on screen changes. */
+  key: string;
+  number: number;
+  /** The part's label ("b") when one part of a question with several is on screen. */
+  part?: string;
+  /** The question as the student reads it, on one line. */
+  text?: string;
+}
+
+const oneLine = (s: string | undefined) => s?.replace(/\s+/g, " ").trim() || undefined;
+
+/**
+ * What an activity shows right now: question `index` and, on a worksheet
+ * that shows one part at a time, part `partIndex`. A multiple-choice question
+ * gives its text; a worksheet question gives the part on screen, or with
+ * every part on screen its stem (its only part when it has just one).
+ */
+export function screenItem(
+  activity: { id: string; type: string; content: unknown },
+  index: number,
+  partIndex?: number,
+): ScreenItem {
+  const whole = { key: `${activity.id}:${index}`, number: index + 1 };
+  if (activity.type === "mcq") {
+    return { ...whole, text: oneLine((activity.content as McqContent).questions?.[index]?.question) };
+  }
+  if (activity.type === "worksheet") {
+    const step = (activity.content as WorksheetContent).steps?.[index];
+    if (!step) return whole;
+    const prompt = (i: number) => oneLine(promptWithoutMarks(step.parts[i].prompt, step.parts[i].marks ?? 1));
+    if (partIndex !== undefined && step.parts.length > 1 && step.parts[partIndex]) {
+      return { key: `${whole.key}:${partIndex}`, number: whole.number, part: step.parts[partIndex].label, text: prompt(partIndex) };
+    }
+    return { ...whole, text: step.parts.length === 1 ? prompt(0) : oneLine(step.intro) ?? oneLine(step.title) };
+  }
+  return whole;
+}
+
+/**
+ * The question pinned at the top of the copilot ("Question 3 (b) · Explain…"):
+ * always the one on screen. A Hint / Why? request brings its own line
+ * (`ask.pinned`) and stays set until the panel closes, so it is only shown
+ * while its question (`ask.itemKey`) is still the one on screen.
+ *
+ * Prod (Dec 2026): on question 3 of a worksheet the panel said it was helping
+ * with question three under question one's prompt, left from an earlier Hint.
+ */
+export function pinnedQuestion(input: {
+  item?: { key: string; number?: number; part?: string; text?: string };
+  ask?: { pinned?: string; itemKey?: string };
+  /** "Question {n}" and "This question", in the student's language. */
+  questionN: string;
+  thisQuestion: string;
+}): string | undefined {
+  const { item, ask } = input;
+  if (item?.text) {
+    const name = item.number ? input.questionN.replace("{n}", String(item.number)) : input.thisQuestion;
+    return `${name}${item.part ? ` (${item.part})` : ""} · ${item.text}`;
+  }
+  const sameQuestion = ask?.itemKey === undefined ? !item : ask.itemKey === item?.key;
+  return ask?.pinned && sameQuestion ? ask.pinned : undefined;
 }

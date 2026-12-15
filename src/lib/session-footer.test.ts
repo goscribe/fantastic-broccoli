@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { footerBackStep, footerNextStep, nextUnanswered, sessionBonusEarned, sessionFinished, showSessionFooter, unfinishedSummary } from "./session-footer";
+import { footerBackStep, footerNextStep, nextActivityId, nextUnanswered, sessionBonusEarned, sessionFinished, showSessionFooter, unfinishedSummary } from "./session-footer";
 
 test("a one-activity session (Quick 5) has no bottom bar", () => {
   assert.equal(showSessionFooter(1), false);
@@ -60,4 +60,43 @@ test("the optional review at the end never holds a session open or costs the bon
   assert.equal(sessionBonusEarned([{ status: "completed" }, { status: "skipped" }]), false, "skipping a required one still costs the bonus");
   assert.equal(sessionFinished([{ status: "pending", optional: true }]), false, "nothing required: not a finished session");
   assert.deepEqual(unfinishedSummary([{ id: "a", status: "pending" }, { id: "r", status: "pending", optional: true }]), { left: 1, minutes: 1, resumeId: "a" });
+});
+
+const plan = (statuses: string[], optionalLast = false) =>
+  statuses.map((status, i) => ({ id: `a${i + 1}`, status, ...(optionalLast && i === statuses.length - 1 ? { optional: true } : {}) }));
+
+test("Next opens the next activity that is not finished", () => {
+  // In order, as on a first pass.
+  assert.equal(nextActivityId(plan(["completed", "in_progress", "pending", "pending"]), "a2"), "a3");
+  // Finished and skipped ones are passed over.
+  assert.equal(nextActivityId(plan(["in_progress", "completed", "skipped", "pending"]), "a1"), "a4");
+  // An activity that is not in the plan leads nowhere.
+  assert.equal(nextActivityId(plan(["pending", "pending"]), "nope"), null);
+});
+
+test("finishing an activity passed over earlier ends the session, never reopens a finished one", () => {
+  // The tester's session: activity 4 passed, 5 to 7 finished, then sent back to 4.
+  const acts = plan(["completed", "completed", "completed", "in_progress", "completed", "completed", "completed"]);
+  assert.equal(nextActivityId(acts, "a4"), null, "after the last outstanding activity comes the end screen, not activity 5");
+  // The same when it had been skipped on purpose and is redone from the step bar.
+  assert.equal(nextActivityId(plan(["completed", "completed", "completed", "skipped", "completed", "completed", "completed"]), "a4"), null);
+});
+
+test("after the last activity, Next goes back to one passed over earlier", () => {
+  const acts = plan(["completed", "in_progress", "completed", "pending", "in_progress"]);
+  assert.equal(nextActivityId(acts, "a5"), "a2", "the first one still to do");
+  // Those after the current one come before any earlier one.
+  assert.equal(nextActivityId(acts, "a2"), "a4");
+  // One skipped on purpose is not gone back to.
+  assert.equal(nextActivityId(plan(["skipped", "completed", "in_progress"]), "a3"), null);
+});
+
+test("the optional review keeps its place at the end but is never gone back to", () => {
+  // It follows the last required activity, as before.
+  assert.equal(nextActivityId(plan(["completed", "in_progress", "pending"], true), "a2"), "a3");
+  // Done with it (or skipped it): back to what was passed over, then the end.
+  assert.equal(nextActivityId(plan(["in_progress", "completed", "in_progress"], true), "a3"), "a1");
+  assert.equal(nextActivityId(plan(["completed", "completed", "completed"], true), "a2"), null);
+  // Opened and left unfinished: still ahead in the plan, so it comes next.
+  assert.equal(nextActivityId(plan(["in_progress", "completed", "in_progress"], true), "a1"), "a3");
 });

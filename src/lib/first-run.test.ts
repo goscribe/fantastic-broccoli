@@ -1,7 +1,7 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { pastedSubjectTitle, shouldShowFirstRun, topicStart, topicTitle, uploadSubjectTitle } from "./first-run";
-import { clampMs, funnelPayload } from "./funnel";
+import { clampMs, funnelPayload, withoutNewerProps } from "./funnel";
 
 test("typed topics keep their wording and pick up the exam board", () => {
   assert.deepEqual(topicStart("  IB Physics –   atomic structure "), {
@@ -90,4 +90,13 @@ test("first run is only for a successful, empty answer; a failed load never look
   assert.equal(shouldShowFirstRun({ ...base, workspaceCount: 2, sessionCounts: [0, null] }), false, "a failed sessions request is unknown, not zero");
   assert.equal(shouldShowFirstRun({ ...base, workspaceCount: 2, skipped: true, sessionCounts: [0, 0] }), false);
   assert.equal(shouldShowFirstRun({ ...base, workspaceCount: 7, sessionCounts: [] }), false, "established students skip the check");
+});
+
+test("an end-screen tap is still counted by a server that does not know the newer props", () => {
+  const body = funnelPayload("debrief.next_tapped", { kind: "session", after: "quick5", primary: true }, { now: 0, viewportWidth: 390, touch: true }, "w1");
+  assert.deepEqual(body.props, { kind: "session", after: "quick5", primary: true, viewportWidth: 390, touch: true });
+  // Sent again without them when refused: the kind every server knows is kept.
+  assert.deepEqual(withoutNewerProps(body), { event: "debrief.next_tapped", workspaceId: "w1", props: { kind: "session", viewportWidth: 390, touch: true } });
+  // Nothing newer in it: a refusal is not retried.
+  assert.equal(withoutNewerProps(funnelPayload("quick5.finished", { correct: 4, total: 5 }, { now: 0 })), null);
 });

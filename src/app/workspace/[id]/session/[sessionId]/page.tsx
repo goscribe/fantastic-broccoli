@@ -22,9 +22,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { fetchWorkspace } from "@/lib/api/workspace";
 import {
   addSessionNote,
-  appendActivities,
   deleteStudySession,
-  fetchExtensionActivities,
   fetchStudySession,
   removeSessionNote,
   retryStudySession,
@@ -101,8 +99,9 @@ import { isNonCalculator, sessionCalculatorContext } from "@/lib/calculator/acce
 import { resolveSubjectFamily } from "@/lib/subject-family";
 import { ACTIVITY_TYPE_LABELS } from "@/components/session/activity-item";
 import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
-import { getItemNav, useCurrentItemIndex } from "@/lib/current-item";
-import { footerBackStep, footerNextStep, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
+import { getItemNav, useCurrentItemIndex, useCurrentPartIndex } from "@/lib/current-item";
+import { screenItem } from "@/lib/copilot-chat";
+import { footerBackStep, footerNextStep, nextActivityId, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
 import { flushActivityDraft } from "@/lib/use-activity-draft";
 import { playableWhileWriting } from "@/lib/first-question";
 import "@/lib/i18n/purpose";
@@ -287,7 +286,7 @@ export default function SessionDetailPage() {
   // open the panel with the text already in the input.
   const [copilotDraft, setCopilotDraft] = useState<{ text: string; id: number }>();
   // The question card's Hint / Why?: Copilot about this question, as a half-sheet on phones.
-  const [copilotAsk, setCopilotAsk] = useState<{ intent: "hint" | "why"; id: number; label: string; pinned?: string; prepare?: () => Promise<void> }>();
+  const [copilotAsk, setCopilotAsk] = useState<{ intent: "hint" | "why"; id: number; label: string; pinned?: string; itemKey?: string; prepare?: () => Promise<void> }>();
   const [footerMenu, setFooterMenu] = useState(false);
   const askSeq = useRef(0);
   const askCopilot = useCallback((text: string) => {
@@ -304,8 +303,6 @@ export default function SessionDetailPage() {
   const [highlightsByActivity, setHighlightsByActivity] = useState<
     Record<string, ReadingHighlight[]>
   >({});
-  const [extended, setExtended] = useState(false);
-  const [extendDismissed, setExtendDismissed] = useState(false);
   // Horizontal feed navigation: which way the last slide change went, and a
   // short-lived reward card ("Nice — 3 to go" + "Next: …") after an activity
   // is completed. The card holds the finished activity on screen for
@@ -323,31 +320,15 @@ export default function SessionDetailPage() {
   );
   const touchStart = useRef<{ x: number; y: number } | null>(null);
 
-  const { data: extensions = [] } = useQuery({
-    queryKey: ["plan-extensions", sessionId],
-    queryFn: () =>
-      fetchExtensionActivities(
-        workspaceId,
-        sessionId,
-        session?.activities.length ?? 0,
-      ),
-    enabled: planReady,
-  });
-  const activities = useMemo(
-    () =>
-      session
-        ? extended
-          ? [...session.activities, ...extensions]
-          : session.activities
-        : [],
-    [session, extended, extensions],
-  );
+  // The plan is never made longer inside a session: an offer to keep going is a choice on the end screen (lib/follow-on.ts).
+  const activities = useMemo(() => session?.activities ?? [], [session]);
 
   const activeActivity = useMemo(
     () => activities.find((a) => a.id === activeActivityId),
     [activities, activeActivityId],
   );
   const activeItemIndex = useCurrentItemIndex(activeActivity?.id);
+  const activePartIndex = useCurrentPartIndex(activeActivity?.id);
   // How the student did on each item this visit ("activityId:index"), so the
   // copilot picks its chips and never offers the answer before one is given.
   const [itemResults, setItemResults] = useState<Record<string, "right" | "wrong" | "answered">>({});
@@ -362,12 +343,12 @@ export default function SessionDetailPage() {
     if (!activeActivity || !GRADABLE_TYPES.has(activeActivity.type)) return undefined;
     const index = activeItemIndex ?? 0;
     const key = `${activeActivity.id}:${index}`;
-    const q = activeActivity.type === "mcq" ? (activeActivity.content as McqContent).questions[index] : undefined;
     // A question answered on an earlier visit (its saved draft) counts as answered.
     const saved = (activeActivity.draft as { answersByQ?: (number | null)[] } | null | undefined)?.answersByQ?.[index];
     const status = itemResults[key] ?? (activeActivity.status === "completed" || (saved !== null && saved !== undefined) ? "answered" : "unanswered");
-    return { key, number: index + 1, status, text: q?.question.replace(/\s+/g, " ").trim() };
-  }, [activeActivity, activeItemIndex, itemResults]);
+    // The question, and on a worksheet the part, that is on screen now.
+    return { ...screenItem(activeActivity, index, activePartIndex), status };
+  }, [activeActivity, activeItemIndex, activePartIndex, itemResults]);
   // The calculator: in the top bar for subjects that use one, off on a non-calculator paper.
   const subjectFamily = resolveSubjectFamily(workspace?.subjectFamily, workspace?.title);
   const nonCalculator = useMemo(
@@ -451,6 +432,8 @@ export default function SessionDetailPage() {
     if (session?.quickStart) track("quick5.started", {}, workspaceId);
   }, [activeActivity, session?.quickStart, workspaceId]);
 
+  // What this visit has sent as done: "what is left" counts it before the server's answer is back.
+  const settledHere = useRef(new Map<string, "completed" | "skipped">());
   const completeActivity = useMutation({
     // A dropped request here costs the learner their streak day; retry it.
     retry: 2,
@@ -505,8 +488,11 @@ export default function SessionDetailPage() {
         setStreakLitDays(after.current);
       }
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["study-session", sessionId] }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["study-session", sessionId] });
+      // The end screen may have asked for its numbers before this landed: its points and score then missed the last activity.
+      queryClient.invalidateQueries({ queryKey: ["session-stats", sessionId] });
+    },
   });
   const addNote = useMutation({
     mutationFn: (content: string) => addSessionNote(sessionId, content),
@@ -514,9 +500,6 @@ export default function SessionDetailPage() {
   });
   const removeNote = useMutation({
     mutationFn: (noteId: string) => removeSessionNote(noteId),
-  });
-  const extendPlan = useMutation({
-    mutationFn: () => appendActivities(sessionId, extensions),
   });
 
   const notes = [...(session?.comments ?? []), ...localNotes].filter(
@@ -655,36 +638,55 @@ export default function SessionDetailPage() {
     setReward(null);
   };
 
+  /** Which way the feed slides from one activity to another (null: the end screen). */
+  const directionTo = (fromId: string, toId: string | null): "forward" | "back" => {
+    const to = toId ? activities.findIndex((a) => a.id === toId) : activities.length;
+    return to >= activities.findIndex((a) => a.id === fromId) ? "forward" : "back";
+  };
+
   /** Leave the reward card for the activity after it (if still on it). */
   const advanceFrom = (fromId: string, nextId: string | null) => {
     clearReward();
-    setNavDirection("forward");
+    setNavDirection(directionTo(fromId, nextId));
     setChosenActivityId((prev) => (prev === fromId ? nextId : prev));
   };
+
+  /** Records an activity as completed (or skipped). */
+  const sendDone = (activityId: string, skipped = false) => {
+    settledHere.current.set(activityId, skipped ? "skipped" : "completed");
+    completeActivity.mutate({ activityId, skipped }, { onError: () => settledHere.current.delete(activityId) });
+  };
+  /** The plan as it stands now, with what this visit has just sent as done. */
+  const planNow = () =>
+    activities.map((a) => {
+      const sent = settledHere.current.get(a.id);
+      return sent && a.status !== "completed" ? { ...a, status: sent } : a;
+    });
 
   const goToNext = (skipped = false) => {
     if (!activeActivity) return;
     const fromId = activeActivity.id;
-    const idx = activities.findIndex((a) => a.id === fromId);
-    const next = activities[idx + 1];
-    const nextId = next?.id ?? null;
     // A second "done" tap while the reward is up just skips the wait.
     if (reward?.fromId === fromId) {
-      advanceFrom(fromId, nextId);
+      advanceFrom(fromId, reward.next?.id ?? null);
       return;
     }
     // Already recorded (e.g. an MCQ finished on its last answer): don't send it twice.
     if (skipped || activeActivity.status !== "completed") {
-      completeActivity.mutate({ activityId: fromId, skipped });
+      sendDone(fromId, skipped);
     }
-    setNavDirection("forward");
+    // The next activity still to do, or the end: never one already finished (lib/session-footer.ts).
+    const plan = planNow();
+    const nextId = nextActivityId(plan, fromId);
+    const next = activities.find((a) => a.id === nextId);
+    setNavDirection(directionTo(fromId, nextId));
     if (skipped) {
       clearReward();
       setActiveActivityId(nextId);
       return;
     }
     // The optional end-of-session review is not "left to do".
-    const remaining = activities.filter(
+    const remaining = plan.filter(
       (a) =>
         a.id !== fromId && !a.optional && a.status !== "completed" && a.status !== "skipped",
     ).length;
@@ -699,7 +701,7 @@ export default function SessionDetailPage() {
       pts: POINTS_PER_ACTIVITY,
       // The session bonus needs every activity completed (skips don't count).
       bonusPts:
-        remaining <= 1 && !activities.some((a) => a.status === "skipped" && !a.optional)
+        remaining <= 1 && !plan.some((a) => a.status === "skipped" && !a.optional)
           ? POINTS_PER_SESSION
           : 0,
     });
@@ -722,7 +724,7 @@ export default function SessionDetailPage() {
     // Stay on it (the learner is reading the last explanation): the default
     // "first unfinished" pick would jump ahead as soon as the status flips.
     setActiveActivityId((prev) => (prev === undefined ? activity.id : prev));
-    completeActivity.mutate({ activityId: activity.id });
+    sendDone(activity.id);
   };
 
   // Navigate the feed without completing anything (swipe/arrow/peek click).
@@ -750,21 +752,6 @@ export default function SessionDetailPage() {
   const activeIndex = activeActivity
     ? activities.findIndex((a) => a.id === activeActivity.id)
     : activities.length;
-  const nearEnd = activeIndex >= activities.length - 2;
-  // Quick 5 ends on purpose — its "more" is tomorrow's 5, not a longer plan.
-  const showExtendPrompt =
-    planReady &&
-    !session.quickStart &&
-    !session.mistakesPractice &&
-    nearEnd &&
-    !extended &&
-    !extendDismissed &&
-    extensions.length > 0;
-  const extensionMinutes = extensions.reduce(
-    (s, a) => s + a.estimatedMinutes,
-    0,
-  );
-
   /** Hint / Why? on a question: Copilot opens on it, with the question pinned at the top. */
   const askAbout = (activity: SessionActivity, index: number, intent: "hint" | "why") => {
     const q = activity.type === "mcq" ? (activity.content as McqContent).questions[index] : undefined;
@@ -778,6 +765,7 @@ export default function SessionDetailPage() {
       id: askSeq.current,
       label: t(intent === "hint" ? "purpose.hintFor" : "purpose.whyFor").replace("{n}", n),
       pinned: q ? `${t("purpose.pinned").replace("{n}", n)} · ${q.question.replace(/\s+/g, " ").trim()}` : undefined,
+      itemKey: `${activity.id}:${index}`,
       // "Why?" needs the server to see the answer just given (it withholds answers to unanswered questions).
       prepare: () => flushActivityDraft(activity.id),
     });
@@ -793,7 +781,11 @@ export default function SessionDetailPage() {
     const step = footerNextStep({ canItemNext: !!nav?.canNext(), activeIndex, activityCount: activities.length });
     track("session.footer_next", {}, workspaceId);
     if (step === "item") nav!.next();
-    else if (step !== "none") goToIndex(activeIndex + 1);
+    else if (step !== "none") {
+      // Past this activity's last question: the next activity still to do, or the end.
+      const nextId = nextActivityId(planNow(), activeActivity.id);
+      goToIndex(nextId ? activities.findIndex((a) => a.id === nextId) : activities.length);
+    }
   };
   const footerBack = () => {
     if (!activeActivity) return;
@@ -1004,7 +996,7 @@ export default function SessionDetailPage() {
         page={`Study session player — "${session.title}"${
           activeActivity
             ? `, activity ${activities.findIndex((a) => a.id === activeActivity.id) + 1} of ${activities.length} "${activeActivity.title}" (${activeActivity.type})${
-                activeItemIndex !== undefined ? `, item ${activeItemIndex + 1}` : ""
+                activeItemIndex !== undefined ? `, item ${activeItemIndex + 1}${copilotItem?.part ? ` part (${copilotItem.part})` : ""}` : ""
               }`
             : ", plan overview"
         } — /workspace/${workspaceId}/session/${sessionId}`}
@@ -1188,31 +1180,6 @@ export default function SessionDetailPage() {
             )}
           >
             <div ref={contentColumn} className={cn("mx-auto w-full", activeActivity ? "max-w-3xl" : "max-w-2xl")}>
-              {showExtendPrompt && (
-                <div className="mb-5 flex flex-wrap items-center gap-3 rounded-[22px] bg-muted px-5 py-4 animate-fade-up">
-                  <div className="min-w-56 flex-1">
-                    <p className="text-sm font-semibold">{t("session.extendTitle")}</p>
-                    <p className="mt-0.5 text-xs text-muted-foreground">
-                      {t("session.extendBefore")} {extensions.length} {t("session.extendAfter")} (+{extensionMinutes} {t("session.min")}).
-                    </p>
-                  </div>
-                  <div className="flex shrink-0 gap-2">
-                    <Button
-                      size="sm"
-                      onClick={() => {
-                        setExtended(true);
-                        extendPlan.mutate();
-                        if (!activeActivity) setActiveActivityId(extensions[0].id);
-                      }}
-                    >
-                      {t("session.continuePlan")}
-                    </Button>
-                    <Button size="sm" variant="ghost" onClick={() => setExtendDismissed(true)}>
-                      {t("session.finishAsPlanned")}
-                    </Button>
-                  </div>
-                </div>
-              )}
               {planFailed ? (
                 <div className="mx-auto flex max-w-md flex-col items-center pb-10 pt-6 text-center animate-fade-up sm:pt-12" role="alert">
                   <Mascot pose="think" className="h-[112px]" />
@@ -1282,7 +1249,7 @@ export default function SessionDetailPage() {
               ) : !finished ? (
                 <SessionUnfinished activities={activities} onResume={(id) => goToIndex(activities.findIndex((a) => a.id === id))} onLeave={() => router.push(`/workspace/${workspaceId}`)} />
               ) : (
-                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} sessionTitle={session.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} onBack={() => router.push(`/workspace/${workspaceId}`)} />
+                <SessionDebrief activities={activities} confidenceBefore={session.confidenceBefore} studySession={studyOnly ? session : undefined} sessionId={sessionId} workspaceId={workspaceId} subjectTitle={workspace.title} sessionTitle={session.title} quickStart={session.quickStart} sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0} streakLitDays={streakLitDays} onAskCopilot={askCopilot} />
               )}
             </div>
           </div>
@@ -1525,40 +1492,6 @@ export default function SessionDetailPage() {
                 }}
               >
                 <div className="mx-auto w-full max-w-3xl px-5 sm:px-10 py-6">
-                  {showExtendPrompt && (
-              <div className="mb-5 rounded-2xl border border-accent/30 bg-accent-soft/60 px-5 py-4 flex flex-wrap items-center gap-3 animate-fade-up">
-                <div className="flex-1 min-w-56">
-                  <p className="text-sm font-semibold">
-                    {t("session.extendTitle")}
-                  </p>
-                  <p className="text-xs text-muted-foreground mt-0.5">
-                    {t("session.extendBefore")} {extensions.length}{" "}
-                    {t("session.extendAfter")} (+{extensionMinutes}{" "}
-                    {t("session.min")}).
-                  </p>
-                </div>
-                <div className="flex gap-2 shrink-0">
-                  <Button
-                    size="sm"
-                    onClick={() => {
-                      setExtended(true);
-                      extendPlan.mutate();
-                      if (!activeActivity) setActiveActivityId(extensions[0].id);
-                    }}
-                  >
-                    {t("session.continuePlan")}
-                  </Button>
-                  <Button
-                    size="sm"
-                    variant="ghost"
-                    onClick={() => setExtendDismissed(true)}
-                  >
-                    {t("session.finishAsPlanned")}
-                  </Button>
-                </div>
-              </div>
-            )}
-
                   {activeActivity ? (
               <div className="space-y-5">
                 {cheerKey && (
@@ -1622,7 +1555,6 @@ export default function SessionDetailPage() {
                 sessionBonus={sessionBonusEarned(activities) ? POINTS_PER_SESSION : 0}
                 streakLitDays={streakLitDays}
                 onAskCopilot={askCopilot}
-                onBack={() => router.push(`/workspace/${workspaceId}`)}
               />
             )}
                 </div>

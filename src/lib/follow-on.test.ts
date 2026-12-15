@@ -1,13 +1,12 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
-  autoAdvances,
   carryOn,
   carryOnSessions,
+  endChoiceProps,
+  endChoices,
   RESUME_MAX_AGE_MS,
   sameTopic,
-  countdownLeft,
-  FOLLOW_ON_COUNTDOWN_S,
   FOLLOW_ON_MINUTES,
   followOnCreateInput,
   holdsHabitAsk,
@@ -36,15 +35,30 @@ test("carryOn: an open full session first, then the follow-on, else a start as b
   assert.deepEqual(carryOn({ sessionsLoaded: true, fullSession: undefined, followOn: null }), { kind: "start", ready: false });
 });
 
-test("autoAdvances: only into something that opens at once, and never after the student stayed", () => {
-  const idle = { cancelled: false, busy: false };
-  assert.equal(autoAdvances({ kind: "follow-on", ready: true }, idle), true);
-  assert.equal(autoAdvances({ kind: "open-full", ready: true }, idle), true);
-  assert.equal(autoAdvances({ kind: "follow-on", ready: false }, idle), false, "still being written: the button, no countdown into a wait");
-  assert.equal(autoAdvances({ kind: "start", ready: false }, idle), false, "might meet the wall: never automatic");
-  assert.equal(autoAdvances({ kind: "pending", ready: false }, idle), false);
-  assert.equal(autoAdvances({ kind: "follow-on", ready: true }, { cancelled: true, busy: false }), false);
-  assert.equal(autoAdvances({ kind: "follow-on", ready: true }, { cancelled: false, busy: true }), false);
+test("endChoices: fix first when there is something to fix, else continue; finish is always there", () => {
+  // Got something wrong: fixing it is the main button, whatever else is on offer.
+  assert.deepEqual(endChoices({ mistakes: 1, canContinue: true }), ["fix", "continue", "finish"]);
+  assert.deepEqual(endChoices({ mistakes: 3, canContinue: false }), ["fix", "finish"]);
+  // Nothing to fix: continuing is the main button.
+  assert.deepEqual(endChoices({ mistakes: 0, canContinue: true }), ["continue", "finish"]);
+  // Nothing to fix and nothing to go on to: finishing is the one button.
+  assert.deepEqual(endChoices({ mistakes: 0, canContinue: false }), ["finish"]);
+  for (const mistakes of [0, 1, 5]) for (const canContinue of [true, false]) {
+    assert.equal(endChoices({ mistakes, canContinue }).at(-1), "finish", "always there, never before a way to study");
+  }
+});
+
+test("endChoiceProps: which choice was tapped, on whose end screen, and whether it was the main button", () => {
+  // "Started a full session after a Quick 5" keeps the kind it always had.
+  assert.deepEqual(endChoiceProps("continue", { after: "quick5", main: "continue" }), { kind: "session", after: "quick5", primary: true });
+  assert.deepEqual(endChoiceProps("continue", { after: "quick5", main: "fix" }), { kind: "session", after: "quick5", primary: false });
+  assert.deepEqual(endChoiceProps("fix", { after: "quick5", main: "fix" }), { kind: "mistakes", after: "quick5", primary: true });
+  assert.deepEqual(endChoiceProps("finish", { after: "quick5", main: "fix" }), { kind: "home", after: "quick5", primary: false });
+  // After a full session "continue" is a session on its weakest topic, as before.
+  assert.deepEqual(endChoiceProps("continue", { after: "session", main: "continue" }), { kind: "topic", after: "session", primary: true });
+  assert.deepEqual(endChoiceProps("finish", { after: "session", main: "finish" }), { kind: "home", after: "session", primary: true });
+  // "Just study": practice questions on what was read.
+  assert.deepEqual(endChoiceProps("continue", { after: "study", main: "continue" }), { kind: "session", after: "study", primary: true });
 });
 
 test("holdsHabitAsk: a Quick 5 that carries on asks on the next end screen; one that cannot asks here", () => {
@@ -68,14 +82,6 @@ test("followOnCreateInput: a full start that names its Quick 5; older servers st
     quickStart: false,
     followOn: { sessionId: "q5" },
   });
-});
-
-test("countdownLeft: whole seconds down to zero, never below", () => {
-  assert.equal(countdownLeft(1000, 1000), FOLLOW_ON_COUNTDOWN_S);
-  assert.equal(countdownLeft(1000, 1999), FOLLOW_ON_COUNTDOWN_S);
-  assert.equal(countdownLeft(1000, 3000), FOLLOW_ON_COUNTDOWN_S - 2);
-  assert.equal(countdownLeft(1000, 1000 + FOLLOW_ON_COUNTDOWN_S * 1000), 0);
-  assert.equal(countdownLeft(1000, 99_000), 0);
 });
 
 // ---------- which unfinished session a Quick 5 may resume ----------

@@ -1,6 +1,10 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { courseFromLandingPage, coursesFromKeyword, knownCourse, KNOWN_COURSE_TTL_MS, parseSignupCourse, signupCourseFromQuery } from "./known-course";
+import { AUTO_SESSION_KEY, AUTO_START_KEY, courseFromLandingPage, coursesFromKeyword, knownCourse, KNOWN_COURSE_TTL_MS, parseSignupCourse, SIGNUP_COURSE_KEY, signupCourseFromQuery } from "./known-course";
+import { ownerOnSession, ownerOnSignOut, parseBrowserOwner, PENDING_STATE_KEYS } from "./browser-owner";
+import { PENDING_QUICK5_KEY } from "./notes-public/quick5";
+import { QUIZ_INTENT_KEY, QUIZ_SESSION_KEY } from "./quiz-intent";
+import { PENDING_MOCKS_KEY } from "./mocks-plan";
 import { boardOrder, firstTopic, likelyCourses } from "./courses";
 import type { CatalogTopic, CourseSummary } from "./api/courses";
 
@@ -126,4 +130,62 @@ test("mayKnowCourse: only signals that could name a course hold the first screen
   assert.equal(mayKnowCourse({ attribution: { utmTerm: "ib biology" } }), true);
   assert.equal(mayKnowCourse({ attribution: { landingPage: "/notes/ib-biology" } }), true);
   assert.equal(mayKnowCourse({ signup: { courseId: "ib-biology", at: 1 } }), true);
+});
+
+// --- Whose the browser's saved signals are (browser-owner.ts) ---
+
+test("knownCourse: what another account left in this browser never picks a new account's course", () => {
+  // Prod (Dec 2026): a new account got a Quick 5 on "Fusion and stars" right after sign-up, unasked: the last account's topic.
+  const since = NOW - 60_000;
+  const before = since - 5 * 60_000;
+  const left = {
+    signup: { courseId: "ib-math-aa", topicId: "1-1", at: before },
+    practiceRaw: JSON.stringify({ v: 1, topics: { "ap-biology/1-1": { answers: {}, correct: {}, updatedAt: before } }, promptDismissedAt: null }),
+    readingRaw: JSON.stringify({ v: 1, topics: { "ib-chemistry/s1-1": { read: ["s1"], total: 3, updatedAt: before } } }),
+    attribution: { landingPage: "/notes/aqa-gcse-biology/cells", utmTerm: "ib biology notes", capturedAt: new Date(before).toISOString() },
+  };
+  // The account that saved them still gets its course.
+  assert.equal(knownCourse(left, CATALOG, undefined, NOW).known?.courseId, "ib-math-aa");
+  assert.equal(knownCourse({ ...left, since: 0 }, CATALOG, undefined, NOW).known?.courseId, "ib-math-aa");
+  // The next account is asked: nothing is known, nothing leads the tiles.
+  assert.deepEqual(knownCourse({ ...left, since }, CATALOG, undefined, NOW), { known: null, lead: [] });
+  // A first visit with no date cannot be shown to be theirs either.
+  assert.deepEqual(knownCourse({ attribution: { landingPage: "/notes/aqa-gcse-biology/cells" }, since }, CATALOG, undefined, NOW), { known: null, lead: [] });
+  // What they did themselves after the last account left still counts.
+  const own = {
+    ...left,
+    since,
+    readingRaw: JSON.stringify({ v: 1, topics: { "ib-chemistry/s1-1": { read: ["s1"], total: 3, updatedAt: before }, "ib-biology/a1": { read: ["s1"], total: 2, updatedAt: since + 1000 } } }),
+  };
+  assert.deepEqual(knownCourse(own, CATALOG, undefined, NOW), { known: { courseId: "ib-biology", topicId: "a1", source: "reading" }, lead: ["ib-biology"] });
+  assert.equal(knownCourse({ signup: { courseId: "ap-psychology", at: since + 5 }, since }, CATALOG, undefined, NOW).known?.source, "signup");
+});
+
+test("browser owner: saved state goes to an account only when nobody else was signed in when it was saved", () => {
+  // The first account this browser sees: what was done before signing up is theirs.
+  assert.deepEqual(ownerOnSession(null, "ann", NOW), { userId: "ann", since: 0 });
+  const ann = { userId: "ann", since: 0 };
+  assert.equal(ownerOnSession(ann, "ann", NOW + 5), ann, "the same account again changes nothing");
+  // Ann signs out; Ben signs up later: only what was saved after the sign-out is his.
+  const out = ownerOnSignOut(NOW);
+  assert.deepEqual(out, { userId: null, since: NOW });
+  assert.deepEqual(ownerOnSession(out, "ben", NOW + 90_000), { userId: "ben", since: NOW });
+  // Ann back after her own sign-out: the same rule (she is past the first screen anyway).
+  assert.deepEqual(ownerOnSession(out, "ann", NOW + 90_000), { userId: "ann", since: NOW });
+  // No sign-out in between (an expired session, cleared cookies): nothing saved so far is known to be Ben's.
+  assert.deepEqual(ownerOnSession(ann, "ben", NOW + 90_000), { userId: "ben", since: NOW + 90_000 });
+});
+
+test("browser owner: the stored record survives a round trip and bad storage reads as none", () => {
+  assert.deepEqual(parseBrowserOwner(JSON.stringify({ userId: "ann", since: 12 })), { userId: "ann", since: 12 });
+  assert.deepEqual(parseBrowserOwner(JSON.stringify(ownerOnSignOut(NOW))), { userId: null, since: NOW });
+  assert.deepEqual(parseBrowserOwner(JSON.stringify({ userId: "ann", since: "soon" })), { userId: "ann", since: 0 });
+  for (const raw of [null, undefined, "", "{oops", "7", JSON.stringify({ since: 5 }), JSON.stringify({ userId: 7, since: 5 })]) {
+    assert.equal(parseBrowserOwner(raw), null);
+  }
+});
+
+test("browser owner: sign-out clears everything that waits in the browser for the next sign-in", () => {
+  assert.deepEqual([...PENDING_STATE_KEYS.local].sort(), [SIGNUP_COURSE_KEY, AUTO_START_KEY, PENDING_QUICK5_KEY, QUIZ_INTENT_KEY, QUIZ_SESSION_KEY, PENDING_MOCKS_KEY].sort());
+  assert.deepEqual([...PENDING_STATE_KEYS.session], [AUTO_SESSION_KEY]);
 });
