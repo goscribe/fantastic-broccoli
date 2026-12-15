@@ -58,6 +58,7 @@ import { InlineMarkdown, MarkdownText } from "@/components/ui/markdown-text";
 import { StreamingContent } from "@/components/content/content-repair";
 import {
   MAX_HINTS,
+  WHY_CHIPS,
   chipsFor,
   chunkReply,
   hintMessage,
@@ -567,8 +568,10 @@ export function Copilot({
     const prepared = ask.prepare ? ask.prepare().catch(() => {}) : Promise.resolve();
     // A second Hint tap on the same question climbs the ladder.
     const n = hintsGiven + 1;
-    void prepared.then(() =>
-      send(
+    void prepared.then(() => {
+      // "Why?" on the question is the why chip, asked: what is offered next is "Try one like it".
+      if (ask.intent === "why") setUsed((u) => ({ key: itemKey, ids: [...(u.key === itemKey ? u.ids : []), ...WHY_CHIPS] }));
+      return send(
         ask.intent === "hint" && n > 1
           ? (item?.number ? t("copilotChat.hint.askN").replace("{q}", String(item.number)) : t("copilotChat.hint.ask")).replace("{n}", String(n))
           : ask.label,
@@ -577,9 +580,9 @@ export function Copilot({
           message: ask.intent === "hint" ? hintMessage(n) : undefined,
           hint: ask.intent === "hint" ? Math.min(n, MAX_HINTS) : undefined,
         },
-      ),
-    );
-  }, [ask, open, chatsLoading, hydrating, send, hintsGiven, item?.number, t]);
+      );
+    });
+  }, [ask, open, chatsLoading, hydrating, send, hintsGiven, item?.number, itemKey, t]);
 
   const chatMessages = messages.filter(
     (m) => (m.chatId ?? "pending") === (activeChat ?? "pending"),

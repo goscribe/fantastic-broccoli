@@ -49,8 +49,11 @@ export function safeIntent(intent: CopilotIntent | undefined, status: ItemStatus
 /** Chip wording that asks for, or explains, the answer itself. Never offered before the student answers. */
 export const ANSWER_SEEKING = /\b(answer|why|wrong|right|solution|solve it|correct)\b/i;
 
+/** The "why" chips: a "Why?" tapped on the question itself counts as one of them (components/ai/copilot.tsx). */
+export const WHY_CHIPS: readonly string[] = ["why", "why-wrong", "why-right"];
+
 /** Chips that still make sense after being tapped once (the hint chip changes id per rung). */
-const REPEATABLE = new Set(["simpler", "another", "quiz", "similar", "harder"]);
+const REPEATABLE = new Set(["simpler", "another", "quiz", "similar", "harder", "try-similar"]);
 
 /** The hint chip for the next rung of the ladder, or null once all hints are out. */
 export function hintChip(hintsGiven: number): Chip | null {
@@ -73,6 +76,12 @@ export function hintMessage(n: number): string | undefined {
 const EXPLAIN: Chip = { id: "explain", label: "Explain the idea", message: "Explain the idea behind this question in simple words, without giving away the answer." };
 const SIMILAR: Chip = { id: "similar", label: "Show a similar example", message: "Show me a similar worked example with different numbers, not this question." };
 const QUIZ: Chip = { id: "quiz", label: "Quiz me on this", message: "Quiz me with one short multiple-choice question on this idea (options A, B, C), then wait for my answer." };
+/** After "Why?": one fresh question on the same thing, for the student to do themselves (not a worked example). */
+const TRY_SIMILAR: Chip = {
+  id: "try-similar",
+  label: "Try one like it",
+  message: "Give me one new question like the one I just did: the same skill, with different numbers or a different example. One question only, with no hints and no working. Wait for my reply, then mark it and tell me what to fix.",
+};
 const SIMPLER: Chip = { id: "simpler", label: "Simpler please", message: "Say that again more simply, in two or three short sentences." };
 const ANOTHER: Chip = { id: "another", label: "Another example", message: "Give me another example of this, with different numbers." };
 
@@ -98,11 +107,11 @@ export function chipsFor(input: {
     const hint = hintChip(hintsGiven);
     chips = [...(hint ? [hint] : []), ...(replied ? [SIMPLER] : []), EXPLAIN, SIMILAR];
   } else if (status === "wrong") {
-    chips = [{ id: "why-wrong", label: "Why was I wrong?", intent: "why" }, QUIZ, SIMILAR, ...(replied ? [SIMPLER] : [])];
+    chips = [{ id: "why-wrong", label: "Why was I wrong?", intent: "why" }, TRY_SIMILAR, QUIZ, SIMILAR, ...(replied ? [SIMPLER] : [])];
   } else if (status === "right") {
     chips = [{ id: "why-right", label: "Why is that right?", intent: "why" }, QUIZ, { id: "harder", label: "Show a harder one", message: "Show me a harder example of the same idea, worked through." }];
   } else if (status === "answered") {
-    chips = [{ id: "why", label: "Why is that the answer?", intent: "why" }, QUIZ, SIMILAR];
+    chips = [{ id: "why", label: "Why is that the answer?", intent: "why" }, TRY_SIMILAR, QUIZ, SIMILAR];
   } else {
     chips = [...followUps, { id: "explain-simply", label: "Explain this simply", message: "Explain what's on my screen simply, in a few short sentences." }, QUIZ, { id: "worked", label: "Show a worked example", message: "Show me a short worked example of this." }];
   }

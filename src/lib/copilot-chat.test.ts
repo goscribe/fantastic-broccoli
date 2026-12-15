@@ -3,6 +3,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   MAX_HINTS,
+  WHY_CHIPS,
   chipsAreSafe,
   chipsFor,
   chunkReply,
@@ -51,7 +52,7 @@ test("chips change with where the student is", () => {
   const labels = (status: ItemStatus, replied = false, hintsGiven = 0) =>
     chipsFor({ status, hintsGiven, replied, inSession: true }).map((c) => c.label);
   assert.deepEqual(labels("unanswered"), ["Give me a hint", "Explain the idea", "Show a similar example"]);
-  assert.deepEqual(labels("wrong").slice(0, 2), ["Why was I wrong?", "Quiz me on this"]);
+  assert.deepEqual(labels("wrong").slice(0, 3), ["Why was I wrong?", "Try one like it", "Quiz me on this"]);
   assert.equal(labels("right")[0], "Why is that right?");
   assert.ok(labels("unanswered", true).includes("Simpler please"));
   assert.ok(labels("none", true).includes("Another example"));
@@ -65,6 +66,20 @@ test("a one-off chip is not offered again once tapped", () => {
   const after = chipsFor({ status: "wrong", hintsGiven: 0, replied: true, inSession: true, used: ["why-wrong", "quiz"] });
   assert.ok(!after.some((c) => c.id === "why-wrong"));
   assert.ok(after.some((c) => c.id === "quiz"), "quizzing again is fine");
+});
+
+test("after a Why, \"Try one like it\" is the first thing offered, and can be asked for again", () => {
+  for (const status of ["wrong", "answered"] as const) {
+    const after = chipsFor({ status, hintsGiven: 0, replied: true, inSession: true, used: [...WHY_CHIPS] });
+    assert.equal(after[0].id, "try-similar", status);
+    assert.equal(after[0].label, "Try one like it");
+    assert.equal(after[0].intent, undefined, "a plain request: it never asks for this question's answer");
+    const again = chipsFor({ status, hintsGiven: 0, replied: true, inSession: true, used: [...WHY_CHIPS, "try-similar"] });
+    assert.equal(again[0].id, "try-similar", "another one is fine");
+  }
+  // Never before the student has answered, and not on the Copilot page (no question to be like).
+  assert.ok(!chipsFor({ status: "unanswered", hintsGiven: 0, replied: true, inSession: true }).some((c) => c.id === "try-similar"));
+  assert.ok(!chipsFor({ status: "wrong", hintsGiven: 0, replied: true, inSession: false }).some((c) => c.id === "try-similar"));
 });
 
 test("hint ladder: one rung at a time, then stops", () => {

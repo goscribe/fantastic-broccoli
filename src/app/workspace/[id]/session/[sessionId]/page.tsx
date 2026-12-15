@@ -938,6 +938,7 @@ export default function SessionDetailPage() {
             draft={activity.draft}
             estimatedMinutes={activity.estimatedMinutes}
             onComplete={() => goToNext()}
+            onWhy={streamed ? undefined : (i) => askAbout(activity, i, "why")}
           />
         );
       case "explain_aloud":
