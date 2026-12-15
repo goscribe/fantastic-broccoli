@@ -51,6 +51,7 @@ export function splitBold(
 export type CalloutKind =
   | "in_short"
   | "note"
+  | "exam_tip"
   | "common_mistake"
   | "key_term"
   | "objective"
@@ -71,8 +72,32 @@ export interface Callout {
 const CALLOUT_RE =
   /^\*\*(In short|Objective|Note \(added by Scribe\)|Common mistake \(added by Scribe\)|Note|Common mistake|Key term — [^*:]{1,60}):\*\*\s*([\s\S]*)$/;
 
+/** Scribe's topic notes mark an aside as a quoted line: "> Exam tip: …", "> Common mistake: …". */
+const QUOTED_CALLOUT_RE = /^\*{0,2}(Exam tip|Common mistake|Note|Tip|Remember)\*{0,2}\s*:\*{0,2}\s*([\s\S]+)$/i;
+
+/** A quoted paragraph without its "> " markers; null when the paragraph is not a quote. */
+export function unquote(raw: string): string | null {
+  const lines = raw.trim().split("\n");
+  if (lines.length === 0 || !lines.every((l) => /^\s*>/.test(l))) return null;
+  // "> " only: ">=" and ">5" are maths, not a quote.
+  if (!lines.every((l) => /^\s*>(\s|$)/.test(l))) return null;
+  return lines.map((l) => l.replace(/^\s*>\s?/, "")).join("\n").trim();
+}
+
 /** A labelled paragraph as a callout, or null for ordinary text. */
 export function parseCallout(raw: string): Callout | null {
+  const quoted = unquote(raw);
+  if (quoted !== null) {
+    const q = quoted.match(QUOTED_CALLOUT_RE);
+    if (q) {
+      const name = q[1].toLowerCase();
+      const kind: CalloutKind = name === "common mistake" ? "common_mistake" : name === "note" ? "note" : "exam_tip";
+      const label = name === "common mistake" ? "Common mistake" : name === "note" ? "Note" : name === "remember" ? "Remember" : "Exam tip";
+      return { kind, label, body: q[2].trim(), scribe: false };
+    }
+    // A labelled aside written the usual way inside a quote ("> **Note:** …").
+    return quoted ? parseCallout(quoted) : null;
+  }
   const text = raw.trim();
   const worked = text.match(/^\*\*Worked example\*\*\s*\n([\s\S]+)$/);
   if (worked) {

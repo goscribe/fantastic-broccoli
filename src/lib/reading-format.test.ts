@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { boldRanges, calloutIsEmpty, checksBySection, parseCallout, parseList, splitBold } from "./reading-format";
+import { boldRanges, calloutIsEmpty, checksBySection, parseCallout, parseList, splitBold, unquote } from "./reading-format";
 
 test("bold ranges index the text with the markers removed", () => {
   const raw = "A **balanced equation** gives the **mole ratio**.";
@@ -57,4 +57,22 @@ test("a callout with a blank body is empty (never rendered as a bare label)", ()
   assert.equal(calloutIsEmpty(parseCallout("**In short:**")!), true);
   assert.equal(calloutIsEmpty(parseCallout("**In short:**   ** **")!), true);
   assert.equal(calloutIsEmpty(parseCallout("**In short:** Moles link mass and Mr.")!), false);
+});
+
+test("a quoted tip from Scribe's notes is an aside, never a literal '>'", () => {
+  assert.deepEqual(parseCallout("> Exam tip: When discussing fusion's challenges, separate the plasma from the reactor."), {
+    kind: "exam_tip", label: "Exam tip", body: "When discussing fusion's challenges, separate the plasma from the reactor.", scribe: false,
+  });
+  assert.equal(parseCallout("> Common mistake: Calling fusion a chain reaction.")?.kind, "common_mistake");
+  assert.equal(parseCallout("> **Exam tip:** Quote the units.")?.body, "Quote the units.");
+  assert.equal(parseCallout("> Exam tip: Two lines\n> of advice.")?.body, "Two lines\nof advice.");
+  // The usual bold label, written inside a quote.
+  assert.equal(parseCallout("> **Note:** Mass is conserved.")?.kind, "note");
+  // A plain quote is not a callout; the caller shows it without the marker.
+  assert.equal(parseCallout("> Energy cannot be created or destroyed."), null);
+  assert.equal(unquote("> Energy cannot be created\n> or destroyed."), "Energy cannot be created\nor destroyed.");
+  // Not quotes: ordinary text, a comparison, and a paragraph that is only partly quoted.
+  assert.equal(unquote("Exam tip: read the question."), null);
+  assert.equal(unquote(">5 marks means a level-marked answer."), null);
+  assert.equal(unquote("> one\ntwo"), null);
 });

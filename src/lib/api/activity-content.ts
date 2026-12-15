@@ -14,6 +14,7 @@ import type {
   MarkScheme,
   McqContent,
   McqQuestion,
+  PaperInfo,
   ReadingContent,
   ReadingFigure,
   VocabRecallContent,
@@ -287,10 +288,14 @@ function worksheetPart(raw: Raw): WorksheetPart {
   // A coding part the app cannot show (unknown kind, no code) stays a written question on its answer.
   const code = type === "code" ? codeQuestion(raw.code) : undefined;
   const lmc = type === "lmc" ? lmcSpec(raw.lmc) : null;
+  // Practice papers: a multiple-choice part keeps its options (without them it is a written question).
+  const optionList = type === "mcq" ? arr(raw.options).map(str).filter(Boolean) : [];
+  const options = optionList.length >= 2 ? optionList : undefined;
   return {
     label: str(raw.label),
     prompt: str(raw.prompt ?? raw.question),
-    type: table ? "conjugation" : code ? "code" : lmc ? "lmc" : type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
+    type: table ? "conjugation" : code ? "code" : lmc ? "lmc" : options ? "mcq" : type === "numeric" || type === "true_false" || type === "essay" ? type : "text",
+    ...(options ? { options } : {}),
     ...(table ? { table } : {}),
     ...(code ? { code } : {}),
     ...(lmc ? { lmc } : {}),
@@ -311,16 +316,56 @@ function worksheetPart(raw: Raw): WorksheetPart {
   };
 }
 
+/** A practice paper's cover (board, time, instructions, sections); null when the worksheet is not a paper. */
+function paperInfo(value: unknown): PaperInfo | null {
+  if (!value || typeof value !== "object" || Array.isArray(value)) return null;
+  const raw = value as Raw;
+  const name = str(raw.name);
+  if (!name) return null;
+  const sections = arr(raw.sections)
+    .map((x) => {
+      const section = obj(x);
+      return { name: str(section.name), ...(str(section.instructions) ? { instructions: str(section.instructions) } : {}) };
+    })
+    .filter((x) => x.name);
+  const instructions = arr(raw.instructions).map(str).filter(Boolean);
+  return {
+    ...(str(raw.id) ? { id: str(raw.id) } : {}),
+    ...(str(raw.board) ? { board: str(raw.board) } : {}),
+    name,
+    ...(typeof raw.minutes === "number" && raw.minutes > 0 ? { minutes: raw.minutes } : {}),
+    ...(typeof raw.calculator === "boolean" || raw.calculator === null ? { calculator: raw.calculator as boolean | null } : {}),
+    ...(instructions.length > 0 ? { instructions } : {}),
+    ...(sections.length > 0 ? { sections } : {}),
+    ...(typeof raw.totalMarks === "number" && raw.totalMarks > 0 ? { totalMarks: raw.totalMarks } : {}),
+  };
+}
+
 function normalizeWorksheet(raw: Raw): WorksheetContent {
   const steps: WorksheetStep[] = arr(raw.steps).map((s) => {
     const step = obj(s);
+    // The question's own diagrams, sources and section travel with it: dropping them here showed
+    // "the diagram shows…" with no diagram, and a source question with no sources.
+    const figures = arr(step.figures)
+      .map((f) => normalizeFigure(obj(f)))
+      .filter((f): f is ReadingFigure => f !== null);
+    const sources = arr(step.sources)
+      .map((x) => {
+        const source = obj(x);
+        return { label: str(source.label) || "Source", ...(str(source.attribution) ? { attribution: str(source.attribution) } : {}), text: str(source.text) };
+      })
+      .filter((x) => x.text.trim());
     return {
       title: str(step.title ?? step.question),
       intro: typeof step.intro === "string" ? step.intro : undefined,
       figure: step.figure as WorksheetStep["figure"],
+      ...(figures.length > 0 ? { figures } : {}),
+      ...(str(step.section) ? { section: str(step.section) } : {}),
+      ...(sources.length > 0 ? { sources } : {}),
       parts: arr(step.parts).map((p) => worksheetPart(obj(p))),
     };
   });
+  const paper = paperInfo(raw.paper);
   // Coding: only when every question can be shown as one (else the plain worksheet, code in the intro).
   const coding = raw.format === "coding" && steps.length > 0 && steps.every((s) => s.parts.length > 0 && s.parts.every((p) => p.type === "code" || p.type === "lmc"));
   return {
@@ -335,6 +380,7 @@ function normalizeWorksheet(raw: Raw): WorksheetContent {
     ...(str(raw.targetLanguage) ? { targetLanguage: str(raw.targetLanguage) } : {}),
     ...(str(raw.accents) ? { accents: str(raw.accents) } : {}),
     source: raw.source as WorksheetContent["source"],
+    ...(paper ? { paper } : {}),
     steps,
   };
 }

@@ -40,6 +40,7 @@ import {
   calloutIsEmpty,
   checksBySection,
   parseCallout,
+  unquote,
   parseList,
   splitBold,
 } from "@/lib/reading-format";
@@ -123,6 +124,10 @@ function parseBlocks(raw: string): ReadingBlock[] {
 
   const callout = parseCallout(trimmed);
   if (callout) return [{ kind: "callout", callout }];
+
+  // A quoted paragraph that is not a labelled aside reads as ordinary text, never a literal ">".
+  const quoted = unquote(trimmed);
+  if (quoted !== null) return quoted ? parseBlocks(quoted) : [];
 
   const headingMatch = trimmed.match(/^(#{1,4})\s+([^\n]*)([\s\S]*)$/);
   if (headingMatch) {
