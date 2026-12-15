@@ -447,9 +447,14 @@ export function LongAnswerMarked({
         </section>
       )}
 
-      <div className="relative">
+      <div>
+        {r.playing && (
+          // A box of its own to sit in: positioning the whole answer block changes how its text is drawn.
+          <div className="relative">
+            <SkipReveal reveal={r} className="absolute -top-3 right-0" />
+          </div>
+        )}
         {!retrying && <p className="text-small font-extrabold text-foreground">{t("laq.yourAnswer")}</p>}
-        <SkipReveal reveal={r} className="absolute -top-3 right-0" />
         {retrying ? (
           // "Recover your last mark": their own answer, open again, with what is needed as the goal.
           <RecoveryEditor answer={answer} marking={marking} busy={busy} onSubmit={retry} onCancel={() => setRetrying(false)} rows={8} primary />
