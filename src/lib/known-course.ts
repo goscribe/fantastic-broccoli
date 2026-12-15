@@ -12,6 +12,7 @@
  */
 import type { Attribution } from "./attribution";
 import type { CatalogBoard, CourseSummary } from "./api/courses";
+import { ownedSince } from "./browser-owner";
 import { BOARD_LABEL, BOARD_ORDER } from "./courses";
 import { parseProgress, PROGRESS_KEY } from "./notes-public/progress";
 import { parseReading, READING_KEY } from "./notes-public/reading";
@@ -107,15 +108,20 @@ export interface KnownCourseSignals {
   practiceRaw?: string | null;
   readingRaw?: string | null;
   attribution?: Attribution | null;
+  /**
+   * Signals saved in this browser before this time (ms) are another
+   * account's and are not read (lib/browser-owner.ts). Absent or 0: all count.
+   */
+  since?: number;
 }
 
 /** The most recently touched "<course>/<topic>" key of a progress map that is a catalog course and still fresh. */
-function latestTopic(topics: Record<string, { updatedAt: number }>, known: Set<string>, now: number): { courseId: string; topicId: string } | null {
+function latestTopic(topics: Record<string, { updatedAt: number }>, known: Set<string>, now: number, since: number): { courseId: string; topicId: string } | null {
   let best: { courseId: string; topicId: string; at: number } | null = null;
   for (const [key, t] of Object.entries(topics)) {
     const [courseId, topicId] = key.split("/");
     if (!courseId || !topicId || !known.has(courseId)) continue;
-    if (now - t.updatedAt > KNOWN_COURSE_TTL_MS) continue;
+    if (now - t.updatedAt > KNOWN_COURSE_TTL_MS || t.updatedAt < since) continue;
     if (!best || t.updatedAt > best.at) best = { courseId, topicId, at: t.updatedAt };
   }
   return best && { courseId: best.courseId, topicId: best.topicId };
@@ -125,7 +131,9 @@ function latestTopic(topics: Record<string, { updatedAt: number }>, known: Set<s
  * The course this student is on, and the courses to lead the tiles with.
  * `known` is set only when one course is named (a keyword matching several,
  * like "biology revision", only orders the tiles). Ids are checked against
- * the catalog, so a retired course or a mangled link is ignored.
+ * the catalog, so a retired course or a mangled link is ignored. A signal
+ * saved before `signals.since` was left by another account in this browser
+ * and is never read: a new account is asked, not given someone else's topic.
  */
 export function knownCourse(
   signals: KnownCourseSignals,
@@ -135,15 +143,18 @@ export function knownCourse(
 ): { known: KnownCourse | null; lead: string[] } {
   const ids = new Set(courses.map((c) => c.id));
   const found: KnownCourse[] = [];
+  const since = signals.since ?? 0;
   const s = signals.signup;
-  if (s && ids.has(s.courseId) && now - s.at <= KNOWN_COURSE_TTL_MS) found.push({ courseId: s.courseId, ...(s.topicId ? { topicId: s.topicId } : {}), source: "signup" });
-  const practised = latestTopic(parseProgress(signals.practiceRaw).topics, ids, now);
+  if (s && ids.has(s.courseId) && now - s.at <= KNOWN_COURSE_TTL_MS && s.at >= since) found.push({ courseId: s.courseId, ...(s.topicId ? { topicId: s.topicId } : {}), source: "signup" });
+  const practised = latestTopic(parseProgress(signals.practiceRaw).topics, ids, now, since);
   if (practised) found.push({ ...practised, source: "practice" });
-  const read = latestTopic(parseReading(signals.readingRaw).topics, ids, now);
+  const read = latestTopic(parseReading(signals.readingRaw).topics, ids, now, since);
   if (read) found.push({ ...read, source: "reading" });
-  const landed = courseFromLandingPage(signals.attribution?.landingPage);
+  // The first visit's landing page and ad keyword: only when that visit was not before another account's time here.
+  const captured = Date.parse(signals.attribution?.capturedAt ?? "");
+  const a = since > 0 && !(captured >= since) ? null : signals.attribution;
+  const landed = courseFromLandingPage(a?.landingPage);
   if (landed && ids.has(landed.courseId)) found.push({ ...landed, source: "landing" });
-  const a = signals.attribution;
   let keywordHits: CourseSummary[] = [];
   for (const text of [a?.utmTerm, a?.utmContent, a?.utmCampaign]) {
     keywordHits = coursesFromKeyword(text, courses, order);
@@ -178,7 +189,7 @@ export function rememberSignupCourse(search: string): void {
 /** Everything this browser knows, for `knownCourse`. */
 export function readKnownCourseSignals(attribution: Attribution | null): KnownCourseSignals {
   if (typeof window === "undefined") return {};
-  return { signup: parseSignupCourse(read(SIGNUP_COURSE_KEY)), practiceRaw: read(PROGRESS_KEY), readingRaw: read(READING_KEY), attribution };
+  return { signup: parseSignupCourse(read(SIGNUP_COURSE_KEY)), practiceRaw: read(PROGRESS_KEY), readingRaw: read(READING_KEY), attribution, since: ownedSince() };
 }
 
 export const hasAutoStarted = (): boolean => typeof window !== "undefined" && read(AUTO_START_KEY) === "1";
@@ -198,7 +209,7 @@ export function mayKnowCourse(signals: KnownCourseSignals): boolean {
 }
 
 /** The session a Quick 5 was started in without asking; kept for this tab only. */
-const AUTO_SESSION_KEY = "scribe.firstRun.autoSession";
+export const AUTO_SESSION_KEY = "scribe.firstRun.autoSession";
 
 /** Remembers the subject and session made without asking, so their wait screen can offer "Not your course? Change". */
 export function rememberAutoSession(workspaceId: string, sessionId: string): void {

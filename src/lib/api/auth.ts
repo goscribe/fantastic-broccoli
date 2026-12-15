@@ -5,6 +5,7 @@ import { api } from "./trpc-client";
 import { rpc } from "./study-session";
 import { apiUrl } from "./config";
 import { getSignupAttribution } from "@/lib/attribution";
+import { claimBrowser, releaseBrowser } from "@/lib/browser-owner";
 import { reportPendingOAuthSignupConversion } from "@/lib/gtag";
 import { syncUiLocale } from "@/lib/i18n";
 import { isPublicPath } from "@/lib/public-paths";
@@ -63,6 +64,8 @@ type SessionUser = {
 function toAuthUser(session: SessionResult): AuthUser | null {
   const u = (session as { user?: SessionUser } | null)?.user;
   if (!u) return null;
+  // What this browser saved for "the next sign-in" is this account's, never the next one's (lib/browser-owner.ts).
+  claimBrowser(u.id);
   // Cross-device sync: adopt the server-side language preference for the UI.
   syncUiLocale(u.preferredLanguage);
   // Local days (streak, next-day reminders) follow this browser's clock.
@@ -178,5 +181,7 @@ export async function verifyEmail(token: string): Promise<void> {
 
 export async function signOut(): Promise<void> {
   await api.auth.logout.mutate();
+  // Nothing this account left waiting in the browser goes to the next one to sign in.
+  releaseBrowser();
   window.location.href = "/login";
 }

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useId, useRef, useState } from "react";
 import { Button, buttonClass } from "@/components/ui/button";
 import { inputClass } from "@/components/ui/input";
 import { api } from "@/lib/api/trpc-client";
+import { releaseBrowser } from "@/lib/browser-owner";
 import {
   DELETE_CONFIRM_WORD,
   DELETION_GRACE_DAYS,
@@ -165,6 +166,8 @@ function DeleteAccountDialog({
         if (!why || code !== "BAD_REQUEST") throw err;
         await requestDeletion(undefined);
       }
+      // Signed out with the account gone: nothing it left in this browser goes to the next account.
+      releaseBrowser();
       onDeleted(deletionDate(requestedAt));
     } catch (err) {
       const code = (err as { data?: { code?: string } | null }).data?.code;
