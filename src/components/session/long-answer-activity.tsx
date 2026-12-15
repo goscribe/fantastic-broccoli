@@ -14,6 +14,8 @@ import { markLabel, markTone } from "@/lib/mark-display";
 import { wordCount } from "@/components/session/paper-parts";
 import { aimWords, groupPoints, needsReview, promptParts } from "@/lib/long-answer";
 import { closeRecovery, firstTryScore, mergeRecovery, recoveryOpen, withRecovery } from "@/lib/mark-recovery";
+import { useFeelProgress, useSessionFeel } from "@/components/session/session-feel";
+import { outcomeOfMarks } from "@/lib/session-feel";
 import { MarkedAnswer, MissingHints, RecoveryEditor, RecoveryOffer, RecoveryResult, RevealScore, SkipReveal, useMarkingReveal, type MarkReveal } from "@/components/session/marking-reveal";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/long-answer";
@@ -102,6 +104,8 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
     return () => window.clearInterval(id);
   }, [timer.runningSince]);
   useActivityDraft(activityId, timedMinutes ? { answer, marking, timer, timing } : { answer, marking });
+  // The session's momentum row: the bar fills once the answer is marked.
+  useFeelProgress(activityId, marking ? 1 : 0, 1);
   const keys = writing ? accentKeys(writing.language ?? content.targetLanguage, content.accents) : [];
   const typeAccent = (letter: string) => {
     const el = box.current;
@@ -288,6 +292,7 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
         <LongAnswerMarked
           // A recovery's marking is a new one to play in.
           key={marking.recovery?.attempts ?? 0}
+          activityId={activityId}
           answer={answer}
           marking={marking}
           modelAnswer={part.answer}
@@ -366,6 +371,7 @@ export function LongAnswerMarked({
   onRecover,
   onAnswerSeen,
   onWhy,
+  activityId,
 }: {
   answer: string;
   marking: PartMarking;
@@ -380,12 +386,21 @@ export function LongAnswerMarked({
   /** The full answer has been shown, which ends the recovery offer. */
   onAnswerSeen?: () => void;
   onWhy?: () => void;
+  /** In a session: the activity this marking belongs to, for the momentum row. */
+  activityId?: string;
 }) {
   const { t } = useI18n();
   const { hit, missed } = groupPoints(marking);
   const blocks = hasAnswerBlocks(answer);
   const root = useRef<HTMLDivElement>(null);
   const r = useMarkingReveal(root, answer, marking, reveal, { highlight: !blocks });
+  // The session's cat reacts once the marks have been played in (it adds nothing to the marking itself).
+  const feel = useSessionFeel();
+  const marked = !!reveal && !r.playing;
+  const outcome = outcomeOfMarks(firstTryScore(marking), marking.totalPoints);
+  useEffect(() => {
+    if (marked && activityId) feel?.answer({ activityId, item: 0, outcome });
+  }, [marked, activityId, feel, outcome]);
   // While a missed mark can still be won back, only what is needed is shown: not the point itself, the summary or the model answer.
   const offer = !!onRecover && recoveryOpen(marking);
   const [retrying, setRetrying] = useState(false);

@@ -146,7 +146,8 @@ html.new-ui h1, html.new-ui h2 { letter-spacing: -0.025em; }
 @media (prefers-reduced-motion: reduce) {
   .life-press, .life-press:hover, .life-press:active, .btn-chunky:active:not(:disabled) { transform: none; transition: none; }
   .fill-grow, .ring-draw circle:last-of-type, .life-pop, .life-shake, .life-tick, .life-rise { animation: none !important; }
-  .life-sparkle { display: none; }
+  /* !important: the sparkles carry Tailwind's `block`, which otherwise wins and they still fly. */
+  .life-sparkle { display: none !important; }
 }
 }
 

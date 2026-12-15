@@ -115,6 +115,16 @@ export function VoiceScribeTrigger({ active, onClick, intro = false }: { active:
   const { t } = useI18n();
   const seen = useIntroSeen();
   const showIntro = intro && !seen && !active;
+  const bubble = useRef<HTMLDivElement>(null);
+  // On a phone the tip sits at the bottom, over the answer's own buttons: the first tap anywhere else puts it away.
+  useEffect(() => {
+    if (!showIntro || !window.matchMedia("(max-width: 639.98px)").matches) return;
+    const away = (e: PointerEvent) => {
+      if (!bubble.current?.contains(e.target as Node)) markIntroSeen();
+    };
+    document.addEventListener("pointerdown", away, true);
+    return () => document.removeEventListener("pointerdown", away, true);
+  }, [showIntro]);
   return (
     <span className="relative shrink-0">
       <button
@@ -136,10 +146,12 @@ export function VoiceScribeTrigger({ active, onClick, intro = false }: { active:
       {showIntro && (
         // The cat, pointing up at the mic. Its right edge lines up with the top bar's.
         <div
+          ref={bubble}
           role="note"
-          className="animate-bubble-in absolute right-[-76px] top-full z-40 mt-2.5 w-[min(320px,calc(100vw-32px))] rounded-[22px] border border-border bg-card p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.35)]"
+          // On a phone it would cover the question's heading from up here: there it sits at the bottom, above the Back / Next bar.
+          className="animate-bubble-in absolute right-[-76px] top-full z-40 mt-2.5 w-[min(320px,calc(100vw-32px))] rounded-[22px] border border-border bg-card p-3.5 shadow-[0_14px_34px_-18px_rgba(0,0,0,0.35)] max-sm:fixed max-sm:inset-x-4 max-sm:bottom-[calc(4.75rem+env(safe-area-inset-bottom))] max-sm:top-auto max-sm:mt-0 max-sm:w-auto"
         >
-          <span aria-hidden className="absolute -top-[7px] right-[92px] size-3 rotate-45 border-l border-t border-border bg-card" />
+          <span aria-hidden className="absolute -top-[7px] right-[92px] size-3 rotate-45 border-l border-t border-border bg-card max-sm:hidden" />
           <div className="flex gap-3">
             <Mascot pose="pencil" className="h-14 shrink-0" />
             <div className="min-w-0 flex-1">

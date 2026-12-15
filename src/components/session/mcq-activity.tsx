@@ -11,6 +11,7 @@ import "@/lib/i18n/purpose";
 import { Button } from "@/components/ui/button";
 import { ConfettiBurst } from "@/components/graphics/confetti-burst";
 import { FeedbackCard } from "@/components/session/feedback-card";
+import { useFeelProgress, useSessionFeel } from "@/components/session/session-feel";
 import { VoiceAnswerButton, VoiceAnswerContext } from "@/components/session/voice-scribe";
 import { useNewUi } from "@/lib/new-ui";
 import { MarkdownText } from "@/components/ui/markdown-text";
@@ -85,6 +86,11 @@ export function McqActivity({
   if (answersByQ.length < available) setAnswersByQ(growAnswers(answersByQ, available));
   const [burst, setBurst] = useState(0);
   const feedbackRef = useRef<HTMLDivElement>(null);
+  // The session's momentum row (the cat on the bar, "3 in a row"); null outside a session player.
+  const feel = useSessionFeel();
+  const optionsRef = useRef<HTMLDivElement>(null);
+  /** The question answered just now: its options get the answer's impact once, not again when it is looked back at. */
+  const [justAnswered, setJustAnswered] = useState<number | null>(null);
   // "Answer out loud" sits with Hint, beside Check answer (only inside the player, which owns the microphone).
   const voiceCtx = useContext(VoiceAnswerContext);
   const voiceOn = newUi && voiceCtx !== null;
@@ -112,6 +118,7 @@ export function McqActivity({
   const isLast = index === available - 1 && stillWriting === 0;
   const waiting = waitingForNext({ index, available, pending: stillWriting, revealed });
   const total = totalQuestions(content);
+  useFeelProgress(activityId, answersByQ.filter((a) => a !== null).length, total);
   const fromFile = fileQuestionLabel(t, content, question.sourceNumber);
   const isCorrect = selected === question.correctIndex;
 
@@ -130,6 +137,18 @@ export function McqActivity({
     } catch {
       /* not supported */
     }
+    const picks = answersByQ.map((a, i) => (i === index ? selected : a));
+    feel?.answer({
+      activityId,
+      item: index,
+      outcome: right ? "right" : "wrong",
+      from: optionsRef.current?.children[selected],
+      activity:
+        stillWriting === 0
+          ? { right: picks.filter((a, i) => a !== null && a === content.questions[i]?.correctIndex).length, marked: picks.filter((a) => a !== null).length, total: picks.length }
+          : undefined,
+    });
+    setJustAnswered(index);
     setAnswersByQ((prev) => {
       const next = [...prev];
       next[index] = selected;
@@ -140,6 +159,7 @@ export function McqActivity({
 
   const goTo = (i: number) => {
     const past = answersByQ[i] ?? null;
+    setJustAnswered(null);
     setIndex(i);
     setSelected(past);
     setRevealed(past !== null);
@@ -222,7 +242,8 @@ export function McqActivity({
           {t("session.question")}{total > 1 && <> {index + 1} {t("session.of")} {total}</>}
           {index > 0 && ` · ${correctCount} ${t("session.correctSoFar")}`}
         </span>
-        {newUi && <RunBadge className="mr-auto" run={runOfRight(marks, revealed ? index + 1 : index)} />}
+        {/* In a session the run is the cat's to tell (one marker, by the progress bar). */}
+        {newUi && !feel && <RunBadge className="mr-auto" run={runOfRight(marks, revealed ? index + 1 : index)} />}
         {newUi ? (
           <ItemDots current={index} states={dotStates} />
         ) : (
@@ -254,7 +275,7 @@ export function McqActivity({
         <McqQuestionBody text={question.question} figures={question.figures} options={question.options} />
       </p>
 
-      <div key={`o-${index}`} style={{ ["--i" as string]: 1 }} className={cn(newUi && "life-rise", optionsHaveFigures(question.options) ? "grid grid-cols-2 gap-2" : newUi ? "space-y-3" : "space-y-2")}>
+      <div key={`o-${index}`} ref={optionsRef} style={{ ["--i" as string]: 1 }} className={cn(newUi && "life-rise", optionsHaveFigures(question.options) ? "grid grid-cols-2 gap-2" : newUi ? "space-y-3" : "space-y-2")}>
         {question.options.map((option, i) => (
           <button
             key={i}
@@ -273,6 +294,8 @@ export function McqActivity({
               !revealed && selected === i && (newUi ? "life-pop bg-[color-mix(in_srgb,var(--accent)_10%,#fff)] ring-2 ring-accent" : "border-accent bg-accent/5"),
               !revealed && selected !== i && (newUi ? "bg-muted hover:bg-[var(--edge)]" : "border-border hover:border-accent/30 hover:bg-muted/30"),
               revealed && i === question.correctIndex && (newUi ? "bg-emerald-50 text-emerald-900 ring-2 ring-emerald-500" : "border-success bg-success/5"),
+              // The answer's impact, once: the right pick pops and settles; after a wrong pick's shake the right option gives one small pulse.
+              newUi && revealed && justAnswered === index && i === question.correctIndex && (selected === i ? "feel-pop" : "feel-show"),
               revealed && selected === i && i !== question.correctIndex && (newUi ? "life-shake bg-rose-50 text-rose-900 ring-2 ring-rose-400" : "border-red-500 bg-red-500/5"),
               revealed && selected !== i && i !== question.correctIndex && (newUi ? "bg-muted opacity-55" : "opacity-50"),
             )}

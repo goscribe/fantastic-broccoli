@@ -44,7 +44,9 @@ import { LongAnswerActivity } from "@/components/session/long-answer-activity";
 import { ConjugationActivity } from "@/components/session/conjugation-activity";
 import { CodingActivity } from "@/components/session/coding-activity";
 import { isLongAnswer } from "@/lib/long-answer";
-import { closeRecovery, mergeRecovery, recoveryOpen, withRecovery } from "@/lib/mark-recovery";
+import { closeRecovery, firstTryScore, mergeRecovery, recoveryOpen, withRecovery } from "@/lib/mark-recovery";
+import { useFeelProgress, useSessionFeel } from "@/components/session/session-feel";
+import { outcomeOfMarks } from "@/lib/session-feel";
 import { MarkedPart } from "@/components/session/marked-part";
 import { showsHighlights, type MarkReveal } from "@/components/session/marking-reveal";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Loader2, Minus, PenLine, SkipForward, Undo2, X } from "lucide-react";
@@ -164,6 +166,9 @@ function WorksheetQuestions({
   const checked = !!checkedSteps[stepIndex];
   const isLastStep = stepIndex === content.steps.length - 1;
   const key = (partIdx: number) => `${stepIndex}-${partIdx}`;
+  // The session's momentum row: the bar moves a part at a time; the cat reacts once a part's marks have been played in (it adds nothing to the marking itself).
+  const feel = useSessionFeel();
+  useFeelProgress(activityId, Object.keys(markings).length, content.steps.reduce((n, st) => n + st.parts.length, 0));
   /** Questions the learner has already seen are revisitable. */
   const visited = (i: number) =>
     i <= stepIndex || !!checkedSteps[i] || !!checkedSteps[i - 1];
@@ -734,7 +739,10 @@ function WorksheetQuestions({
                       highlighted={highlighted}
                       rows={part.type === "numeric" ? 1 : part.type === "essay" ? 12 : 2}
                       media={part.type !== "numeric"}
-                      onPlayed={() => setPlayed((p) => ({ ...p, [key(i)]: true }))}
+                      onPlayed={() => {
+                        setPlayed((p) => ({ ...p, [key(i)]: true }));
+                        feel?.answer({ activityId, item: key(i), outcome: outcomeOfMarks(firstTryScore(marking), marking.totalPoints) });
+                      }}
                       onRecover={(next) => recoverPart(i, next)}
                       onRetrying={(on) => setRetrying((x) => ({ ...x, [key(i)]: on }))}
                       onShowAnswer={() => {
