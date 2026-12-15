@@ -244,7 +244,8 @@ export function SessionFeel({ value, children }: { value: SessionFeelController;
 function flyPoints(from: { x: number; y: number }, to: Element, label: string, landed: () => void): Animation | null {
   const b = to.getBoundingClientRect();
   const ghost = document.createElement("span");
-  if (typeof ghost.animate !== "function" || b.width === 0) return null;
+  // No counter to land on (the points have not loaded): nothing flies.
+  if (typeof ghost.animate !== "function" || b.width === 0 || getComputedStyle(to).visibility === "hidden") return null;
   ghost.className = "feel-fly";
   ghost.textContent = label;
   ghost.setAttribute("aria-hidden", "true");
