@@ -39,11 +39,14 @@ import "@/lib/i18n/voice";
 import { VoiceAnswerButton } from "@/components/session/voice-scribe";
 import "@/lib/i18n/written-work";
 import { cn } from "@/lib/utils";
-import { ItemDots, MarkIcon, PlayPrimary, playField, playLink } from "@/components/session/play-ui";
+import { ItemDots, PlayPrimary, playField, playLink } from "@/components/session/play-ui";
 import { LongAnswerActivity } from "@/components/session/long-answer-activity";
 import { ConjugationActivity } from "@/components/session/conjugation-activity";
 import { CodingActivity } from "@/components/session/coding-activity";
 import { isLongAnswer } from "@/lib/long-answer";
+import { closeRecovery, mergeRecovery, recoveryOpen, withRecovery } from "@/lib/mark-recovery";
+import { MarkedPart } from "@/components/session/marked-part";
+import { showsHighlights, type MarkReveal } from "@/components/session/marking-reveal";
 import { ArrowLeft, ArrowRight, Check, ChevronDown, Lightbulb, Loader2, Minus, PenLine, SkipForward, Undo2, X } from "lucide-react";
 import { MARK_STYLE, markLabel, markTone } from "@/lib/mark-display";
 
@@ -56,6 +59,8 @@ interface WorksheetActivityProps {
   onComplete: () => void;
   /** The part marker (the server's); design previews pass a stand-in. */
   mark?: typeof markWorksheetAnswer;
+  /** "Why?" on a marked written answer: the copilot opens on that question. */
+  onWhy?: (stepIndex: number) => void;
 }
 
 /** Intros longer than this start collapsed, so the first question is on screen. */
@@ -93,6 +98,7 @@ function WorksheetQuestions({
   estimatedMinutes,
   onComplete,
   mark = markWorksheetAnswer,
+  onWhy,
 }: WorksheetActivityProps) {
   const { t } = useI18n();
   const newUi = useNewUi();
@@ -116,6 +122,11 @@ function WorksheetQuestions({
   );
   const [help, setHelp] = useState<Record<string, HelpLevel>>(restored?.help ?? {});
   const [modelOpen, setModelOpen] = useState<Record<string, boolean>>({});
+  // Redesign: a marking that comes back on this visit is played in once (marking-reveal.tsx); restored ones are not.
+  const [fresh, setFresh] = useState<Record<string, MarkReveal>>({});
+  const [played, setPlayed] = useState<Record<string, boolean>>({});
+  /** "Recover your last mark": the part whose answer is open for editing again. */
+  const [retrying, setRetrying] = useState<Record<string, boolean>>({});
   /** The part a "Check this part" is marking (the spinner goes on its button). */
   const [checkingPart, setCheckingPart] = useState<string | null>(null);
   const [introOpen, setIntroOpen] = useState<Record<number, boolean>>({});
@@ -208,14 +219,22 @@ function WorksheetQuestions({
     if (indices.length === 0) return true;
     setMarkingInFlight(true);
     const results = await Promise.all(indices.map(markOne));
+    // Redesign: a typed answer's missed marks may be tried for again while its model answer is unseen.
+    const offered = (partIdx: number, r: PartMarking) =>
+      newUi ? withRecovery(r, { typed: !drawings[key(partIdx)] && serverCanMarkPart(step.parts[partIdx]), answerSeen: !!modelOpen[key(partIdx)] }) : r;
     setMarkings((m) => {
       const next = { ...m };
       indices.forEach((partIdx, n) => {
         const r = results[n];
-        if (r) next[key(partIdx)] = r;
+        if (r) next[key(partIdx)] = offered(partIdx, r);
       });
       return next;
     });
+    if (newUi) {
+      const now = indices.filter((_, n) => (results[n]?.points.length ?? 0) > 0).map((partIdx) => key(partIdx));
+      setFresh((f) => ({ ...f, ...Object.fromEntries(now.map((k) => [k, {}])) }));
+      setPlayed((p) => ({ ...p, ...Object.fromEntries(now.map((k) => [k, false])) }));
+    }
     indices.forEach((partIdx, n) => {
       const part = step.parts[partIdx];
       const r = results[n];
@@ -229,6 +248,38 @@ function WorksheetQuestions({
     });
     setMarkingInFlight(false);
     return results.every(Boolean);
+  };
+
+  /**
+   * "Recover your last mark": the edited answer is marked again. The first
+   * try stays the result on record (no progress is recorded here, and the
+   * server records none); true once the new marking is back.
+   */
+  const recoverPart = async (i: number, next: string) => {
+    const k = key(i);
+    const before = markings[k];
+    if (!before) return false;
+    try {
+      const result = await mark({
+        activityId,
+        stepIndex,
+        partIndex: i,
+        answer: next,
+        earlier: earlierAnswers(step, i, (j) => answers[key(j)] ?? ""),
+        recovery: { attempt: (before.recovery?.attempts ?? 0) + 1, before: before.achievedPoints },
+      });
+      const merged = mergeRecovery(before, result);
+      setFresh((f) => ({ ...f, [k]: { before: before.points.map((p) => p.achievedPoints) } }));
+      setPlayed((p) => ({ ...p, [k]: false }));
+      setAnswers((a) => ({ ...a, [k]: next }));
+      setMarkings((m) => ({ ...m, [k]: merged }));
+      // Out of tries with marks still missing: the full answer is shown.
+      if (!recoveryOpen(merged) && !merged.correct) setModelOpen((o) => ({ ...o, [k]: true }));
+      return true;
+    } catch {
+      toast.error(t("marking.remarkFailed"), { id: "part-marking-retry" });
+      return false;
+    }
   };
 
   /** "Check this part": marks the one part now, so feedback comes as the student goes. */
@@ -430,6 +481,10 @@ function WorksheetQuestions({
             const firstStep = firstStepFor(part);
             const model = modelAnswerFor(part);
             const busy = checkingPart === key(i);
+            // Redesign: the score beside the prompt waits for a marking that is being played in.
+            const settled = !fresh[key(i)] || !!played[key(i)];
+            // The answer with the words that earned each mark lit up takes the place of its box.
+            const highlighted = newUi && isMarked && !drawings[key(i)] && showsHighlights(value, marking);
             return (
               <div key={part.label} className="flex gap-3" data-dictation-label={part.label} data-dictation-prompt={part.prompt}>
                 <span className={cn("shrink-0 flex items-center justify-center font-bold", newUi ? "size-8 rounded-full bg-muted text-[13.5px] font-extrabold text-foreground" : "mt-1.5 h-6 w-6 rounded-full bg-muted text-[11px]")}>
@@ -441,13 +496,13 @@ function WorksheetQuestions({
                       <MarkdownText text={promptWithoutMarks(part.prompt, part.marks ?? 1)} />
                     </p>
                     <span
-                      data-part-score={isMarked ? markTone(marking.achievedPoints, marking.totalPoints) : undefined}
+                      data-part-score={isMarked && settled ? markTone(marking.achievedPoints, marking.totalPoints) : undefined}
                       className={cn(
                         newUi ? "shrink-0 text-small font-bold tabular-nums" : "text-caption shrink-0 tabular-nums",
-                        isMarked ? MARK_STYLE[markTone(marking.achievedPoints, marking.totalPoints)].text : newUi ? "text-muted-foreground" : "text-faint",
+                        isMarked && settled ? MARK_STYLE[markTone(marking.achievedPoints, marking.totalPoints)].text : newUi ? "text-muted-foreground" : "text-faint",
                       )}
                     >
-                      {isMarked
+                      {isMarked && settled
                         ? markLabel(marking.achievedPoints, marking.totalPoints)
                         : `[${part.marks ?? 1}]`}
                     </span>
@@ -504,7 +559,7 @@ function WorksheetQuestions({
                         </button>
                       ))}
                     </div>
-                  ) : checked && isSkipped ? null : (
+                  ) : (checked && isSkipped) || highlighted || retrying[key(i)] ? null : (
                     // The mic sits right beside the box it writes into.
                     <div className="flex items-start gap-2">
                     <div className={cn("min-w-0 flex-1", newUi && part.type === "numeric" && "sm:max-w-[280px]")}>
@@ -669,37 +724,25 @@ function WorksheetQuestions({
 
                   {/* Mark scheme (redesign): lines on the page under the answer, a tick or a cross per mark; no table. */}
                   {newUi && isMarked && marking.points.length > 0 && (
-                    <div className="life-rise mt-4" role="status">
-                      <p className="text-small font-extrabold text-foreground">
-                        {t("session.markScheme")}
-                        <span className={cn("ml-2 font-bold tabular-nums", MARK_STYLE[markTone(marking.achievedPoints, marking.totalPoints)].text)}>
-                          {markLabel(marking.achievedPoints, marking.totalPoints)} {t("session.marks")}
-                        </span>
-                      </p>
-                      <ul className="mt-2 space-y-2.5">
-                        {marking.points.map((point, j) => {
-                          // 1 of 2 on a point is amber, not a red cross beside marks that were earned.
-                          const tone = markTone(point.achievedPoints, point.point);
-                          const earned = tone === "correct";
-                          return (
-                            <li key={j} className="flex items-start gap-3" data-mark-point={markLabel(point.achievedPoints, point.point)}>
-                              <MarkIcon tone={tone} className="mt-0.5" />
-                              <span className="sr-only">{markLabel(point.achievedPoints, point.point)}</span>
-                              <div className="min-w-0 flex-1 text-ui">
-                                <MarkdownText text={point.requirements} />
-                                {/* Earned points say why too: error carried forward, or a unit to add. */}
-                                {point.feedback && (
-                                  <p className={cn("mt-0.5 text-muted-foreground", earned ? "text-small" : "text-ui")}>
-                                    <MarkdownText text={point.feedback} />
-                                  </p>
-                                )}
-                              </div>
-                            </li>
-                          );
-                        })}
-                      </ul>
-                      {marking.figureNote && <p className="mt-2 text-small font-semibold text-muted-foreground">{marking.figureNote}</p>}
-                    </div>
+                    <MarkedPart
+                      // A recovery's marking is a new one to play in.
+                      key={`${key(i)}:${marking.recovery?.attempts ?? 0}`}
+                      answer={value}
+                      marking={marking}
+                      reveal={fresh[key(i)]}
+                      played={settled}
+                      highlighted={highlighted}
+                      rows={part.type === "numeric" ? 1 : part.type === "essay" ? 12 : 2}
+                      media={part.type !== "numeric"}
+                      onPlayed={() => setPlayed((p) => ({ ...p, [key(i)]: true }))}
+                      onRecover={(next) => recoverPart(i, next)}
+                      onRetrying={(on) => setRetrying((x) => ({ ...x, [key(i)]: on }))}
+                      onShowAnswer={() => {
+                        setMarkings((m) => ({ ...m, [key(i)]: closeRecovery(m[key(i)]) }));
+                        setModelOpen((o) => ({ ...o, [key(i)]: true }));
+                      }}
+                      onWhy={onWhy ? () => onWhy(stepIndex) : undefined}
+                    />
                   )}
                   {/* Markscheme breakdown (LLM-marked parts) */}
                   {!newUi && isMarked && marking.points.length > 0 && (
@@ -775,8 +818,8 @@ function WorksheetQuestions({
                         {t("session.expected")} {part.answer}
                       </p>
                     )}
-                  {/* After an attempt: the full-marks answer, one tap away. */}
-                  {isMarked && model && (marking.points.length > 0 || correct) && (
+                  {/* After an attempt: the full-marks answer, one tap away (not while a missed mark can still be won back). */}
+                  {isMarked && model && (marking.points.length > 0 || correct) && !recoveryOpen(marking) && !retrying[key(i)] && (
                     <div className="mt-3">
                       <button
                         type="button"
@@ -814,7 +857,8 @@ function WorksheetQuestions({
                 </button>
               )}
               {checked && (
-                <p className="text-ui font-extrabold tabular-nums text-foreground" role="status">
+                // The total waits for the marking that is being played in above it.
+                <p className="mark-step text-ui font-extrabold tabular-nums text-foreground" role="status" data-shown={!fresh[key(partIndex)] || !!played[key(partIndex)]}>
                   {earnedMarks}/{totalMarks} <span className="font-semibold text-muted-foreground">{t("session.marksOnQuestion")}</span>
                 </p>
               )}

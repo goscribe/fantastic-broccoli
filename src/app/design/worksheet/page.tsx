@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { WorksheetActivity } from "@/components/session/worksheet-activity";
 import type { PartMarking, WorksheetContent } from "@/types";
@@ -12,6 +13,11 @@ import type { PartMarking, WorksheetContent } from "@/types";
  * the new part marker (part b is marked error carried forward from a).
  * "Check" returns those markings after a short pause; no signed-in session.
  * "Fill sample answers" types them. /design is a dev-only route.
+ *
+ * `?demo=marking` shows the animated marking and "Recover your last mark" on
+ * a 6-mark physics part marked 5/6, with the marker's evidence quotes (a
+ * hand-written stand-in for what the marker returns). The recovery is marked
+ * 6/6 when the edited answer mentions friction, and unchanged otherwise.
  */
 const CONTENT: WorksheetContent = {
   "type": "worksheet",
@@ -164,7 +170,72 @@ const fakeMark = async ({ partIndex }: { partIndex: number }) => {
   return MARKINGS[partIndex];
 };
 
+const BRAKING: WorksheetContent = {
+  type: "worksheet",
+  steps: [
+    {
+      title: "Braking and energy",
+      intro: "A car of mass 1500 kg is travelling at 20 m/s. The driver brakes and the car stops in 50 m.",
+      parts: [
+        {
+          label: "a",
+          prompt: "Calculate the average braking force, and explain what happens to the car's kinetic energy. [6]",
+          type: "text",
+          answer: "6000 N",
+          marks: 6,
+          answerGuide: "Your working, the force, and a sentence on the energy",
+          hint: "Start with the kinetic energy the car has before it brakes.",
+          firstStep: "Ek = 1/2 × 1500 × 20²",
+          workedAnswer:
+            "Kinetic energy = ½mv² = ½ × 1500 × 20² = 300 000 J. The brakes do this much work: work done = force × distance, so force = 300 000 ÷ 50 = 6000 N. Friction between the brake pads and the discs does work on the car, transferring its kinetic energy to thermal energy in the brakes.",
+          markScheme: {
+            points: [
+              { point: 1, requirements: "Uses kinetic energy = ½mv²." },
+              { point: 1, requirements: "Kinetic energy = 300 000 J." },
+              { point: 1, requirements: "Uses work done = force × distance." },
+              { point: 1, requirements: "Braking force = 6000 N." },
+              { point: 1, requirements: "Kinetic energy is transferred to thermal energy in the brakes." },
+              { point: 1, requirements: "The transfer happens because friction does work on the car." },
+            ],
+            totalPoints: 6,
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const BRAKING_ANSWER =
+  "Ek = 1/2 x 1500 x 20^2 = 300 000 J. Work done = force x distance, so force = 300 000 / 50 = 6000 N. The kinetic energy turns into heat in the brakes.";
+
+/** 5/6 with the words that earned each mark; the sixth when the answer says friction does the work. */
+const brakingMark = async ({ answer }: { answer: string }): Promise<PartMarking> => {
+  await new Promise((r) => setTimeout(r, 700));
+  const scheme = BRAKING.steps[0].parts[0].markScheme!.points;
+  const friction = answer.match(/[^.,;\n]*\bfriction[^.,;\n]*/i)?.[0].trim() || null;
+  const evidence = ["Ek = 1/2 x 1500 x 20^2", "300 000 J", "Work done = force x distance", "force = 300 000 / 50 = 6000 N", "The kinetic energy turns into heat in the brakes", friction];
+  const points = scheme.map((p, i) => ({
+    ...p,
+    achievedPoints: evidence[i] ? 1 : 0,
+    awarded: !!evidence[i],
+    evidence: evidence[i],
+    missing: evidence[i] ? null : "Say what does the work that turns the kinetic energy into heat.",
+    feedback: evidence[i] ? "" : "You say where the energy goes, but not that friction does the work.",
+  }));
+  const achievedPoints = points.reduce((n, p) => n + p.achievedPoints, 0);
+  return { points, achievedPoints, totalPoints: 6, correct: achievedPoints === 6 };
+};
+
 export default function WorksheetPreview() {
+  return (
+    <Suspense>
+      <Preview />
+    </Suspense>
+  );
+}
+
+function Preview() {
+  const demo = useSearchParams().get("demo") === "marking";
   const [run, setRun] = useState(0);
   const filled = run > 0;
   return (
@@ -185,11 +256,11 @@ export default function WorksheetPreview() {
           <WorksheetActivity
             key={run}
             activityId={`bank-design-ws-${run}`}
-            content={CONTENT}
-            draft={filled ? { answers: Object.fromEntries(ANSWERS.map((a, i) => [`0-${i}`, a])) } : undefined}
+            content={demo ? BRAKING : CONTENT}
+            draft={filled ? { answers: demo ? { "0-0": BRAKING_ANSWER } : Object.fromEntries(ANSWERS.map((a, i) => [`0-${i}`, a])) } : undefined}
             estimatedMinutes={6}
             onComplete={() => {}}
-            mark={fakeMark}
+            mark={demo ? brakingMark : fakeMark}
           />
         </div>
       </div>

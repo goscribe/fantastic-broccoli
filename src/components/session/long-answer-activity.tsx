@@ -9,14 +9,18 @@ import { toast } from "@/lib/toast";
 import { MarkdownText, MathText } from "@/components/ui/markdown-text";
 import { RichAnswerField } from "@/components/ui/rich-answer-field";
 import { hasAnswerBlocks } from "@/lib/rich-answer";
-import { MarkIcon, PlayPrimary, playLink } from "@/components/session/play-ui";
+import { MarkIcon, PlayPrimary, playLink, playQuiet } from "@/components/session/play-ui";
 import { markLabel, markTone } from "@/lib/mark-display";
 import { wordCount } from "@/components/session/paper-parts";
-import { aimWords, answerSegments, groupPoints, needsReview, promptParts } from "@/lib/long-answer";
+import { aimWords, groupPoints, needsReview, promptParts } from "@/lib/long-answer";
+import { closeRecovery, firstTryScore, mergeRecovery, recoveryOpen, withRecovery } from "@/lib/mark-recovery";
+import { MarkedAnswer, MissingHints, RecoveryEditor, RecoveryOffer, RecoveryResult, RevealScore, SkipReveal, useMarkingReveal, type MarkReveal } from "@/components/session/marking-reveal";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/long-answer";
 import "@/lib/i18n/written-work";
 import "@/lib/i18n/language";
+import "@/lib/i18n/marking";
+import "@/lib/i18n/purpose";
 import { accentKeys, insertAtCaret } from "@/lib/language-answer";
 import {
   formatClock,
@@ -42,6 +46,8 @@ interface LongAnswerActivityProps {
   onComplete: () => void;
   /** Design previews pass a stand-in marker; the session uses the server's. */
   mark?: Marker;
+  /** "Why?" on the marked answer: the copilot opens on this question. */
+  onWhy?: (stepIndex: number) => void;
 }
 
 interface LongAnswerDraft {
@@ -66,8 +72,12 @@ type SubmittedTiming = NonNullable<ReturnType<typeof timingOnSubmit>>;
  * "Time's up — finish your sentence and submit" and locks nothing. Timed
  * writing also shows the suggested length, an accent row for the language,
  * and the marker's corrections; the piece is kept on the subject page.
+ *
+ * A marking that has just come back is played in (marking-reveal.tsx), and
+ * the marks it missed can be tried for again ("Recover your last mark",
+ * lib/mark-recovery.ts): the first try stays the result on record.
  */
-export function LongAnswerActivity({ activityId, content, draft, estimatedMinutes, onComplete, mark = markWorksheetAnswer }: LongAnswerActivityProps) {
+export function LongAnswerActivity({ activityId, content, draft, estimatedMinutes, onComplete, mark = markWorksheetAnswer, onWhy }: LongAnswerActivityProps) {
   const { t } = useI18n();
   const step = content.steps[0];
   const part = step.parts[0];
@@ -75,6 +85,8 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
   const restored = restoredDraft(activityId, draft) as Partial<LongAnswerDraft> | undefined;
   const [answer, setAnswer] = useState(restored?.answer ?? "");
   const [marking, setMarking] = useState<PartMarking | null>(restored?.marking ?? null);
+  /** A marking that came back on this visit is played in; one restored from the draft is not. */
+  const [reveal, setReveal] = useState<MarkReveal | null>(null);
   const [inFlight, setInFlight] = useState(false);
   /** Skipped: the model answer is shown before moving on (skipping costs nothing). */
   const [skipped, setSkipped] = useState(false);
@@ -121,11 +133,27 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
       const result = await mark({ activityId, stepIndex: 0, partIndex: 0, answer, ...(submitted ? { timing: submitted } : {}) });
       setTimer((x) => pauseTimer(x, at));
       setTiming(submitted ?? null);
-      setMarking(result);
+      setReveal({});
+      setMarking(withRecovery(result, { typed: true, answerSeen: false }));
     } catch {
       toast.error(t("laq.markingFailed"), { id: "laq-marking-failed" });
     } finally {
       setInFlight(false);
+    }
+  };
+
+  /** "Recover your last mark": the edited answer is marked again; true once it is back. */
+  const recover = async (next: string) => {
+    if (!marking) return false;
+    try {
+      const result = await mark({ activityId, stepIndex: 0, partIndex: 0, answer: next, recovery: { attempt: (marking.recovery?.attempts ?? 0) + 1, before: marking.achievedPoints } });
+      setReveal({ before: marking.points.map((p) => p.achievedPoints) });
+      setAnswer(next);
+      setMarking(mergeRecovery(marking, result));
+      return true;
+    } catch {
+      toast.error(t("marking.remarkFailed"), { id: "laq-marking-failed" });
+      return false;
     }
   };
 
@@ -257,7 +285,20 @@ export function LongAnswerActivity({ activityId, content, draft, estimatedMinute
           </div>
         </>
       ) : (
-        <LongAnswerMarked answer={answer} marking={marking} modelAnswer={part.answer} onContinue={onComplete} timing={timing} kept={timedMinutes > 0} />
+        <LongAnswerMarked
+          // A recovery's marking is a new one to play in.
+          key={marking.recovery?.attempts ?? 0}
+          answer={answer}
+          marking={marking}
+          modelAnswer={part.answer}
+          onContinue={onComplete}
+          timing={timing}
+          kept={timedMinutes > 0}
+          reveal={reveal}
+          onRecover={recover}
+          onAnswerSeen={() => setMarking((m) => (m ? closeRecovery(m) : m))}
+          onWhy={onWhy ? () => onWhy(0) : undefined}
+        />
       )}
     </div>
   );
@@ -314,20 +355,67 @@ function TimerBar({ timer, now, minutes, onStart, onPause }: { timer: WritingTim
   );
 }
 
-export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, timing, kept }: { answer: string; marking: PartMarking; modelAnswer?: string; onContinue: () => void; timing?: SubmittedTiming | null; kept?: boolean }) {
+export function LongAnswerMarked({
+  answer,
+  marking,
+  modelAnswer,
+  onContinue,
+  timing,
+  kept,
+  reveal = null,
+  onRecover,
+  onAnswerSeen,
+  onWhy,
+}: {
+  answer: string;
+  marking: PartMarking;
+  modelAnswer?: string;
+  onContinue: () => void;
+  timing?: SubmittedTiming | null;
+  kept?: boolean;
+  /** A marking that has just come back: it is played in. Absent for one restored from a draft. */
+  reveal?: MarkReveal | null;
+  /** "Recover your last mark": marks the edited answer again; true once the new marking is back. */
+  onRecover?: (answer: string) => Promise<boolean>;
+  /** The full answer has been shown, which ends the recovery offer. */
+  onAnswerSeen?: () => void;
+  onWhy?: () => void;
+}) {
   const { t } = useI18n();
   const { hit, missed } = groupPoints(marking);
-  const segments = answerSegments(answer, marking.points);
-  const review = needsReview(marking);
+  const blocks = hasAnswerBlocks(answer);
+  const root = useRef<HTMLDivElement>(null);
+  const r = useMarkingReveal(root, answer, marking, reveal, { highlight: !blocks });
+  // While a missed mark can still be won back, only what is needed is shown: not the point itself, the summary or the model answer.
+  const offer = !!onRecover && recoveryOpen(marking);
+  const [retrying, setRetrying] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const spent = !!marking.recovery && !marking.recovery.open && marking.achievedPoints < marking.totalPoints && !!reveal?.before;
+  const [modelOpen, setModelOpen] = useState(spent);
+  // The first try is what went on record (and on the mistakes list).
+  const review = needsReview({ ...marking, achievedPoints: firstTryScore(marking) });
+  const why = !!onWhy && marking.achievedPoints < marking.totalPoints;
+  const showAnswer = () => {
+    setModelOpen(true);
+    onAnswerSeen?.();
+  };
+  const retry = async (next: string) => {
+    if (!onRecover) return;
+    setBusy(true);
+    const ok = await onRecover(next);
+    setBusy(false);
+    if (ok) setRetrying(false);
+  };
   return (
-    <div className="life-rise space-y-6" role="status">
+    <div ref={root} className="life-rise space-y-6" role="status" onClick={r.playing ? r.skip : undefined}>
       <div>
         <p className="text-[28px] font-extrabold leading-none tabular-nums text-foreground" data-testid="laq-score" data-score-tone={markTone(marking.achievedPoints, marking.totalPoints)}>
-          {markLabel(marking.achievedPoints, marking.totalPoints)}
+          <RevealScore reveal={r} marking={marking} />
           <span className="ml-2 text-[16px] font-bold text-muted-foreground">{t("laq.marks")}</span>
         </p>
-        {marking.summary && <p className="mt-2.5 text-read text-foreground">{marking.summary}</p>}
-        {review && <p className="mt-1.5 text-small font-semibold text-muted-foreground">{t("laq.addedToMistakes")}</p>}
+        <RecoveryResult marking={marking} reveal={reveal} shown={!r.playing} className="mt-2.5 space-y-1" />
+        {marking.summary && !offer && <p className="mark-step mt-2.5 text-read text-foreground" data-shown={!r.playing}>{marking.summary}</p>}
+        {review && <p className="mark-step mt-1.5 text-small font-semibold text-muted-foreground" data-shown={!r.playing}>{t("laq.addedToMistakes")}</p>}
         {timing && (
           <p className="mt-1.5 text-small font-semibold tabular-nums text-muted-foreground" data-testid="writing-timing">
             {timing.finishedOnTime
@@ -338,7 +426,7 @@ export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, tim
         {kept && <p className="mt-1 text-small font-semibold text-muted-foreground">{t("writing.kept")}</p>}
       </div>
 
-      {marking.corrections && marking.corrections.length > 0 && (
+      {marking.corrections && marking.corrections.length > 0 && !retrying && (
         // A few specific corrections, not a wall of text: what you wrote, struck through, and the fix.
         <section data-testid="writing-corrections">
           <p className="text-small font-extrabold text-foreground">
@@ -360,30 +448,36 @@ export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, tim
       )}
 
       <div>
-        <p className="text-small font-extrabold text-foreground">{t("laq.yourAnswer")}</p>
-        {hasAnswerBlocks(answer) ? (
+        {r.playing && (
+          // A box of its own to sit in: positioning the whole answer block changes how its text is drawn.
+          <div className="relative">
+            <SkipReveal reveal={r} className="absolute -top-3 right-0" />
+          </div>
+        )}
+        {!retrying && <p className="text-small font-extrabold text-foreground">{t("laq.yourAnswer")}</p>}
+        {retrying ? (
+          // "Recover your last mark": their own answer, open again, with what is needed as the goal.
+          <RecoveryEditor answer={answer} marking={marking} busy={busy} onSubmit={retry} onCancel={() => setRetrying(false)} rows={8} primary />
+        ) : blocks ? (
           // Tables and figures show as they were written; the quotes that earned marks are listed under each point.
           <div className="mt-2 text-[17px] leading-[1.65] text-foreground sm:text-[18px]" data-testid="laq-answer">
             <MarkdownText text={answer} />
           </div>
         ) : (
-        <p className="mt-2 whitespace-pre-wrap text-[17px] leading-[1.65] text-foreground sm:text-[18px]">
-          {segments.map((s, i) =>
-            s.point === null ? (
-              <span key={i}>{s.text}</span>
-            ) : (
-              <mark key={i} className="rounded-[4px] bg-emerald-100 px-0.5 text-emerald-950 dark:bg-emerald-900/50 dark:text-emerald-50">
-                {s.text}
-              </mark>
-            ),
-          )}
-        </p>
+          <MarkedAnswer reveal={r} points={marking.points} className="mt-2 text-[17px] leading-[1.65] text-foreground sm:text-[18px]" />
         )}
-        {marking.figureNote && <p className="mt-2 text-small font-semibold text-muted-foreground">{marking.figureNote}</p>}
+        {marking.figureNote && !retrying && <p className="mt-2 text-small font-semibold text-muted-foreground">{marking.figureNote}</p>}
+        {offer && !retrying && <MissingHints marking={marking} shown={r.needShown} className="mt-4" />}
+        {offer && !retrying && (
+          // The mark is there to be won back: the main button, right under what is needed.
+          <div className="mark-step mt-4" data-shown={!r.playing} inert={r.playing}>
+            <RecoveryOffer marking={marking} primary onRecover={() => setRetrying(true)} onShowAnswer={showAnswer} />
+          </div>
+        )}
       </div>
 
-      {hit.length > 0 && (
-        <section>
+      {hit.length > 0 && !retrying && (
+        <section className="mark-step" data-shown={!r.playing}>
           <p className="text-small font-extrabold text-foreground">
             {t("laq.earned")} <span className="font-bold tabular-nums text-muted-foreground">{hit.length}</span>
           </p>
@@ -402,8 +496,8 @@ export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, tim
         </section>
       )}
 
-      {missed.length > 0 && (
-        <section>
+      {missed.length > 0 && !offer && !retrying && (
+        <section className="mark-step" data-shown={!r.playing}>
           <p className="text-small font-extrabold text-foreground">
             {t("laq.missed")} <span className="font-bold tabular-nums text-muted-foreground">{missed.length}</span>
           </p>
@@ -424,8 +518,17 @@ export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, tim
         </section>
       )}
 
-      {modelAnswer && (
-        <details className="group">
+      {modelAnswer && !offer && !retrying && (
+        <details
+          className="group mark-step"
+          data-shown={!r.playing}
+          inert={r.playing}
+          open={modelOpen}
+          onToggle={(e) => {
+            setModelOpen(e.currentTarget.open);
+            if (e.currentTarget.open) onAnswerSeen?.();
+          }}
+        >
           <summary className={cn(playLink, "cursor-pointer list-none [&::-webkit-details-marker]:hidden")}>
             <span className="group-open:hidden">{t("laq.showModel")}</span>
             <span className="hidden group-open:inline">{t("laq.hideModel")}</span>
@@ -437,12 +540,28 @@ export function LongAnswerMarked({ answer, marking, modelAnswer, onContinue, tim
         </details>
       )}
 
-      <div className="flex sm:justify-end">
-        <PlayPrimary onClick={onContinue}>
-          {t("laq.continue")}
-          <ArrowRight className="ml-1.5 size-4" />
-        </PlayPrimary>
-      </div>
+      {retrying ? null : offer ? (
+        // Moving on is the quiet button while the mark can still be won back.
+        <div className="flex sm:justify-end">
+          <button type="button" onClick={onContinue} className={playQuiet}>
+            {t("laq.continue")}
+            <ArrowRight className="size-4" />
+          </button>
+        </div>
+      ) : (
+        <div className={cn("flex sm:justify-end", why && "items-center justify-between gap-4 sm:justify-between")}>
+          {/* After the full answer: what went wrong with this answer, from the copilot. */}
+          {why && (
+            <button type="button" onClick={onWhy} className={cn(playLink, "mark-step")} data-shown={!r.playing} inert={r.playing} data-testid="laq-why">
+              {t("purpose.why")}
+            </button>
+          )}
+          <PlayPrimary onClick={onContinue}>
+            {t("laq.continue")}
+            <ArrowRight className="ml-1.5 size-4" />
+          </PlayPrimary>
+        </div>
+      )}
     </div>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { X } from "lucide-react";
 import { LongAnswerActivity } from "@/components/session/long-answer-activity";
 import type { PartMarking, WorksheetContent } from "@/types";
@@ -10,6 +11,12 @@ import type { PartMarking, WorksheetContent } from "@/types";
  * a real generated IB Biology LAQ and a real marking of a middling answer
  * (gpt-6-luna, Nov 2026). "Submit for marking" returns that marking after a
  * short pause; no signed-in session. /design is a dev-only route.
+ *
+ * `?demo=marking` shows the animated marking and "Recover your last mark" on
+ * a 6-mark physics answer marked 5/6, with the marker's evidence quotes (a
+ * hand-written stand-in for what the marker returns). The recovery is marked
+ * 6/6 when the edited answer says what happens to the acceleration, and
+ * unchanged otherwise.
  */
 const CONTENT: WorksheetContent = {
   "type": "worksheet",
@@ -119,7 +126,92 @@ const fakeMark = async () => {
   return MARKING;
 };
 
+const PHYSICS: WorksheetContent = {
+  type: "worksheet",
+  format: "long_answer",
+  steps: [
+    {
+      title: "Terminal velocity",
+      intro: "",
+      parts: [
+        {
+          label: "a",
+          prompt: "Explain why a skydiver reaches a terminal velocity after jumping from a plane. [6]",
+          type: "essay",
+          commandTerm: "Explain",
+          answer:
+            "At first the only large force on the skydiver is their weight, so they accelerate downwards. Air resistance acts upwards and increases as their speed increases. The resultant force (weight minus air resistance) therefore gets smaller, so the acceleration decreases. Eventually air resistance equals weight: the resultant force is zero, there is no acceleration, and the skydiver falls at a constant speed, the terminal velocity.",
+          marks: 6,
+          markScheme: {
+            points: [
+              { point: 1, requirements: "Weight acts downwards and makes the skydiver accelerate at first." },
+              { point: 1, requirements: "Air resistance acts upwards on the skydiver." },
+              { point: 1, requirements: "Air resistance increases as speed increases." },
+              { point: 1, requirements: "The resultant force decreases." },
+              { point: 1, requirements: "So the acceleration decreases." },
+              { point: 1, requirements: "When air resistance equals weight the resultant force is zero, so the speed is constant." },
+            ],
+            totalPoints: 6,
+          },
+        },
+      ],
+    },
+  ],
+};
+
+const PHYSICS_ANSWER =
+  "When the skydiver jumps, their weight pulls them down and they speed up. Air resistance pushes up on them. The faster they fall, the bigger the air resistance gets. This makes the resultant force smaller.\n\nIn the end the air resistance is equal to the weight, so the resultant force is zero and they fall at a steady speed.";
+
+const point = (i: number, evidence: string | null, missing: string | null = null, feedback = "") => ({
+  ...PHYSICS.steps[0].parts[0].markScheme!.points[i],
+  achievedPoints: evidence ? 1 : 0,
+  awarded: !!evidence,
+  evidence,
+  quote: evidence ?? "",
+  missing,
+  feedback,
+});
+
+/** 5/6: every point but the acceleration, each with the words that earned it. */
+const physicsMarking = (acceleration: string | null): PartMarking => {
+  const points = [
+    point(0, "their weight pulls them down and they speed up"),
+    point(1, "Air resistance pushes up on them"),
+    point(2, "The faster they fall, the bigger the air resistance gets"),
+    point(3, "This makes the resultant force smaller"),
+    acceleration
+      ? point(4, acceleration)
+      : point(4, null, "Say what happens to the acceleration as the resultant force gets smaller.", "You say the resultant force gets smaller, but not that the acceleration decreases."),
+    point(5, "the air resistance is equal to the weight, so the resultant force is zero and they fall at a steady speed"),
+  ];
+  const achievedPoints = points.reduce((n, p) => n + p.achievedPoints, 0);
+  return {
+    points,
+    achievedPoints,
+    totalPoints: 6,
+    correct: achievedPoints === 6,
+    summary: acceleration
+      ? "A complete chain of reasoning from the forces to the constant speed."
+      : "A clear chain of reasoning. Link the smaller resultant force to a smaller acceleration for the last mark.",
+  };
+};
+
+/** The stand-in marker for the demo: looks for a clause about the acceleration in the answer. */
+const physicsMark = async ({ answer }: { answer: string }) => {
+  await new Promise((r) => setTimeout(r, 700));
+  return physicsMarking(answer.match(/[^.,;\n]*\baccelerat[^.,;\n]*/i)?.[0].trim() || null);
+};
+
 export default function LongAnswerPreview() {
+  return (
+    <Suspense>
+      <Preview />
+    </Suspense>
+  );
+}
+
+function Preview() {
+  const demo = useSearchParams().get("demo") === "marking";
   const [run, setRun] = useState(0);
   return (
     <div className="flex min-h-dvh flex-1 flex-col bg-background">
@@ -139,11 +231,11 @@ export default function LongAnswerPreview() {
           <LongAnswerActivity
             key={run}
             activityId={`bank-design-laq-${run}`}
-            content={CONTENT}
-            draft={run > 0 ? { answer: ANSWER, marking: null } : undefined}
+            content={demo ? PHYSICS : CONTENT}
+            draft={run > 0 ? { answer: demo ? PHYSICS_ANSWER : ANSWER, marking: null } : undefined}
             estimatedMinutes={8}
             onComplete={() => {}}
-            mark={fakeMark}
+            mark={demo ? physicsMark : fakeMark}
           />
         </div>
       </div>

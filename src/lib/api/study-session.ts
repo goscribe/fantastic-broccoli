@@ -54,6 +54,10 @@ export interface ApiPartMarking {
       feedback: string;
       /** Long-answer marking only. */
       quote?: string;
+      /** Marking evidence (optional; a newer server and marker): see MarkedPoint. */
+      awarded?: boolean;
+      evidence?: string | null;
+      missing?: string | null;
     }>;
     totalPoints: number;
     summary?: string;
@@ -470,6 +474,8 @@ export const studySessionApi = {
     timing?: ApiWritingTiming;
     /** Coding (Python): the student's code run in their browser against the question's tests. */
     codeRun?: { results: { passed: boolean; got?: string; error?: string }[] };
+    /** "Recover your last mark": a second go at a marked answer; the first try stays on record. */
+    recovery?: { attempt: number; before?: number };
   }) =>
     rpc<ApiPartMarking>("studySession.markWorksheetAnswer", "mutation", input),
 

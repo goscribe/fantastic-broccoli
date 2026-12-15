@@ -96,6 +96,8 @@ export async function markWorksheetAnswer(input: {
   timing?: ApiWritingTiming;
   /** Coding (Python): which tests passed when the code ran in the browser. */
   codeRun?: { results: { passed: boolean; got?: string; error?: string }[] };
+  /** "Recover your last mark": which try this is and what the answer had scored (lib/mark-recovery.ts). */
+  recovery?: { attempt: number; before?: number };
 }): Promise<PartMarking> {
   const result = await studySessionApi.markWorksheetAnswer(input);
   const summary = result.summary ?? result.marking.summary;

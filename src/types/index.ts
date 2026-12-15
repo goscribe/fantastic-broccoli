@@ -299,6 +299,14 @@ export interface MarkedPoint extends MarkSchemePoint {
   feedback: string;
   /** Long-answer marking: the words of the answer that earned (or attempted) this point, verbatim. */
   quote?: string;
+  /** Marking evidence (a newer server and marker; all optional): the point has its full marks. */
+  awarded?: boolean;
+  /** The exact words of the answer that earned this point; null when there are none to show. */
+  evidence?: string | null;
+  /** A point short of full marks: one line on what the answer still needs (a pointer, not the answer). */
+  missing?: string | null;
+  /** Marks on this point won back by "Recover your last mark", not on the first try. */
+  recovered?: number;
 }
 
 export interface PartMarking {
@@ -318,6 +326,13 @@ export interface PartMarking {
   note?: string;
   /** Coding parts: how the answer was marked, and per test, line or cell. */
   code?: CodeMarking;
+  /**
+   * "Recover your last mark" (lib/mark-recovery.ts): tries used, the first
+   * try's score (what is on record), and whether the offer is still open.
+   * The server reads `open` from the saved draft: the copilot keeps to hints
+   * while a mark can still be won back.
+   */
+  recovery?: { attempts: number; first: number; open: boolean };
 }
 
 export interface CodeMarking {
