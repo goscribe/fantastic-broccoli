@@ -552,7 +552,7 @@ export function SessionDebrief({
   });
 
   const { data: streak } = useStreak();
-  const { data: stats, isError: statsError } = useQuery({
+  const { data: stats, isError: statsError, isPending: statsPending } = useQuery({
     queryKey: ["session-stats", sessionId],
     queryFn: () => studySessionApi.getStats(sessionId),
     retry: 1,
@@ -628,7 +628,8 @@ export function SessionDebrief({
   const choices = endChoices({ mistakes: studyOnly ? 0 : mistakes, canContinue: studyOnly || handOff || !!weakest });
   const mainChoice = choices[0];
   // Which one is the main button depends on the mistakes count: wait for it, so the buttons never swap under a thumb.
-  const choicesReady = studyOnly || !!stats || statsError;
+  // "Finish for today" is on screen meanwhile: there is always a way out, whatever the numbers do.
+  const choicesReady = studyOnly || !statsPending;
   const choiceTapped = (choice: EndChoice) =>
     track("debrief.next_tapped", endChoiceProps(choice, { after: studyOnly ? "study" : quickStart ? "quick5" : "session", main: mainChoice }), workspaceId);
   const fixLabel = (mistakes === 1 ? t("endChoice.fixOne") : t("endChoice.fix")).replace("{n}", String(mistakes)).replace("{m}", String(fixMinutes(mistakes)));
@@ -827,7 +828,7 @@ export function SessionDebrief({
               href={`/workspace/${workspaceId}/session/${otherUnfinished.id}`}
             />
           )}
-          {choicesReady && mainChoice !== "finish" && <TextAction i={6} title={t("endChoice.finish")} onClick={tapFinish} />}
+          {(!choicesReady || mainChoice !== "finish") && <TextAction i={6} title={t("endChoice.finish")} onClick={tapFinish} />}
           <li className="life-rise" style={{ ["--i" as string]: 7 }}>
             <button
               type="button"
@@ -978,7 +979,7 @@ export function SessionDebrief({
             <NextStep title={continueLabel} sub={continueSub} onClick={tapContinue} />
           </div>
         )}
-        {choicesReady && mainChoice !== "finish" && (
+        {(!choicesReady || mainChoice !== "finish") && (
           <Button size="md" variant="ghost" className="h-11 w-full text-muted-foreground" onClick={tapFinish}>
             {t("endChoice.finish")}
           </Button>
