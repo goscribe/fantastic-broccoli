@@ -229,10 +229,6 @@ export default function GraphicsGallery() {
         <ReadingBody content={READING} />
       </Block>
 
-      {GENERATED_FIGURE_FIXTURES.map((f) => (
-        <GeneratedFigure key={f.id} {...f} />
-      ))}
-
       <Block id="cats" title="Cat poses">
         <div className="grid grid-cols-4 gap-4 sm:grid-cols-8">
           {POSES.map((p) => (
@@ -251,6 +247,11 @@ export default function GraphicsGallery() {
           <UploadNotesArt /><PasteTextArt /><TypeTopicArt />
         </div>
       </Block>
+
+      {/* Last on the page, so the blocks above keep their place (and their baselines). */}
+      {GENERATED_FIGURE_FIXTURES.map((f) => (
+        <GeneratedFigure key={f.id} {...f} />
+      ))}
     </div>
   );
 }

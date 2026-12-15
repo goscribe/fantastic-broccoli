@@ -18,8 +18,10 @@ import { pinPage, settle } from "../pin";
 const GALLERY = "/design/graphics-gallery";
 const WIDTHS = [390, 1440] as const;
 
+const HEIGHT = 900;
+
 async function openGallery(page: Page, width: number) {
-  await page.setViewportSize({ width, height: 900 });
+  await page.setViewportSize({ width, height: HEIGHT });
   await pinPage(page, { hideRating: true });
   await page.goto(GALLERY, { waitUntil: "networkidle" });
   await page.locator("[data-gallery-ready]").waitFor();
@@ -36,10 +38,19 @@ async function openGallery(page: Page, width: number) {
  * moment after it scrolls into view, so a screenshot taken straight away can
  * show an empty frame. Wait until each frame in the block has drawn once on
  * screen (or 1.5s, for a frame that stays off screen).
+ *
+ * A block taller than the window is captured by resizing the page for the
+ * shot, and a frame is redrawn while that happens (it came out blank, or
+ * collapsed to its smallest height, in some shots): make the window tall
+ * enough for such a block first.
  */
-async function figuresDrawn(block: Locator) {
+async function figuresDrawn(page: Page, block: Locator, width: number) {
+  const frames = await block.locator("iframe").elementHandles();
+  const box = frames.length > 0 ? await block.boundingBox() : null;
+  const height = box && box.height > HEIGHT ? Math.ceil(box.height) + 100 : HEIGHT;
+  if (page.viewportSize()?.height !== height) await page.setViewportSize({ width, height });
   await block.scrollIntoViewIfNeeded();
-  for (const handle of await block.locator("iframe").elementHandles()) {
+  for (const handle of frames) {
     const frame = await handle.contentFrame();
     await frame
       ?.evaluate(() => new Promise((done) => {
@@ -61,7 +72,7 @@ for (const width of WIDTHS) {
     expect(ids.length).toBeGreaterThan(15);
     for (const id of ids) {
       const block = page.locator(`[data-gfx="${id}"]`);
-      await figuresDrawn(block);
+      await figuresDrawn(page, block, width);
       await expect.soft(block).toHaveScreenshot(`${id}-${width}.png`);
     }
   });
