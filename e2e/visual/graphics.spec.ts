@@ -23,8 +23,6 @@ async function openGallery(page: Page, width: number) {
   await page.goto(GALLERY, { waitUntil: "networkidle" });
   await page.locator("[data-gallery-ready]").waitFor();
   await settle(page);
-  // TEMP (reverted in the next commit): tint one block so its comparison fails and CI has diffs to upload.
-  await page.addStyleTag({ content: '[data-gfx="score-rings"]{filter:hue-rotate(120deg) !important;}' });
   // Sandboxed figure frames paint after their (blocked) CDN scripts give up.
   for (const frame of page.frames().filter((f) => f !== page.mainFrame())) {
     await frame.waitForLoadState("load").catch(() => {});
