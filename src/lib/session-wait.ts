@@ -12,7 +12,8 @@
  * pending start ("start:<id>") and then the session ("session:<id>").
  *
  * Pure parts here (tested in session-wait.test.ts): the keys, the start
- * time's hand-over, the bar, the copy, and the registry of starts in flight.
+ * time's hand-over, the bar, the copy, the registry of starts in flight, and
+ * a start's first moment (nothing says "Writing…" before its call is back).
  */
 
 /** sessionStorage-like (the tests pass a Map-backed one). */
@@ -294,4 +295,60 @@ export class StartRegistry {
     this.starts.set(id, { ...s, ...patch });
     this.emit();
   }
+}
+
+// ---------- a start's first moment ----------
+
+/**
+ * A Quick 5 on a topic can come back written already: the server serves it
+ * from its checked question bank (`session.generating === false`), and the
+ * start only knows once its call is back. Until then nothing says "Writing…":
+ * the wait's frame stays empty. A start that is back shows what it brought
+ * at once (the question's outline, or the wait as before); one still out
+ * this long after the tap shows the wait as before.
+ *
+ * A second, not less: the tap's two calls in a row (`course.startCheck`,
+ * `course.startTopic`) are back about half a second after the tap with 150 ms
+ * of network on each, and a "Writing…" that shows for a moment before a
+ * ready session is worse than none. A written Quick 5 loses nothing to the
+ * longer limit: its wait is shown as soon as its own call is back.
+ */
+export const START_QUIET_MS = 1000;
+
+/** The start a wait belongs to ("start:<id>"), or null for a session's wait, which already has its answer. */
+export function waitStartId(waitKey: string): string | null {
+  const prefix = startWaitKey("");
+  return waitKey.startsWith(prefix) && waitKey.length > prefix.length ? waitKey.slice(prefix.length) : null;
+}
+
+/** A start that can come back ready: a Quick 5 on a topic. Never their own notes or file, "Just study", a mistakes round or a full session: those are always written. */
+export function mayStartReady(info: WaitInfo): boolean {
+  return !!info.quickStart && !info.studyOnly && !info.mistakes && !info.source;
+}
+
+/** Whether the session a start made opens on its questions: what the start's call said, else what was known at the tap. */
+export function startReady(info: WaitInfo, result: StartResult): boolean {
+  return result.session ? !result.session.generating : !!info.likelyReady;
+}
+
+/**
+ * Until when a start is in its first moment (0: it has none, the wait is
+ * shown at once). Counted from when the wait began, not from the screen
+ * showing it, so the loading screen and the start route share one moment.
+ * `askedAt`: when the start step's sheet was answered, if it was open; the
+ * start's call only goes out then.
+ */
+export function startQuietUntil(info: WaitInfo, startedAt: number, askedAt = 0): number {
+  if (info.likelyReady || !mayStartReady(info)) return 0;
+  return Math.max(startedAt, askedAt) + START_QUIET_MS;
+}
+
+/**
+ * What a start's wait shows now. Its call is back: what that said, at once
+ * (ready: the question's outline, never "Writing…"). Still out: the wait,
+ * after the first moment (`quietStart`).
+ */
+export function startWaitView(start: Pick<PendingStart, "info" | "state">): { info: WaitInfo; quietStart: boolean } {
+  if (start.state.status !== "done") return { info: start.info, quietStart: true };
+  return { info: { ...start.info, likelyReady: startReady(start.info, start.state.result) }, quietStart: false };
 }

@@ -5,9 +5,10 @@ import { X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { WaitScreen, type WaitStep } from "@/components/ui/wait-screen";
 import { useI18n } from "@/lib/i18n";
-import { waitStorage } from "@/lib/pending-start";
-import { expectedWaitMs, waitHint, waitLine, waitProgress, waitStartedAt, waitTitle, type WaitInfo } from "@/lib/session-wait";
+import { usePendingStart, waitStorage } from "@/lib/pending-start";
+import { expectedWaitMs, startQuietUntil, startWaitView, waitHint, waitLine, waitProgress, waitStartedAt, waitStartId, waitTitle, type WaitInfo } from "@/lib/session-wait";
 import { activeWait } from "@/lib/start-handoff";
+import { startStepAnsweredAt, useStartStepRequest } from "@/lib/start-step-client";
 import "@/lib/i18n/session";
 import "@/lib/i18n/first-run";
 import "@/lib/i18n/mistakes";
@@ -131,11 +132,55 @@ export function QuestionSkeleton() {
   );
 }
 
-/** The whole screen of a wait: the wait itself, or the question's outline when the session is most likely written already. */
-export function SessionWaitPage({ waitKey, info, onClose, children }: { waitKey: string; info: WaitInfo; onClose?: () => void; children?: React.ReactNode }) {
+/**
+ * A start's first moment (lib/session-wait.ts startQuietUntil): its call is
+ * still out and may bring a session that is ready, so the frame stays empty
+ * instead of saying "Writing…". Off unless `on`: every other wait is shown
+ * at once.
+ */
+function AfterStartQuiet({ waitKey, info, on, children }: { waitKey: string; info: WaitInfo; on: boolean; children: React.ReactNode }) {
+  // The start step's sheet closing begins the moment again: re-read when it does.
+  useStartStepRequest();
+  const [startedAt] = useState(() => (on ? waitStartedAt(waitStorage(), waitKey, Date.now()) : 0));
+  const until = on ? startQuietUntil(info, startedAt, startStepAnsweredAt()) : 0;
+  const [now, setNow] = useState(() => Date.now());
+  useEffect(() => {
+    if (!until) return;
+    // Never earlier than `until`, so a timer that fires a touch early still ends the moment.
+    const timer = window.setTimeout(() => setNow(Math.max(Date.now(), until)), Math.max(0, until - Date.now()));
+    return () => window.clearTimeout(timer);
+  }, [until]);
+  return now < until ? null : <>{children}</>;
+}
+
+/**
+ * The whole screen of a wait: the wait itself, or the question's outline when
+ * the session is most likely written already. `quietStart`: a start whose call
+ * is not back yet (the start route, a loading screen), so its first moment
+ * shows neither.
+ */
+export function SessionWaitPage({
+  waitKey,
+  info,
+  onClose,
+  quietStart = false,
+  children,
+}: {
+  waitKey: string;
+  info: WaitInfo;
+  onClose?: () => void;
+  quietStart?: boolean;
+  children?: React.ReactNode;
+}) {
   return (
     <SessionWaitFrame onClose={onClose}>
-      {info.likelyReady ? <QuestionSkeleton /> : <SessionWait waitKey={waitKey} info={info}>{children}</SessionWait>}
+      {info.likelyReady ? (
+        <QuestionSkeleton />
+      ) : (
+        <AfterStartQuiet waitKey={waitKey} info={info} on={quietStart}>
+          <SessionWait waitKey={waitKey} info={info}>{children}</SessionWait>
+        </AfterStartQuiet>
+      )}
     </SessionWaitFrame>
   );
 }
@@ -150,7 +195,9 @@ const noSubscribe = () => () => {};
 export function ActiveWaitFallback({ fallback }: { fallback: React.ReactNode }) {
   const router = useRouter();
   const wait = useSyncExternalStore(noSubscribe, () => activeWait(), () => null);
+  // A start on its way to the start route: the same first moment, and what its call said once that is back.
+  const start = usePendingStart((wait && waitStartId(wait.key)) ?? "");
   if (!wait) return <>{fallback}</>;
   const close = () => router.push(wait.info.workspaceId ? `/workspace/${wait.info.workspaceId}` : "/");
-  return <SessionWaitPage waitKey={wait.key} info={wait.info} onClose={close} />;
+  return <SessionWaitPage waitKey={wait.key} {...(start ? startWaitView(start) : { info: wait.info })} onClose={close} />;
 }
