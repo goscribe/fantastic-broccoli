@@ -48,7 +48,7 @@ export const organizationJsonLd = {
   "@type": "Organization",
   name: siteName,
   url: siteUrl,
-  logo: absoluteUrl("/brand/scribe-hp-logo-512.png"),
+  logo: absoluteUrl("/icons/scribe-512.png"),
   sameAs: ["https://www.producthunt.com/products/scribe-19"],
 };
 

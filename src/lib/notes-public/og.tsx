@@ -20,7 +20,7 @@ const sceneDataUrl = () =>
     .then(dataUrl("image/png"))
     .catch(() => ""));
 const markDataUrl = () =>
-  (mark ??= readFile(join(process.cwd(), "public/brand/scribe-hp-logo-512.png"))
+  (mark ??= readFile(join(process.cwd(), "public/icons/scribe-512.png"))
     .then(dataUrl("image/png"))
     .catch(() => ""));
 

@@ -19,10 +19,10 @@ export default function manifest(): MetadataRoute.Manifest {
     theme_color: "#6952e0",
     categories: ["education", "productivity"],
     icons: [
-      { src: "/icons/hp-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
-      { src: "/icons/hp-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
-      { src: "/icons/hp-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
-      { src: "/icons/hp-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
+      { src: "/icons/scribe-192.png", sizes: "192x192", type: "image/png", purpose: "any" },
+      { src: "/icons/scribe-512.png", sizes: "512x512", type: "image/png", purpose: "any" },
+      { src: "/icons/scribe-maskable-192.png", sizes: "192x192", type: "image/png", purpose: "maskable" },
+      { src: "/icons/scribe-maskable-512.png", sizes: "512x512", type: "image/png", purpose: "maskable" },
     ],
   };
 }
