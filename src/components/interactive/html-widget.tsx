@@ -1,6 +1,6 @@
 "use client";
 
-import { useEffect, useId, useMemo, useState, useSyncExternalStore } from "react";
+import { useEffect, useId, useMemo, useState } from "react";
 import {
   reportRenderIssue,
   type RenderIssueSurface,
@@ -255,16 +255,19 @@ const FIGURE_FONT_LINK =
   `<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>` +
   `<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@600;700&display=swap">`;
 
-const noopSubscribe = () => () => {};
-
-function themeStyle(): string {
-  const root = getComputedStyle(document.documentElement);
+// Tokens are read where the figure sits, not from <html>: the redesigned
+// screens (.design-root) are light even when <html> carries .dark (a dark
+// system theme), and a figure drawn in dark tokens there was a black card on
+// a white page.
+function themeStyle(host: Element): string {
+  const root = getComputedStyle(host);
   const vars = THEME_TOKENS.map(
     (t) => `--${t}:${root.getPropertyValue(`--${t}`).trim()};`,
   ).join("");
-  const figureVars = document.documentElement.classList.contains("dark")
-    ? figureDarkVars()
-    : "";
+  const figureVars =
+    document.documentElement.classList.contains("dark") && !host.closest(".design-root")
+      ? figureDarkVars()
+      : "";
   return `${FIGURE_FONT_LINK}<style>:root{${vars}${figureVars}}
 body{margin:0;padding:14px 16px;font-family:ui-sans-serif,system-ui,sans-serif;color:var(--foreground);background:var(--card);}
 @media print{*{-webkit-print-color-adjust:exact;print-color-adjust:exact;}}
@@ -404,26 +407,27 @@ export function HtmlWidget({
     return () => window.removeEventListener("message", onMessage);
   }, [frameId, html, surface]);
 
-  // The frame's document reads the page's theme tokens (getComputedStyle), so
-  // it is built in the browser only: on the server it threw and the whole
-  // page fell back to client rendering.
-  const inBrowser = useSyncExternalStore(noopSubscribe, () => true, () => false);
+  // The frame's document reads the theme tokens of the place it sits in
+  // (getComputedStyle), so it is built in the browser only, once the figure
+  // is in the page: on the server it threw and the whole page fell back to
+  // client rendering.
+  const [host, setHost] = useState<HTMLElement | null>(null);
   const srcDoc = useMemo(
     () =>
-      !inBrowser ? undefined :
+      !host ? undefined :
       errorScript(frameId) +
       tailwindScript() +
       lucideScript() +
       katexScript(frameId) +
-      themeStyle() +
+      themeStyle(host) +
       prerenderFigureMath(html, renderTex) +
       resizeScript(frameId),
-    [html, frameId, inBrowser],
+    [html, frameId, host],
   );
   const error = scriptError?.html === html ? scriptError.message : null;
 
   return (
-    <figure className={bare ? "overflow-hidden" : "my-2 overflow-hidden rounded-xl border border-border bg-card animate-fade-up"}>
+    <figure ref={setHost} className={bare ? "overflow-hidden" : "my-2 overflow-hidden rounded-xl border border-border bg-card animate-fade-up"}>
       <iframe
         title={title ?? "Interactive visualizer"}
         sandbox="allow-scripts"

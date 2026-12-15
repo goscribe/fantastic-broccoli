@@ -46,11 +46,16 @@ const obj = (v: unknown): Raw =>
   v && typeof v === "object" && !Array.isArray(v) ? (v as Raw) : {};
 
 function mcqQuestion(raw: Raw): McqQuestion {
+  // The question's own figures travel with it ("The graph shows…", options that are pictures).
+  const figures = arr(raw.figures)
+    .map((f) => normalizeFigure(obj(f)))
+    .filter((f): f is ReadingFigure => f !== null);
   return {
     question: str(raw.question),
     options: arr(raw.options).map(str),
     correctIndex: num(raw.correctIndex ?? raw.correct_index),
     explanation: str(raw.explanation),
+    ...(figures.length > 0 ? { figures } : {}),
     userAnswer:
       typeof raw.userAnswer === "number" ? raw.userAnswer : undefined,
     sourceFlashcardId:

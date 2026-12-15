@@ -11,13 +11,14 @@ import { MasteryRadar } from "@/components/graphics/mastery-radar";
 import { WorksheetFigureCard } from "@/components/graphics/worksheet-figures";
 import { NoteGraph } from "@/components/notes/note-graph";
 import { SketchFigure } from "@/components/my-notes/sketch-figure";
-import { ReadingBody } from "@/components/session/reading-activity";
+import { FigureView, ReadingBody } from "@/components/session/reading-activity";
 import { MarkdownText } from "@/components/ui/markdown-text";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
 import { FigureArt, FlashcardsArt, GuideArt, WorksheetArt } from "@/components/graphics/bank-art";
 import { AudioArt, NoteArt, PdfArt, SessionArt, SlidesArt, UploadArt } from "@/components/graphics/material-art";
 import { PasteTextArt, TypeTopicArt, UploadNotesArt } from "@/components/graphics/own-notes-art";
 import { SKETCH_FIXTURES } from "@/lib/sketch-fixtures";
+import { GENERATED_FIGURE_FIXTURES } from "@/lib/generated-figure-fixtures";
 import { MARK_STYLE, markDisplay, ringFill, type MarkTone } from "@/lib/mark-display";
 import type { PartMarking, ReadingContent, WorksheetContent } from "@/types";
 
@@ -81,6 +82,16 @@ function MarkedPart({ id, title, marks, marking: m, prompt }: (typeof MARKED_PAR
   return (
     <Block id={id} title={title}>
       <WorksheetActivity activityId={`gallery-${id}`} content={content} draft={draft} onComplete={() => {}} mark={async () => m!} />
+    </Block>
+  );
+}
+
+/** A worksheet question's stem and the diagram drawn for it, in the frame the session player shows figures in. */
+function GeneratedFigure({ id, kind, question, figure }: (typeof GENERATED_FIGURE_FIXTURES)[number]) {
+  return (
+    <Block id={id} title={`Generated diagram · ${kind}`}>
+      <div className="text-ui text-foreground"><MarkdownText text={question} /></div>
+      <FigureView figure={figure} />
     </Block>
   );
 }
@@ -236,6 +247,11 @@ export default function GraphicsGallery() {
           <UploadNotesArt /><PasteTextArt /><TypeTopicArt />
         </div>
       </Block>
+
+      {/* Last on the page, so the blocks above keep their place (and their baselines). */}
+      {GENERATED_FIGURE_FIXTURES.map((f) => (
+        <GeneratedFigure key={f.id} {...f} />
+      ))}
     </div>
   );
 }
