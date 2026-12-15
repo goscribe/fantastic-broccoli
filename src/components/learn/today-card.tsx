@@ -2,19 +2,19 @@
 
 import "@/lib/i18n/today";
 import "@/lib/i18n/exam-planner";
+import "@/app/design/design.css";
 import Link from "next/link";
 import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Check, Settings2 } from "lucide-react";
-import type { MascotPose } from "@/components/rewards/mascot";
-import { NextStrip, stripSecond } from "@/components/learn/next-strip";
+import { CalendarDays, Check, Loader2, Play, Settings2 } from "lucide-react";
+import { Mascot, type MascotPose } from "@/components/rewards/mascot";
 import { fetchPlannerWeek } from "@/lib/api/planner";
 import { mistakesApi } from "@/lib/api/mistakes";
 import { useStartTask } from "@/components/planner/plan-task";
 import { PlanSetupWizard } from "@/components/learn/plan-setup-wizard";
-import { actionCopy, actionMark, funnelKind, type HomeAction, type HomeSubject, type HomeSummary } from "@/lib/home-action";
+import { actionCopy, actionMark, funnelKind, splitAtPhrase, type HomeAction, type HomeSubject, type HomeSummary } from "@/lib/home-action";
 import { dayState, isEmptyWeek, localYmd, plannedLabel, streakDoneDates, weekCells, type DayState, type WeekCell, type WeekItem } from "@/lib/home-week";
 import { FAMILY, hueFamilyFor, resolveSubjectFamily } from "@/lib/subject-family";
 import { useStreak } from "@/lib/rewards";
@@ -43,36 +43,90 @@ const POSE: Record<Exclude<HomeAction["kind"], "upload">, MascotPose> = {
 };
 
 /**
- * The top of home: the greeting (the page's h1, on the white page), the
- * landscape lit for the student's own time of day as a slim band with no
- * words on it (tokens.css picks the file from <html data-daypart>; painted in
- * full from the first frame), and hanging under it the cat's strip with the
- * one next step. The cat stands at the join, in front of the hills: the band
- * is its place, and band, cat and strip read as one object. `children` is
- * the strip.
+ * Home's top card: one picture with the next step written on it. The
+ * landscape lit for the student's own time of day (tokens.css picks the file
+ * from <html data-daypart>; painted in full from the first frame) fills the
+ * whole card. On its sky: one sentence with the thing to study marked in
+ * highlighter, how long it takes, the screen's one raised purple button and
+ * at most one quiet second choice. The cat (its pose follows the step) stands
+ * on the grass in front of the hills, never in front of the words. No second
+ * surface under the picture. See design.css (.home-card).
  */
+function HomeCard({
+  title,
+  mark,
+  meta,
+  pose,
+  motion = "cat-peek",
+  cta,
+  onCta,
+  busy = false,
+  icon = "play",
+  second,
+  alert = false,
+}: {
+  title: string;
+  /** The part of the sentence to mark in highlighter (the topic or subject), if it is in it. */
+  mark?: string | null;
+  meta?: React.ReactNode;
+  pose: MascotPose;
+  /** The cat's motion class (design.css); it settles into place once by default. */
+  motion?: string;
+  cta: string;
+  onCta: () => void;
+  busy?: boolean;
+  icon?: "play" | "none";
+  /** One quiet second choice (a link or button with `home-card__second`). */
+  second?: React.ReactNode;
+  /** The sentence is an error to announce. */
+  alert?: boolean;
+}) {
+  const [before, marked, after] = splitAtPhrase(title, mark);
+  return (
+    <div className="home-card-wrap">
+      <div role={alert ? "alert" : undefined} className="hero-card home-card" data-testid="today-card">
+        <div aria-hidden className="hero-field" />
+        <div className="home-card__words">
+          <h2 id="today-title" title={title} className="home-card__title">
+            {before}
+            {marked && <span className="hl-mark">{marked}</span>}
+            {after}
+          </h2>
+          {meta && <p className="home-card__meta">{meta}</p>}
+          <div className="home-card__actions">
+            <button type="button" disabled={busy} onClick={onCta} className="home-card__cta btn-chunky">
+              {busy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : icon === "play" ? <Play className="size-4 shrink-0" fill="currentColor" aria-hidden /> : null}
+              <span className="min-w-0">{cta}</span>
+            </button>
+            {second}
+          </div>
+        </div>
+        <div className="home-card__cat" aria-hidden>
+          <span className="hero-field__ground" />
+          <Mascot pose={pose} className={cn("block h-full", motion)} priority />
+        </div>
+      </div>
+    </div>
+  );
+}
+
+/** The top of home: the greeting (the page's h1, on the white page) and under it the card. `children` is the card. */
 function HomeTopFrame({ greeting, children }: { greeting: string; children: React.ReactNode }) {
   return (
     <section aria-labelledby="today-title" className="flex flex-col">
       <h1 className="page-h1 mb-3 text-balance sm:mb-4">{greeting}</h1>
-      <div aria-hidden className="hero-card scene-band scene-band--joined relative border border-border">
-        <div className="hero-field absolute inset-0" />
-      </div>
       {children}
     </section>
   );
 }
 
-/** The summary failed: the strip says so, with Retry as its one button. */
+/** The summary failed: the card says so, with Retry as its one button. */
 export function HomeTopError({ greeting, onRetry, retrying }: { greeting: string; onRetry: () => void; retrying: boolean }) {
   const { t } = useI18n();
   return (
     <HomeTopFrame greeting={greeting}>
-      <NextStrip
-        joined
-        scene
+      <HomeCard
         alert
-        titleId="today-title"
         title={t("today.loadError")}
         meta={t("today.loadErrorBody")}
         pose="think"
@@ -87,12 +141,12 @@ export function HomeTopError({ greeting, onRetry, retrying }: { greeting: string
 }
 
 /**
- * Home's top: the greeting, the scene band and the cat's strip with today's
- * one action (what to do, where, how long, one button). The action comes from
- * `home.summary` and renders at once. It is the first thing on the page at
- * every width, phones included: the step is where the eye lands, not docked
- * at the bottom of the screen. The week, due counts, the streak and points
- * live further down the page and in the rail, not here.
+ * Home's top: the greeting and the card with today's one action (what to do,
+ * where, how long, one button). The action comes from `home.summary` and
+ * renders at once. It is the first thing on the page at every width, phones
+ * included: the step is where the eye lands, not docked at the bottom of the
+ * screen. The week, due counts, the streak and points live further down the
+ * page and in the rail, not here.
  */
 export function HomeTop({
   greeting,
@@ -111,10 +165,7 @@ export function HomeTop({
   if (action.kind === "upload") {
     return (
       <HomeTopFrame greeting={greeting}>
-        <NextStrip
-          joined
-          scene
-          titleId="today-title"
+        <HomeCard
           title={t("today.uploadTitle")}
           meta={t("today.uploadSub")}
           pose="wave"
@@ -126,7 +177,7 @@ export function HomeTop({
             onUpload();
           }}
           second={
-            <Link href="/new-subject" className={stripSecond}>
+            <Link href="/new-subject" className="home-card__second">
               {t("today.uploadAlt")}
             </Link>
           }
@@ -137,13 +188,13 @@ export function HomeTop({
 
   return (
     <HomeTopFrame greeting={greeting}>
-      <TodayStrip action={action} />
+      <TodayStep action={action} />
     </HomeTopFrame>
   );
 }
 
-/** Today's one action on the cat's strip: the sentence, how long, one button. */
-function TodayStrip({ action }: { action: Exclude<HomeAction, { kind: "upload" }> }) {
+/** Today's one action on the card: the sentence, how long, one button. */
+function TodayStep({ action }: { action: Exclude<HomeAction, { kind: "upload" }> }) {
   const { t } = useI18n();
   const router = useRouter();
   const daypart = useDaypart();
@@ -190,10 +241,7 @@ function TodayStrip({ action }: { action: Exclude<HomeAction, { kind: "upload" }
   };
 
   return (
-    <NextStrip
-      joined
-      scene
-      titleId="today-title"
+    <HomeCard
       title={copy.title}
       mark={actionMark(action, t)}
       meta={`${names ? `${t("home.mixedIn").replace("{list}", names)} · ` : ""}${copy.meta}`}
@@ -215,7 +263,7 @@ function useSubjectColours(subjects: HomeSubject[]): Map<string, string> {
 }
 
 /**
- * The week's study plan, on the white page under the strip: a line saying
+ * The week's study plan, on the white page under the card: a line saying
  * how much is planned (and the next exam), then seven days. Every study time
  * is a chip in its subject's colour. Wide: seven day cards in a row, today's
  * outlined in ink; a day the streak counted gets the streak's tick, a day
@@ -223,7 +271,7 @@ function useSubjectColours(subjects: HomeSubject[]): Map<string, string> {
  * cat asleep. Narrow: seven day pills (a dot per subject, the tick, today
  * dark), with today's times, or the day you tap, listed below. No plan yet:
  * one slim row to set the week up instead of an empty grid. Today's one
- * action is not here: it is on the cat's strip.
+ * action is not here: it is on the card above.
  *
  * `planner.getWeek` is asked for only after the page has painted, and never
  * holds the action back.
@@ -235,7 +283,7 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
   // The week waits for the top of the page to paint: home's first paint never waits on, or competes with, the planner.
   const afterPaint = useAfterFirstPaint();
   const week = useQuery({ queryKey: ["planner", undefined], queryFn: () => fetchPlannerWeek(), retry: 1, enabled: afterPaint });
-  // The rail's own streak request (same key): which days counted. The strip never waits for it.
+  // The rail's own streak request (same key): which days counted. The card never waits for it.
   const { data: streak } = useStreak();
   const colours = useSubjectColours(subjects);
   // `?setup=1` (back from connecting Google Calendar) opens the week's setup, as the timetable on home always did.
@@ -470,7 +518,7 @@ function PickedDay({ cell, state, colours, heading }: { cell: WeekCell; state: D
   );
 }
 
-/** Narrow: today's study times under the pills, as chips ("Also today: 17:00 Cell transport, 18:00 Flashcards"); the action itself is on the strip. */
+/** Narrow: today's study times under the pills, as chips ("Also today: 17:00 Cell transport, 18:00 Flashcards"); the action itself is on the card. */
 function AlsoToday({ cell, colours }: { cell: WeekCell; colours: Map<string, string> }) {
   const { t } = useI18n();
   if (cell.items.length === 0) return null;

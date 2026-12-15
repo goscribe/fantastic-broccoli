@@ -36,7 +36,7 @@ export interface SubjectTileProps {
   badge?: string;
   /** Label for the white pill ("Continue", "Open"). */
   action?: ReactNode;
-  /** The pill as a quiet label (white words on a darker wash of the tile), for a screen whose one button is elsewhere (home, under the cat's strip). */
+  /** The pill as a quiet label (white words on a darker wash of the tile), for a screen whose one button is elsewhere (home, under the top card). */
   quiet?: boolean;
   /** 0–1: draws a white track above the pill. */
   progress?: number | null;

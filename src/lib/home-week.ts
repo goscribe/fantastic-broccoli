@@ -1,7 +1,7 @@
 /**
  * The week on home: the planner's week (`planner.getWeek`) as seven days,
  * Monday first, each with its planned study times. Home's one action (from
- * `home.summary`) is on the cat's strip above it, so the action never waits
+ * `home.summary`) is on the card above it, so the action never waits
  * for the week's own request.
  *
  * Pure (no framework imports) so it is unit-tested.

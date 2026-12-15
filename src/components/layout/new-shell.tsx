@@ -295,7 +295,7 @@ export function NewShell({ children }: { children: React.ReactNode }) {
 
       {/* Phones: the places you go every day, one thumb away (the drawer holds settings; subjects are on home).
           The current place is in the brand colour with a filled icon; nothing sits behind it, so the only
-          lilac shape on the screen is the strip with the next step. */}
+          raised purple shape on the screen is the button with the next step. */}
       <nav
         aria-label="Main"
         hidden={fresh}
