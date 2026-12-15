@@ -488,8 +488,11 @@ export default function SessionDetailPage() {
         setStreakLitDays(after.current);
       }
     },
-    onSettled: () =>
-      queryClient.invalidateQueries({ queryKey: ["study-session", sessionId] }),
+    onSettled: () => {
+      queryClient.invalidateQueries({ queryKey: ["study-session", sessionId] });
+      // The end screen may have asked for its numbers before this landed: its points and score then missed the last activity.
+      queryClient.invalidateQueries({ queryKey: ["session-stats", sessionId] });
+    },
   });
   const addNote = useMutation({
     mutationFn: (content: string) => addSessionNote(sessionId, content),

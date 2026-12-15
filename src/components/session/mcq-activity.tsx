@@ -218,8 +218,8 @@ export function McqActivity({
           </button>
         )}
         <span data-scroll-line className={cn("text-caption text-muted-foreground tabular-nums", newUi && "text-small font-semibold")} aria-live="polite">
-          {t("session.question")} {index + 1} {t("session.of")}{" "}
-          {total}
+          {/* One question: no "Question 1 of 1" under the session's own "Step 4 of 7". */}
+          {t("session.question")}{total > 1 && <> {index + 1} {t("session.of")} {total}</>}
           {index > 0 && ` · ${correctCount} ${t("session.correctSoFar")}`}
         </span>
         {newUi && <RunBadge className="mr-auto" run={runOfRight(marks, revealed ? index + 1 : index)} />}

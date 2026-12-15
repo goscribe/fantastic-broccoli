@@ -284,7 +284,8 @@ function WorksheetQuestions({
         <div>
           <div className="flex min-h-6 items-center justify-between gap-4">
             <p data-scroll-line className="text-small font-semibold tabular-nums text-muted-foreground" aria-live="polite">
-              {t("session.question")} {stepIndex + 1} {t("session.of")} {content.steps.length} · {totalMarks} {t(totalMarks === 1 ? "paper.mark" : "session.marks")}
+              {/* One question: no "Question 1 of 1" under the session's own "Step 4 of 7". */}
+              {content.steps.length > 1 && <>{t("session.question")} {stepIndex + 1} {t("session.of")} {content.steps.length} · </>}{totalMarks} {t(totalMarks === 1 ? "paper.mark" : "session.marks")}
               {content.steps.length === 1 && !paper && ` · ~${summary.minutes} ${t("session.min")}`}
             </p>
             <ItemDots current={stepIndex} states={content.steps.map((_, i) => (checkedSteps[i] ? "done" : "todo"))} />
@@ -310,7 +311,7 @@ function WorksheetQuestions({
             />
           </p>
           <span className="text-caption text-muted-foreground shrink-0 tabular-nums">
-            {stepIndex + 1} {t("session.of")} {content.steps.length} ·{" "}
+            {content.steps.length > 1 && <>{stepIndex + 1} {t("session.of")} {content.steps.length} ·{" "}</>}
             {totalMarks} {t(totalMarks === 1 ? "paper.mark" : "session.marks")}
           </span>
         </div>
