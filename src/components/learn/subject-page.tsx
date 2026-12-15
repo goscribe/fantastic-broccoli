@@ -6,8 +6,10 @@ import { useRouter } from "next/navigation";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
-import { ArrowUp, BookOpen, Check, ChevronDown, ChevronRight, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
+import { ArrowUp, BookOpen, Check, ChevronDown, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
 import { SubjectBand } from "@/components/learn/subject-tile";
+import { NextStrip, stripSecond } from "@/components/learn/next-strip";
+import type { MascotPose } from "@/components/rewards/mascot";
 import { SubjectProgress } from "@/components/learn/subject-progress";
 import { SpeakingHistory } from "@/components/learn/speaking-history";
 import { SubjectTopics, courseNextOf, useNotesOutline, useSubjectCourse } from "@/components/learn/subject-topics";
@@ -72,6 +74,9 @@ const ACTIVITY_LABEL: Record<string, string> = {
   speaking: "Speaking",
 };
 const activityLabel = (type: string) => ACTIVITY_LABEL[type.toLowerCase()] ?? type;
+
+/** The cat's pose on the strip follows the next step, as on home. */
+const NEXT_POSE: Partial<Record<SubjectNext["kind"], MascotPose>> = { mistakes: "think", plan: "pencil", review: "think", building: "pencil" };
 
 function findWorkspace(folders: Folder[], root: Workspace[], id: string): Workspace | null {
   const hit = root.find((w) => w.id === id);
@@ -429,6 +434,9 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
 
   const badge = course.state === "ready" ? courseBadge(title, course.course.title, course.level) : null;
   const copy = next.kind === "loading" ? null : subjectNextCopy(next, title || "this subject");
+  // On the strip the sentence stands alone and "how long" goes on the line under it (the copy ends "… · 12 min left").
+  const cut = copy ? copy.sentence.lastIndexOf(" · ") : -1;
+  const nextLine = { title: copy && cut > 0 ? copy.sentence.slice(0, cut) : (copy?.sentence ?? ""), meta: copy && cut > 0 ? copy.sentence.slice(cut + 3) : undefined };
   const reviewIsPrimary = next.kind === "mistakes" || next.kind === "review";
   const reviewLine = (className: string) => (
     <ReviewLine summary={review.data ?? null} isPrimary={reviewIsPrimary} busy={busy === "review"} workspaceId={workspaceId} onStart={(a) => void startReview(a)} className={className} />
@@ -442,7 +450,7 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
           <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← Home</Link>
           {workspace ? (
             // The tile the student tapped on home, opened out: the subject's colour and art, where it stands, the one thing to do next.
-            <SubjectBand match={title} stored={workspace.subjectFamily} seed={workspaceId} className="mt-2 !rounded-[var(--r-card)] px-[18px] py-4 sm:px-6 sm:py-5">
+            <SubjectBand match={title} stored={workspace.subjectFamily} seed={workspaceId} className="mt-2 !rounded-b-none !rounded-t-[var(--r-card)] px-[18px] py-4 sm:px-6 sm:py-5" artClassName="max-sm:!bottom-[-30%] max-sm:!right-[-5%] max-sm:!h-[125%]">
               <h1 title={title} className={cn("subject-band__title max-w-[66%] font-extrabold text-white", title.length > 40 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[26px]", "leading-[1.15]")}>{title}</h1>
               <p className="subject-tile__sub mt-1 max-w-[66%] text-small font-semibold">
                 {badge && <span className="mr-1.5 inline-block rounded-full bg-white/25 px-2 py-px align-[1px] text-[11px] font-extrabold leading-[16px] text-white">{badge}</span>}
@@ -454,34 +462,34 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
                   <span className="fill-grow" style={{ width: `${Math.max(sessionsDone > 0 ? 6 : 0, (sessionsDone / sessions.length) * 100)}%` }} />
                 </div>
               )}
-              {copy ? (
-                <>
-                  <p className="mt-3 max-w-[66%] text-ui font-semibold text-white sm:max-w-[60%]">{copy.sentence}</p>
-                  <div className="mt-3 flex max-w-[72%] flex-wrap items-center gap-2 sm:max-w-[66%]">
-                    <button type="button" onClick={startNext} disabled={nextBusy} className="subject-pill h-10 max-w-full disabled:opacity-80">
-                      <span className="truncate">{copy.cta}</span>
-                      {nextBusy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <ChevronRight className="size-4 shrink-0" strokeWidth={2.6} />}
-                    </button>
-                    {/* Always here, beside the usual start: notes only, no questions. */}
-                    <button
-                      type="button"
-                      onClick={() => void studyTopic()}
-                      disabled={!!busy}
-                      title={t("studyTopic.sub")}
-                      data-testid="study-topic"
-                      className="inline-flex h-10 max-w-full items-center gap-1.5 whitespace-nowrap rounded-full border-2 border-white/85 px-4 text-[14px] font-extrabold text-white hover:bg-white/15 disabled:opacity-80"
-                    >
-                      {busy === "study" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <BookOpen className="size-4 shrink-0" strokeWidth={2.4} />}
-                      <span className="truncate">{t("studyTopic.cta")}</span>
-                    </button>
-                  </div>
-                </>
-              ) : (
-                <div className="mt-4 h-10 w-40 animate-pulse rounded-full bg-white/30" />
-              )}
             </SubjectBand>
           ) : (
-            <Skeleton className="mt-2 h-[150px] rounded-[var(--r-card)]" />
+            <Skeleton className="mt-2 h-[104px] rounded-b-none rounded-t-[var(--r-card)]" />
+          )}
+          {/* The one thing to do next, on the cat's strip under the band (as on home), with notes-only study as its quiet second choice. */}
+          {workspace && copy ? (
+            <section aria-labelledby="subject-next-title">
+              <NextStrip
+                joined
+                className="!rounded-b-[var(--r-card)]"
+                titleId="subject-next-title"
+                title={nextLine.title}
+                meta={nextLine.meta}
+                pose={NEXT_POSE[next.kind as keyof typeof NEXT_POSE] ?? "book"}
+                cta={copy.cta}
+                busy={nextBusy}
+                onCta={startNext}
+                second={
+                  // Always here, beside the usual start: notes only, no questions.
+                  <button type="button" onClick={() => void studyTopic()} disabled={!!busy} title={t("studyTopic.sub")} data-testid="study-topic" className={stripSecond}>
+                    {busy === "study" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <BookOpen className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />}
+                    <span>{t("studyTopic.cta")}</span>
+                  </button>
+                }
+              />
+            </section>
+          ) : (
+            <div aria-hidden className="next-strip next-strip--joined h-[150px] animate-pulse !rounded-b-[var(--r-card)] sm:h-[104px]" />
           )}
         </div>
 
@@ -493,7 +501,6 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
           }}
         >
           <div className="flex items-center gap-3">
-            <Image src="/design/cat3-wave.webp" alt="" width={352} height={400} unoptimized className="cat-wiggle hidden h-10 w-auto sm:block" />
             <input value={prompt} onChange={(e) => setPrompt(e.target.value)} placeholder="What should the next session cover?" aria-label="What should the next session cover?" className={cn(bareInputClass, "text-[15px]")} />
             <button
               type="submit"

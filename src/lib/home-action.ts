@@ -106,6 +106,34 @@ export function actionCopy(a: Exclude<HomeAction, { kind: "upload" }>, t: Transl
   }
 }
 
+/**
+ * The part of the sentence worth a highlighter: what is studied next (the
+ * activity, the task, else the subject). The sentence comes from a translated
+ * template, so the phrase is found in it rather than assumed to be anywhere.
+ */
+export function actionMark(a: Exclude<HomeAction, { kind: "upload" }>, t: Translate): string | null {
+  switch (a.kind) {
+    case "mistakes":
+      return a.subject;
+    case "plan":
+      return planLabel(a, t);
+    case "continue":
+      return a.quick ? a.subject : a.activityTitle || a.title;
+    case "next":
+      return a.title;
+    case "quick5":
+      return a.subject;
+  }
+}
+
+/** `[before, phrase, after]` when `phrase` is in `sentence`; otherwise the whole sentence first and nothing marked. */
+export function splitAtPhrase(sentence: string, phrase: string | null | undefined): [string, string, string] {
+  const p = phrase?.trim();
+  const i = p ? sentence.indexOf(p) : -1;
+  if (!p || i < 0) return [sentence, "", ""];
+  return [sentence.slice(0, i), p, sentence.slice(i + p.length)];
+}
+
 /** The kind reported in the `home.today_tapped` funnel event. */
 export function funnelKind(a: HomeAction): "mistakes" | "plan" | "quick5" | "upload" | "continue" {
   if (a.kind === "next") return "continue";

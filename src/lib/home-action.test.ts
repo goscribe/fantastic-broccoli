@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   actionCopy,
+  actionMark,
   funnelKind,
   homeSubjects,
   isMissingProcedure,
   pickHomeAction,
+  splitAtPhrase,
   tileSummary,
   toSessionInput,
   type HomeAction,
@@ -82,6 +84,24 @@ test("the banner says what, where and how long, in one sentence", () => {
   for (const [a, title, meta, cta] of cases) {
     assert.deepEqual(actionCopy(a as Exclude<HomeAction, { kind: "upload" }>, t), { title, meta, cta });
   }
+});
+
+test("the strip marks what is studied next, wherever the translation puts it", () => {
+  type Act = Exclude<HomeAction, { kind: "upload" }>;
+  const marked = (a: Act, tr = t) => splitAtPhrase(actionCopy(a, tr).title, actionMark(a, tr));
+  const next: Act = { kind: "continue", workspaceId: "w1", subject: "IB Biology", sessionId: "s", title: "Cells", activityTitle: "A2.1 Origins of cells", quick: false, minutes: 8, href: "/x" };
+  assert.deepEqual(marked(next), ["Next in IB Biology: ", "A2.1 Origins of cells", ""]);
+  assert.deepEqual(marked({ kind: "quick5", workspaceId: "w1", subject: "Physics", first: true, minutes: 5, topics: null }), ["Start your first 5 questions in ", "Physics", ""]);
+  assert.deepEqual(marked({ kind: "mistakes", workspaceId: "w1", subject: "Biology", count: 4, minutes: 2, href: "/x" }), ["Fix 4 ", "Biology", " mistakes"]);
+  assert.deepEqual(marked({ kind: "plan", workspaceId: "w1", subject: "Biology", taskId: "t", taskKind: "mock", label: "x", topic: null, examTitle: "Paper 1", minutes: 45, sessionId: null }), ["Today's plan in Biology: ", "Mock: Paper 1", ""]);
+  // A mixed mistakes round names no subject: nothing is marked, the sentence is whole.
+  assert.deepEqual(marked({ kind: "mistakes", workspaceId: null, subject: null, count: 6, minutes: 3, href: "/x" }), ["Fix 6 mistakes", "", ""]);
+  // Another language's word order: the phrase is found where the template put it.
+  const zh = (k: string) => (k === "home.firstFive" ? "开始{subject}的前 5 道题" : t(k));
+  assert.deepEqual(marked({ kind: "quick5", workspaceId: "w1", subject: "物理", first: true, minutes: 5, topics: null }, zh), ["开始", "物理", "的前 5 道题"]);
+  // A phrase the sentence does not hold is never invented.
+  assert.deepEqual(splitAtPhrase("Next in Chemistry: Bonding", "Physics"), ["Next in Chemistry: Bonding", "", ""]);
+  assert.deepEqual(splitAtPhrase("Next in Chemistry: Bonding", "  "), ["Next in Chemistry: Bonding", "", ""]);
 });
 
 test("funnel kinds stay within the server's accepted list", () => {

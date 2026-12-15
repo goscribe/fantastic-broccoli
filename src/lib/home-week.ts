@@ -1,8 +1,8 @@
 /**
- * The week strip in home's banner: the planner's week (`planner.getWeek`)
- * as seven days, Monday first, each with its planned study times. Today's
- * day carries home's one action (from `home.summary`), so the strip never
- * waits for anything but its own request.
+ * The week on home: the planner's week (`planner.getWeek`) as seven days,
+ * Monday first, each with its planned study times. Home's one action (from
+ * `home.summary`) is on the cat's strip above it, so the action never waits
+ * for the week's own request.
  *
  * Pure (no framework imports) so it is unit-tested.
  */
