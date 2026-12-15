@@ -373,6 +373,88 @@ html.new-ui .skeleton {
 }
 
 /*
+ * A subject's own card, at the top of its page: one card in the subject's
+ * colour (.subject-band) with its illustration, and everything written on it:
+ * the name, where it stands, then the one thing to do next (a sentence, the
+ * quieter line under it, one raised white button with the subject's deep
+ * colour for its words, and one quiet second choice). No second surface.
+ * The words keep the left and the art keeps the right at every width; the
+ * bright end of the colour only glows behind the art, so white words always
+ * sit on --tile-a (4.5:1 or better for every family). The card lays itself
+ * out from its own width (.subject-card-wrap, the block it fills, is the
+ * size container): narrow, the art sits low beside the next step; from
+ * 30rem it takes the card's whole right side.
+ */
+@layer components {
+.subject-card-wrap { container-type: inline-size; }
+.subject-band.subject-card {
+  /* The art's size. The words' column, the art's place and the glow are all measured from it. */
+  --card-art: clamp(128px, 40cqw, 160px);
+  padding: 16px 18px 10px;
+  border-radius: var(--r-card);
+  /* The glow stops 4px short of the words' column (its edge is the padding plus 0.78 of the art from the right). */
+  background: radial-gradient(circle calc(var(--card-art) * 0.48 + 14px) at calc(100% - var(--card-art) * 0.3) calc(100% - var(--card-art) * 0.42), var(--tile-b) 0%, var(--tile-a) 100%);
+}
+.subject-band.subject-card > .subject-tile__art { right: calc(var(--card-art) * -0.16); bottom: calc(var(--card-art) * -0.12); height: var(--card-art); max-height: none; opacity: 1; }
+.subject-card .subject-tile__sub { color: #fff; }
+/* The course badge: white words on a darker wash of the card's own colour. */
+.subject-card__badge { background: rgb(0 0 0 / 0.22); }
+.subject-card__next { margin-top: 14px; max-width: calc(100% - var(--card-art) * 0.78); }
+.subject-card__title { font-size: 18px; font-weight: 800; line-height: 1.22; letter-spacing: -0.015em; text-wrap: balance; overflow-wrap: anywhere; }
+/* The thing to study, underlined in highlighter: a band behind white words would hide them. */
+.subject-card__mark { text-decoration: underline; text-decoration-color: var(--hl); text-decoration-thickness: 3px; text-underline-offset: 4px; }
+.subject-card__meta { margin-top: 3px; font-size: var(--fs-small, 13px); font-weight: 600; line-height: 1.4; text-wrap: pretty; }
+/* The second choice keeps clear of the button's lip when it wraps under it. */
+.subject-card__actions { margin-top: 12px; display: flex; flex-wrap: wrap; align-items: center; gap: 6px 10px; }
+/* The page's one raised button: white, the subject's deep colour for its words, a lip in a darker shade of the card (--accent-edge is what .btn-chunky draws its lip with). */
+.subject-card__cta {
+  --accent-edge: color-mix(in srgb, var(--tile-a) 62%, #000);
+  display: inline-flex; flex: 1 1 100%; min-width: 0; min-height: 48px; align-items: center; justify-content: center; gap: 8px;
+  /* A long label (German, beside the art on a small phone) wraps to a second line: it is never cut short. */
+  padding: 6px 16px;
+  background: #fff; color: var(--tile-a);
+  font-size: 16px; font-weight: 800; line-height: 1.15; text-align: left; text-wrap: balance;
+}
+.subject-card__cta:hover { background: color-mix(in srgb, var(--tile-a) 5%, #fff); }
+.subject-card__cta:disabled { opacity: 0.8; }
+/* The quiet second choice: plain underlined words, never a second button. */
+.subject-card__second {
+  display: inline-flex; min-height: 44px; max-width: 100%; align-items: center; justify-content: center; gap: 6px;
+  padding: 10px 4px;
+  border-radius: var(--r-control);
+  color: #fff; font-size: var(--fs-ui, 15px); font-weight: 700; text-align: left;
+  text-decoration: underline; text-decoration-color: rgb(255 255 255 / 0.5); text-underline-offset: 4px;
+}
+.subject-card__second:hover { text-decoration-color: #fff; }
+.subject-card__second:disabled { opacity: 0.7; }
+/* Keyboard focus on the colour is white: the app's soft accent ring would not show on it. */
+.subject-card__cta:focus-visible, .subject-card__second:focus-visible { outline: 2px solid #fff; outline-offset: 2px; }
+/* While the step loads: the room the words and buttons will take at this width, so nothing under the card jumps. */
+.subject-card__ghost { height: 193px; border-radius: var(--r-button); background: rgb(255 255 255 / 0.16); }
+/* While the subject itself loads: the card's own height at this width. */
+.subject-card-skeleton { height: 299px; }
+@container (min-width: 30rem) {
+  .subject-band.subject-card {
+    --card-art: clamp(190px, 36cqw, 240px);
+    padding: 20px 24px 14px;
+    background: radial-gradient(calc(var(--card-art) * 0.86 + 20px) 115% at 100% 55%, var(--tile-b) 0%, var(--tile-a) 100%);
+  }
+  /* The art takes the whole right side here, so the name and the counts keep clear of it too. */
+  .subject-card__next, .subject-card > :is(.subject-band__title, .subject-tile__sub) { max-width: calc(100% - var(--card-art) * 0.86); }
+  .subject-card__next { margin-top: 16px; }
+  .subject-card__title { font-size: 20px; }
+  .subject-card__actions { margin-top: 14px; }
+  .subject-card__cta { flex: 0 1 auto; min-width: min(200px, 100%); padding-inline: 22px; }
+  .subject-card__ghost { height: 158px; }
+  .subject-card-skeleton { height: 278px; }
+}
+@container (min-width: 42rem) {
+  .subject-card__ghost { height: 108px; }
+  .subject-card-skeleton { height: 228px; }
+}
+}
+
+/*
  * Home's week, on the white page under the strip (it used to sit on the
  * scene): hairline day cells, today outlined in ink, colour only in the
  * study-time chips. Narrow: seven day pills, today's the dark one. Wide (its

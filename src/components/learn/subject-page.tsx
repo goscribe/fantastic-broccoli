@@ -8,8 +8,6 @@ import { useQuery } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { ArrowUp, BookOpen, Check, ChevronDown, ChevronUp, FileText, Headphones, Loader2, NotebookText, Play, Presentation } from "lucide-react";
 import { SubjectBand } from "@/components/learn/subject-tile";
-import { NextStrip, stripSecond } from "@/components/learn/next-strip";
-import type { MascotPose } from "@/components/rewards/mascot";
 import { SubjectProgress } from "@/components/learn/subject-progress";
 import { SpeakingHistory } from "@/components/learn/speaking-history";
 import { SubjectTopics, courseNextOf, useNotesOutline, useSubjectCourse } from "@/components/learn/subject-topics";
@@ -40,6 +38,7 @@ import { subjectReview, type ReviewSummary } from "@/lib/api/review";
 import { fetchUploadPreviews, uploadFiles, analyzeFiles } from "@/lib/api/materials";
 import { practiceHref } from "@/lib/mistakes";
 import { courseBadge, unitsForLevel } from "@/lib/courses";
+import { splitAtPhrase } from "@/lib/home-action";
 import { chipAction, joinedTitle, latestUpload, newSessionScope, pickSubjectNext, reviewBreakdown, sessionTitleText, subjectChips, subjectNextCopy, type SubjectNext } from "@/lib/subject-page";
 import { countLabel } from "@/lib/plural";
 import { UPLOAD_ACCEPT } from "@/lib/uploads";
@@ -67,9 +66,6 @@ const PLAN_WAIT_MS = 1200;
 /** Activity types with a name in i18n/subjects.ts (`subj.act.<type>`); any other type shows as the server names it. */
 const ACTIVITY_TYPES = new Set(["mcq", "comprehension_check", "flashcard_review", "reading", "worksheet", "interactive", "vocab_recall", "cloze", "explain_aloud", "speaking"]);
 const activityLabel = (type: string, t: (key: string) => string) => (ACTIVITY_TYPES.has(type.toLowerCase()) ? t(`subj.act.${type.toLowerCase()}`) : type);
-
-/** The cat's pose on the strip follows the next step, as on home. */
-const NEXT_POSE: Partial<Record<SubjectNext["kind"], MascotPose>> = { mistakes: "think", plan: "pencil", review: "think", building: "pencil" };
 
 function findWorkspace(folders: Folder[], root: Workspace[], id: string): Workspace | null {
   const hit = root.find((w) => w.id === id);
@@ -426,8 +422,9 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
   }
 
   const badge = course.state === "ready" ? courseBadge(title, course.course.title, course.level) : null;
-  // The strip's sentence, the quieter line under it and the one button, in the student's language.
+  // The card's next step: the sentence, the quieter line under it and the one button, in the student's language.
   const copy = next.kind === "loading" ? null : subjectNextCopy(next, title || t("subj.thisSubject"), t);
+  const [nextBefore, nextMarked, nextAfter] = splitAtPhrase(copy?.title ?? "", copy?.mark);
   const reviewIsPrimary = next.kind === "mistakes" || next.kind === "review";
   const reviewLine = (className: string) => (
     <ReviewLine summary={review.data ?? null} isPrimary={reviewIsPrimary} busy={busy === "review"} workspaceId={workspaceId} onStart={(a) => void startReview(a)} className={className} />
@@ -437,14 +434,14 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
     <div className="mx-auto flex w-full max-w-[1180px] flex-col gap-8 px-4 pb-12 pt-5 sm:px-6 sm:pt-6 lg:flex-row lg:gap-10">
       <input ref={fileRef} type="file" multiple accept={UPLOAD_ACCEPT} className="hidden" onChange={(e) => void onFiles(e.target.files)} />
       <div className="flex min-w-0 flex-1 flex-col gap-8">
-        <div>
+        <div className="subject-card-wrap">
           <Link href="/" className="text-caption font-semibold text-faint hover:text-accent">← {t("nav.home")}</Link>
           {workspace ? (
-            // The tile the student tapped on home, opened out: the subject's colour and art, where it stands, the one thing to do next.
-            <SubjectBand match={title} stored={workspace.subjectFamily} seed={workspaceId} className="mt-2 !rounded-b-none !rounded-t-[var(--r-card)] px-[18px] py-4 sm:px-6 sm:py-5" artClassName="max-sm:!bottom-[-30%] max-sm:!right-[-5%] max-sm:!h-[125%]">
-              <h1 title={title} className={cn("subject-band__title max-w-[66%] font-extrabold text-white", title.length > 40 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[26px]", "leading-[1.15]")}>{title}</h1>
-              <p className="subject-tile__sub mt-1 max-w-[66%] text-small font-semibold">
-                {badge && <span className="mr-1.5 inline-block rounded-full bg-white/25 px-2 py-px align-[1px] text-[11px] font-extrabold leading-[16px] text-white">{badge}</span>}
+            // The tile the student tapped on home, opened out: one card in the subject's colour and art, with where it stands and the one thing to do next written on it.
+            <SubjectBand match={title} stored={workspace.subjectFamily} seed={workspaceId} className="subject-card mt-2">
+              <h1 title={title} className={cn("subject-band__title font-extrabold text-white", title.length > 40 ? "text-[18px] sm:text-[20px]" : "text-[22px] sm:text-[26px]", "leading-[1.15]")}>{title}</h1>
+              <p className="subject-tile__sub mt-1 text-small font-semibold">
+                {badge && <span className="subject-card__badge mr-1.5 inline-block rounded-full px-2 py-px align-[1px] text-[11px] font-extrabold leading-[16px] text-white">{badge}</span>}
                 {countLabel(t, "subj.materials", materials.length)}
                 {sessions.length > 0 ? ` · ${t("subj.sessionsDone").replace("{done}", String(sessionsDone)).replace("{total}", String(sessions.length))}` : ""}
               </p>
@@ -453,37 +450,33 @@ export function SubjectPage({ workspaceId }: { workspaceId: string }) {
                   <span className="fill-grow" style={{ width: `${Math.max(sessionsDone > 0 ? 6 : 0, (sessionsDone / sessions.length) * 100)}%` }} />
                 </div>
               )}
+              {/* The one thing to do next, on the card itself: the sentence, the quieter line under it, the one raised button, and notes-only study as the quiet second choice. */}
+              {copy ? (
+                <section aria-labelledby="subject-next-title" className="subject-card__next" data-testid="subject-next">
+                  <h2 id="subject-next-title" title={copy.title} className="subject-card__title">
+                    {nextBefore}
+                    {nextMarked && <span className="subject-card__mark">{nextMarked}</span>}
+                    {nextAfter}
+                  </h2>
+                  {copy.meta && <p className="subject-card__meta">{copy.meta}</p>}
+                  <div className="subject-card__actions">
+                    <button type="button" onClick={startNext} disabled={nextBusy} className="subject-card__cta btn-chunky">
+                      {nextBusy ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <Play className="size-4 shrink-0" fill="currentColor" aria-hidden />}
+                      <span className="min-w-0">{copy.cta}</span>
+                    </button>
+                    {/* Always here, beside the usual start: notes only, no questions. */}
+                    <button type="button" onClick={() => void studyTopic()} disabled={!!busy} title={t("studyTopic.sub")} data-testid="study-topic" className="subject-card__second">
+                      {busy === "study" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <BookOpen className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />}
+                      <span>{t("studyTopic.cta")}</span>
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <div aria-hidden className="subject-card__next subject-card__ghost animate-pulse" />
+              )}
             </SubjectBand>
           ) : (
-            <Skeleton className="mt-2 h-[104px] rounded-b-none rounded-t-[var(--r-card)]" />
-          )}
-          {/* The one thing to do next, on the cat's strip under the band (as on home), with notes-only study as its quiet second choice. */}
-          {workspace && copy ? (
-            <section aria-labelledby="subject-next-title">
-              <NextStrip
-                joined
-                className="!rounded-b-[var(--r-card)]"
-                titleId="subject-next-title"
-                title={copy.title}
-                mark={copy.mark}
-                meta={copy.meta}
-                pose={NEXT_POSE[next.kind as keyof typeof NEXT_POSE] ?? "book"}
-                cta={copy.cta}
-                busy={nextBusy}
-                onCta={startNext}
-                second={
-                  // Always here, beside the usual start: notes only, no questions.
-                  <button type="button" onClick={() => void studyTopic()} disabled={!!busy} title={t("studyTopic.sub")} data-testid="study-topic" className={stripSecond}>
-                    {busy === "study" ? <Loader2 className="size-4 shrink-0 animate-spin" /> : <BookOpen className="size-4 shrink-0" strokeWidth={2.4} aria-hidden />}
-                    <span>{t("studyTopic.cta")}</span>
-                  </button>
-                }
-              />
-            </section>
-          ) : (
-            <div aria-hidden className="next-strip next-strip--joined animate-pulse !rounded-b-[var(--r-card)]">
-              <div className="next-strip__ghost" />
-            </div>
+            <Skeleton className="subject-card-skeleton mt-2 rounded-[var(--r-card)]" />
           )}
         </div>
 
