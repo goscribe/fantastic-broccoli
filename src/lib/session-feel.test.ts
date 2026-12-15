@@ -141,6 +141,13 @@ test("points: a session finished on an earlier visit does not pay its points aga
   assert.equal(payOnFinish({ ...FINISH, hadBonus: true, hasBonus: true, last: true }, RATES).points, 10);
 });
 
+test("points: a finish sent twice (a quick second tap) pays once", () => {
+  const first = payOnFinish({ ...FINISH, hasBonus: true, last: false }, RATES);
+  assert.deepEqual(first, { points: 10, bonus: "held", held: 25 });
+  assert.deepEqual(payOnFinish({ ...FINISH, again: true, hadBonus: true, hasBonus: true, last: false, bonus: first.bonus }, RATES), { points: 0, bonus: "held", held: 25 });
+  assert.deepEqual(payOnFinish({ ...FINISH, again: true }, RATES), { points: 0, bonus: "none", held: 0 });
+});
+
 test("points: a skipped activity means no session points", () => {
   assert.deepEqual(payOnFinish({ ...FINISH, hasBonus: false, last: true }, RATES), { points: 10, bonus: "none", held: 0 });
 });

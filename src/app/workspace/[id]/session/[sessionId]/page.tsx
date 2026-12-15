@@ -667,12 +667,14 @@ export default function SessionDetailPage() {
     // The session's points go by the activities the server knows (a bank-pulled one only exists here).
     const onServer = () => planNow().filter((a) => !a.id.startsWith("bank-"));
     const hadBonus = sessionBonusEarned(onServer());
+    // A second tap before the server has answered sends it again; it is paid once.
+    const again = settledHere.current.get(activityId) === "completed";
     settledHere.current.set(activityId, skipped ? "skipped" : "completed");
     let paid = 0;
     if (!skipped) {
       // What this finish earns flies to the points counter (display only: the server pays it).
       const pay = payOnFinish(
-        { local: activityId.startsWith("bank-"), hadBonus, hasBonus: sessionBonusEarned(onServer()), last: nextActivityId(planNow(), activityId) === null, bonus: bonusState.current },
+        { local: activityId.startsWith("bank-"), again, hadBonus, hasBonus: sessionBonusEarned(onServer()), last: nextActivityId(planNow(), activityId) === null, bonus: bonusState.current },
         { activity: POINTS_PER_ACTIVITY, session: POINTS_PER_SESSION },
       );
       bonusState.current = pay.bonus;

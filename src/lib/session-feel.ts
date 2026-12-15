@@ -115,12 +115,15 @@ export type BonusState = "none" | "held" | "flown";
  * only exists on this device, plus the session's points on the finish that
  * ends the session with every required activity completed. With an optional
  * review still to come the session's points are held back (`held`), and fly
- * with the finish that really is the last.
+ * with the finish that really is the last. `again`: this finish was already
+ * sent on this visit (a second tap before the server has answered), so it
+ * pays nothing more.
  */
 export function payOnFinish(
-  input: { local: boolean; hadBonus: boolean; hasBonus: boolean; last: boolean; bonus: BonusState },
+  input: { local: boolean; again?: boolean; hadBonus: boolean; hasBonus: boolean; last: boolean; bonus: BonusState },
   rates: { activity: number; session: number },
 ): { points: number; bonus: BonusState; held: number } {
+  if (input.again) return { points: 0, bonus: input.bonus, held: input.bonus === "held" ? rates.session : 0 };
   let points = input.local ? 0 : rates.activity;
   let bonus = input.bonus;
   const due = bonus === "held" || (bonus === "none" && input.hasBonus && !input.hadBonus);
