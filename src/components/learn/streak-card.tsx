@@ -18,8 +18,8 @@ import { cn } from "@/lib/utils";
  * frozen, or today still open). A streak day is one finished activity, so
  * that is what the card asks for; minutes studied today are shown only as
  * information (there is no minutes goal to meet). Orange is the mascot's,
- * used for the flame and ticks only. `tiles` adds the flashcards and points
- * tiles under it (phones; desktop keeps those in the rail). The flashcards
+ * used for the flame and ticks only. `tiles` adds the flashcards and cat
+ * (points, outfits) tiles under it (phones; desktop keeps those in the rail). The flashcards
  * tile is a quiet way in, never a count of cards due: reviews are optional.
  */
 export function StreakCard({
@@ -121,10 +121,14 @@ function StatTiles({ points, canAfford }: { points: number; canAfford: boolean }
           <ChevronRight className="size-3.5 shrink-0 text-faint" strokeWidth={2.5} />
         </span>
       </Link>
-      <Link href="/shop" className={cell}>
-        <span className="block text-[22px] font-extrabold leading-none tabular-nums">{shownPts}</span>
-        <span className={label}>
-          {t("today.statPoints")}
+      {/* The cat's tile: the points it has, and the way to its outfits (the shop's own section). */}
+      <Link href="/shop#outfits" className={cell}>
+        <span className="flex items-baseline gap-1.5">
+          <span className="text-[22px] font-extrabold leading-none tabular-nums">{shownPts}</span>
+          <span className="truncate text-[13px] font-bold text-muted-foreground">{t("today.statPoints")}</span>
+        </span>
+        <span className={cn(label, "text-foreground")}>
+          <span className="truncate">{t("today.dressUp")}</span>
           <ChevronRight className="size-3.5 shrink-0 text-faint" strokeWidth={2.5} />
         </span>
         {canAfford && <span aria-label={t("rewards.homeAfford")} className="absolute right-4 top-4 size-2 rounded-full bg-accent" />}

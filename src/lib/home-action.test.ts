@@ -2,10 +2,12 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   actionCopy,
+  actionMark,
   funnelKind,
   homeSubjects,
   isMissingProcedure,
   pickHomeAction,
+  splitAtPhrase,
   tileSummary,
   toSessionInput,
   type HomeAction,
@@ -31,6 +33,12 @@ const EN: Record<string, string> = {
   "home.continue": "Continue",
   "ep.task.mock": "Mock: {exam}",
   "ep.task.recap": "Last look: {exam}",
+  "subj.materials": "{count} materials",
+  "subj.materialsOne": "1 material",
+  "subj.sessionsOf": "{done}/{total} sessions",
+  "subj.buildingNext": "Building the next session…",
+  "subj.nextIs": "Next: {title}",
+  "subj.open": "Open",
 };
 const t = (k: string) => EN[k] ?? k;
 
@@ -84,6 +92,24 @@ test("the banner says what, where and how long, in one sentence", () => {
   }
 });
 
+test("the strip marks what is studied next, wherever the translation puts it", () => {
+  type Act = Exclude<HomeAction, { kind: "upload" }>;
+  const marked = (a: Act, tr = t) => splitAtPhrase(actionCopy(a, tr).title, actionMark(a, tr));
+  const next: Act = { kind: "continue", workspaceId: "w1", subject: "IB Biology", sessionId: "s", title: "Cells", activityTitle: "A2.1 Origins of cells", quick: false, minutes: 8, href: "/x" };
+  assert.deepEqual(marked(next), ["Next in IB Biology: ", "A2.1 Origins of cells", ""]);
+  assert.deepEqual(marked({ kind: "quick5", workspaceId: "w1", subject: "Physics", first: true, minutes: 5, topics: null }), ["Start your first 5 questions in ", "Physics", ""]);
+  assert.deepEqual(marked({ kind: "mistakes", workspaceId: "w1", subject: "Biology", count: 4, minutes: 2, href: "/x" }), ["Fix 4 ", "Biology", " mistakes"]);
+  assert.deepEqual(marked({ kind: "plan", workspaceId: "w1", subject: "Biology", taskId: "t", taskKind: "mock", label: "x", topic: null, examTitle: "Paper 1", minutes: 45, sessionId: null }), ["Today's plan in Biology: ", "Mock: Paper 1", ""]);
+  // A mixed mistakes round names no subject: nothing is marked, the sentence is whole.
+  assert.deepEqual(marked({ kind: "mistakes", workspaceId: null, subject: null, count: 6, minutes: 3, href: "/x" }), ["Fix 6 mistakes", "", ""]);
+  // Another language's word order: the phrase is found where the template put it.
+  const zh = (k: string) => (k === "home.firstFive" ? "开始{subject}的前 5 道题" : t(k));
+  assert.deepEqual(marked({ kind: "quick5", workspaceId: "w1", subject: "物理", first: true, minutes: 5, topics: null }, zh), ["开始", "物理", "的前 5 道题"]);
+  // A phrase the sentence does not hold is never invented.
+  assert.deepEqual(splitAtPhrase("Next in Chemistry: Bonding", "Physics"), ["Next in Chemistry: Bonding", "", ""]);
+  assert.deepEqual(splitAtPhrase("Next in Chemistry: Bonding", "  "), ["Next in Chemistry: Bonding", "", ""]);
+});
+
 test("funnel kinds stay within the server's accepted list", () => {
   assert.equal(funnelKind({ kind: "next", workspaceId: "w", subject: "", sessionId: "s", title: "", activityTitle: null, minutes: 1, href: "" }), "continue");
   assert.equal(funnelKind({ kind: "continue", workspaceId: "w", subject: "", sessionId: "s", title: "", activityTitle: null, quick: true, minutes: 1, href: "" }), "quick5");
@@ -93,11 +119,11 @@ test("funnel kinds stay within the server's accepted list", () => {
 test("tile lines: next session, building, or counts when the next title only repeats the subject", () => {
   const repeats = (a: string, b: string) => b.toLowerCase().startsWith(a.toLowerCase());
   const base = { title: "Biology", materialCount: 2, sessionsTotal: 4, sessionsDone: 1 };
-  assert.deepEqual(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: false } }, undefined, repeats), { sub: "Next: Osmosis", progress: 0.25, action: "Continue" });
-  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: true } }, undefined, repeats).sub, "Building the next session…");
-  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Biology notes", generating: false } }, undefined, repeats).sub, "2 materials · 1/4 sessions");
-  assert.deepEqual(tileSummary({ ...base, sessionsTotal: 0, sessionsDone: 0, materialCount: 1, next: null }, undefined, repeats), { sub: "1 material", progress: null, action: "Open" });
-  assert.equal(tileSummary({ ...base, next: null }, "Guide +3", repeats).sub, "Guide +3");
+  assert.deepEqual(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: false } }, undefined, repeats, t), { sub: "Next: Osmosis", progress: 0.25, action: "Continue" });
+  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Osmosis", generating: true } }, undefined, repeats, t).sub, "Building the next session…");
+  assert.equal(tileSummary({ ...base, next: { sessionId: "s", title: "Biology notes", generating: false } }, undefined, repeats, t).sub, "2 materials · 1/4 sessions");
+  assert.deepEqual(tileSummary({ ...base, sessionsTotal: 0, sessionsDone: 0, materialCount: 1, next: null }, undefined, repeats, t), { sub: "1 material", progress: null, action: "Open" });
+  assert.equal(tileSummary({ ...base, next: null }, "Guide +3", repeats, t).sub, "Guide +3");
 });
 
 test("subjects come most recently active first; app sessions are normalised", () => {

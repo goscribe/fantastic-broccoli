@@ -22,6 +22,9 @@
  *   illustration style are shared.
  * - Purple is the brand accent: the primary button, links, the selected nav
  *   item (--accent-tint pill), progress. --accent-soft stays a NEUTRAL fill.
+ * - --strip: the cat's strip (.next-strip, design.css), the one place a screen
+ *   says what to do next. A solid tint of the accent; the raised purple button
+ *   on it is the screen's only one.
  * - --flame for streaks, --hl (highlighter) for key phrases. Green and rose
  *   only after an answer.
  * - Shape by size: controls 12, buttons 16, cards 20, the hero 24. Depth is a
@@ -98,6 +101,9 @@
   --flame-edge: #e67700;
   --flame-soft: #fff4e2;
   --flame-ink: #3a2420;
+  /* The cat's strip (see the rules above). It follows the accent, so a shop theme re-colours it. */
+  --strip: var(--accent-tint);
+  --strip-edge: color-mix(in srgb, var(--accent) 16%, var(--accent-tint));
 
   --r-control: 12px;
   --r-button: 16px;
@@ -245,6 +251,13 @@
     white-space: nowrap;
     box-shadow: 0 2px 0 rgb(0 0 0 / 0.14);
   }
+  /*
+   * Quiet: on home the whole tile is one link and the screen's one button is
+   * on the cat's strip, so the tile's label is white words on a darker wash
+   * of the tile's own colour. It says "this opens" without being a second
+   * primary button (white on --tile-a darkened: above 4.5:1 for every family).
+   */
+  .subject-pill--quiet { background: rgb(0 0 0 / 0.2); color: #fff; box-shadow: none; }
   .subject-track { height: 6px; border-radius: 999px; background: rgb(255 255 255 / 0.3); overflow: hidden; }
   .subject-track > span { display: block; height: 100%; border-radius: inherit; background: #fff; }
   /*
@@ -286,16 +299,24 @@
    * colour under a scene band (white by day, the night sky after dark).
    *
    * Nothing is ever faded over the scene. Words that sit on it go on a solid
-   * card (.hero-copy, or the home week's .hero-cell) in --hero-surface: white
+   * card (.hero-copy) in --hero-surface: white
    * by day, the night sky lifted a step after dark.
    *
    * Banner heights, shared by every screen with a scene:
    *   --banner-band  the scene band above the words on a narrow banner
    *   --banner-min   the least height of a wide banner (scene behind, words on a card)
+   *   --scene-band   a slim band of scene with no words on it (home)
    * Subject bands (.nl-band) have no fixed height; their padding is --band-pad-*.
    */
-  :root { --banner-band: 112px; --banner-min: 200px; --band-pad-y: 20px; --band-pad-x: 20px; }
-  @media (min-width: 640px) { :root { --band-pad-y: 24px; --band-pad-x: 32px; } }
+  :root { --banner-band: 112px; --banner-min: 200px; --band-pad-y: 20px; --band-pad-x: 20px; --scene-band: 92px; }
+  @media (min-width: 640px) { :root { --band-pad-y: 24px; --band-pad-x: 32px; --scene-band: 116px; } }
+  /*
+   * A slim scene band: the landscape on its own, with no words on it, across
+   * the top of a screen (home). The horizon sits in the band, so the cottage
+   * and the sun or moon are in view at any width.
+   */
+  .scene-band { height: var(--scene-band); border-radius: var(--r-panel); overflow: hidden; }
+  .scene-band .hero-field { background-position: 50% 74%; }
   .hero-card { --hero-wash: #ffffff; --hero-sky: #a8dafb; --hero-surface: #ffffff; background-color: var(--hero-wash); }
   .hero-copy {
     background: var(--hero-surface);

@@ -51,15 +51,17 @@ export function SessionStepLabel({
         .replace("{n}", String(activeIndex + 1))
         .replace("{total}", String(total));
   return (
+    // Its own container: where the row is too narrow for both (a phone, beside the session's tools), the time left
+    // is what shows. The step count is the bar under it; it stays in the text for screen readers.
     <p
-      className={cn("flex min-w-0 items-baseline gap-1.5 text-small font-semibold leading-none tabular-nums", className)}
+      className={cn("@container flex min-w-0 items-baseline gap-1.5 text-small font-semibold leading-none tabular-nums", className)}
       aria-live="polite"
     >
-      {label && <span className="shrink-0 text-foreground">{label}</span>}
+      {label && <span className={cn("shrink-0 text-foreground", !onDebrief && minutes > 0 && "sr-only @[11.5rem]:not-sr-only")}>{label}</span>}
       {!onDebrief && minutes > 0 && (
         <>
           {label && (
-            <span className="text-faint" aria-hidden>
+            <span className="hidden text-faint @[11.5rem]:inline" aria-hidden>
               ·
             </span>
           )}

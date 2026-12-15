@@ -293,11 +293,13 @@ export function NewShell({ children }: { children: React.ReactNode }) {
         <AppTourHost />
       </div>
 
-      {/* Phones: the four places you go every day, one thumb away (the drawer holds settings; subjects are on home). */}
+      {/* Phones: the places you go every day, one thumb away (the drawer holds settings; subjects are on home).
+          The current place is in the brand colour with a filled icon; nothing sits behind it, so the only
+          lilac shape on the screen is the strip with the next step. */}
       <nav
         aria-label="Main"
         hidden={fresh}
-        className={cn("fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-white/95 px-1 pb-[env(safe-area-inset-bottom)] backdrop-blur md:hidden", nav.length === 5 ? "grid-cols-5" : "grid-cols-4")}
+        className={cn("fixed inset-x-0 bottom-0 z-40 grid border-t border-border bg-white px-1 pb-[env(safe-area-inset-bottom)] md:hidden", nav.length === 5 ? "grid-cols-5" : "grid-cols-4")}
       >
         {nav.map((item) => {
           const { href, label: fallbackLabel, labelKey, icon: Icon } = item;
@@ -309,20 +311,17 @@ export function NewShell({ children }: { children: React.ReactNode }) {
               href={href}
               aria-current={on ? "page" : undefined}
               className={cn(
-                "group relative flex h-16 flex-col items-center justify-center gap-0.5 text-[11.5px] font-bold",
-                on ? "text-accent-dim" : "text-muted-foreground",
+                "group relative flex h-16 min-w-0 flex-col items-center justify-center gap-1 rounded-[var(--r-control)] px-0.5 text-[11.5px] focus-visible:outline-offset-[-3px]",
+                on ? "font-extrabold text-accent-dim" : "font-bold text-muted-foreground",
               )}
             >
-              {/* Active tab: a soft pill behind a filled icon. */}
-              <span
-                className={cn(
-                  "grid h-8 w-[52px] place-items-center rounded-[10px] transition-[background-color,transform] duration-200 group-active:scale-90 motion-reduce:transition-none",
-                  on ? "bg-[var(--accent-tint)]" : "group-hover:bg-muted",
-                )}
-              >
-                <Icon className="size-[22px]" strokeWidth={on ? 2.4 : 1.9} fill={on ? "currentColor" : "none"} fillOpacity={on ? 0.18 : 0} />
-              </span>
-              <span className="flex items-center gap-0.5">{label}</span>
+              <Icon
+                className="size-6 transition-transform duration-200 group-active:scale-90 motion-reduce:transition-none"
+                strokeWidth={on ? 2.4 : 1.9}
+                fill={on ? "currentColor" : "none"}
+                fillOpacity={on ? 0.2 : 0}
+              />
+              <span className="max-w-full truncate">{label}</span>
             </Link>
           );
         })}

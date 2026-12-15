@@ -1,6 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import { chipAction, courseLookup, filesForCourseTopics, latestUpload, newSessionScope, pickSubjectNext, reviewBreakdown, subjectChips, subjectNextCopy } from "./subject-page";
+import { FULLY_SUPPORTED_LOCALES, translate } from "./i18n-registry";
+import "./i18n/today";
+
+/** English, from the same tables the app reads (i18n/subjects.ts is loaded by subject-page.ts itself). */
+const t = (k: string) => translate("en", k);
 
 const base = { loading: false, sessions: [], review: { mistakes: 0, dueItems: 0, dueCards: 0 }, planTasks: [], courseNext: null, materialCount: 2 };
 const session = (o: Partial<{ id: string; status: string; generating: boolean; quickStart: boolean; createdAt: string; done: number; open: number }>) => ({
@@ -38,12 +43,39 @@ test("the band's one next thing follows home's order: mistakes, plan, started wo
 });
 
 test("copy says 1 mistake / 3 mistakes, never 'Fix 1 mistakes'", () => {
-  assert.equal(subjectNextCopy({ kind: "mistakes", count: 1, minutes: 1 }, "Biology").cta, "Fix 1 mistake");
-  assert.match(subjectNextCopy({ kind: "mistakes", count: 1, minutes: 1 }, "Biology").sentence, /^1 answer you got wrong in Biology is waiting\. Fix it/);
-  assert.equal(subjectNextCopy({ kind: "mistakes", count: 3, minutes: 2 }, "Biology").cta, "Fix 3 mistakes");
-  assert.equal(subjectNextCopy({ kind: "review", review: "review_items", count: 1, minutes: 2 }, "Bio").cta, "Review 1 question");
-  assert.equal(subjectNextCopy({ kind: "review", review: "cards", count: 6, minutes: 2 }, "Bio").cta, "Review 6 cards");
-  assert.equal(reviewBreakdown({ mistakes: 1, dueItems: 0, dueCards: 2 }), "1 mistake · 2 cards");
+  assert.equal(subjectNextCopy({ kind: "mistakes", count: 1, minutes: 1 }, "Biology", t).cta, "Fix 1 mistake");
+  assert.deepEqual(subjectNextCopy({ kind: "mistakes", count: 1, minutes: 1 }, "Biology", t), { title: "1 answer you got wrong is waiting", meta: "Fix it now, before it sticks · 1 min", cta: "Fix 1 mistake", mark: null });
+  assert.equal(subjectNextCopy({ kind: "mistakes", count: 3, minutes: 2 }, "Biology", t).cta, "Fix 3 mistakes");
+  assert.equal(subjectNextCopy({ kind: "mistakes", count: 3, minutes: 2 }, "Biology", t).title, "3 answers you got wrong are waiting");
+  assert.equal(subjectNextCopy({ kind: "review", review: "review_items", count: 1, minutes: 2 }, "Bio", t).cta, "Review 1 question");
+  assert.equal(subjectNextCopy({ kind: "review", review: "cards", count: 6, minutes: 2 }, "Bio", t).cta, "Review 6 cards");
+  assert.equal(reviewBreakdown({ mistakes: 1, dueItems: 2 }, t), "1 mistake · 2 questions");
+  assert.equal(reviewBreakdown({ mistakes: 0, dueItems: 1 }, t), "1 question");
+});
+
+test("the strip's sentence names the thing to study and marks it; how long goes on the line under it", () => {
+  const cont = { kind: "continue" as const, sessionId: "s1", title: "Cell transport", activityTitle: "Diffusion quiz", minutes: 8, started: true, quick: false };
+  assert.deepEqual(subjectNextCopy(cont, "Biology", t), { title: "Carry on with Cell transport", meta: "Next: Diffusion quiz · 8 min left", cta: "Continue", mark: "Cell transport" });
+  assert.deepEqual(subjectNextCopy({ ...cont, started: false, activityTitle: null }, "Biology", t), { title: "Start Cell transport", meta: "8 min", cta: "Start", mark: "Cell transport" });
+  assert.equal(subjectNextCopy({ ...cont, quick: true }, "Biology", t).title, "Finish your 5 questions on Cell transport");
+  assert.deepEqual(subjectNextCopy({ kind: "plan", taskId: "t1", label: "Osmosis", minutes: 8 }, "Biology", t), { title: "On your exam plan today: Osmosis", meta: "8 min", cta: "Start", mark: "Osmosis" });
+  assert.deepEqual(subjectNextCopy({ kind: "topic", topicId: "b1", title: "B1.1 Carbohydrates", course: "IB Biology HL" }, "Biology", t), {
+    title: "Next in IB Biology HL: B1.1 Carbohydrates",
+    meta: "The first topic you haven't done · 5 questions",
+    cta: "Start",
+    mark: "B1.1 Carbohydrates",
+  });
+  assert.deepEqual(subjectNextCopy({ kind: "quick5", fromFiles: false }, "Biology", t), { title: "5 questions on Biology", meta: "Nothing started here yet · 5 min", cta: "Start 5 questions", mark: "Biology" });
+  assert.equal(subjectNextCopy({ kind: "quick5", fromFiles: true }, "Biology", t).mark, null);
+  // The marked phrase is always in the sentence, in every language the app is fully translated into.
+  for (const locale of FULLY_SUPPORTED_LOCALES) {
+    const tr = (k: string) => translate(locale, k);
+    for (const next of [cont, { ...cont, started: false }, { ...cont, quick: true }, { kind: "plan" as const, taskId: "t1", label: "Osmosis", minutes: 8 }, { kind: "building" as const, sessionId: "s", title: "Cell transport" }, { kind: "quick5" as const, fromFiles: false }]) {
+      const copy = subjectNextCopy(next, "Biology", tr);
+      assert.ok(copy.mark && copy.title.includes(copy.mark), `${locale}: ${copy.title}`);
+      assert.ok(!/\{\w+\}/.test(`${copy.title}${copy.meta}${copy.cta}`), `${locale}: unfilled placeholder in ${copy.title} / ${copy.meta} / ${copy.cta}`);
+    }
+  }
 });
 
 test("New session with nothing picked covers the whole subject, never silently the first file", () => {

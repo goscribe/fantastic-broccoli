@@ -36,6 +36,8 @@ export interface SubjectTileProps {
   badge?: string;
   /** Label for the white pill ("Continue", "Open"). */
   action?: ReactNode;
+  /** The pill as a quiet label (white words on a darker wash of the tile), for a screen whose one button is elsewhere (home, under the cat's strip). */
+  quiet?: boolean;
   /** 0–1: draws a white track above the pill. */
   progress?: number | null;
   /** A short row (phone lists, the course picker) instead of a card. */
@@ -62,7 +64,7 @@ export interface SubjectTileProps {
  * the tile's height is fixed and never follows the text: the title clamps to
  * two lines, the line under it to one, and the art is sized from the tile.
  */
-export function SubjectTile({ title, match, family, stored, seed, sub, badge, action, progress, row, compact, trailing, href, onClick, disabled, eager, className, style }: SubjectTileProps) {
+export function SubjectTile({ title, match, family, stored, seed, sub, badge, action, quiet, progress, row, compact, trailing, href, onClick, disabled, eager, className, style }: SubjectTileProps) {
   const text = typeof title === "string" ? title.trim() : null;
   const fam = family ?? resolveSubjectFamily(stored, match ?? text ?? "");
   const neutral = hueFamilyFor(fam, seed) !== fam;
@@ -101,7 +103,7 @@ export function SubjectTile({ title, match, family, stored, seed, sub, badge, ac
               </span>
             )}
             {action && (
-              <span className="subject-pill">
+              <span className={cn("subject-pill", quiet && "subject-pill--quiet")}>
                 <span className="truncate">{action}</span>
                 <ChevronRight className="size-4 shrink-0" strokeWidth={2.6} />
               </span>

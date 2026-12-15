@@ -106,6 +106,34 @@ export function actionCopy(a: Exclude<HomeAction, { kind: "upload" }>, t: Transl
   }
 }
 
+/**
+ * The part of the sentence worth a highlighter: what is studied next (the
+ * activity, the task, else the subject). The sentence comes from a translated
+ * template, so the phrase is found in it rather than assumed to be anywhere.
+ */
+export function actionMark(a: Exclude<HomeAction, { kind: "upload" }>, t: Translate): string | null {
+  switch (a.kind) {
+    case "mistakes":
+      return a.subject;
+    case "plan":
+      return planLabel(a, t);
+    case "continue":
+      return a.quick ? a.subject : a.activityTitle || a.title;
+    case "next":
+      return a.title;
+    case "quick5":
+      return a.subject;
+  }
+}
+
+/** `[before, phrase, after]` when `phrase` is in `sentence`; otherwise the whole sentence first and nothing marked. */
+export function splitAtPhrase(sentence: string, phrase: string | null | undefined): [string, string, string] {
+  const p = phrase?.trim();
+  const i = p ? sentence.indexOf(p) : -1;
+  if (!p || i < 0) return [sentence, "", ""];
+  return [sentence.slice(0, i), p, sentence.slice(i + p.length)];
+}
+
 /** The kind reported in the `home.today_tapped` funnel event. */
 export function funnelKind(a: HomeAction): "mistakes" | "plan" | "quick5" | "upload" | "continue" {
   if (a.kind === "next") return "continue";
@@ -113,16 +141,18 @@ export function funnelKind(a: HomeAction): "mistakes" | "plan" | "quick5" | "upl
   return a.kind;
 }
 
-/** The tile's second line, ring and verb, from its summary fields. */
+/** The tile's second line, ring and verb, from its summary fields, in the UI's language. */
 export function tileSummary(
   s: Pick<HomeSubject, "title" | "materialCount" | "sessionsTotal" | "sessionsDone" | "next">,
   hint: string | undefined,
   repeatsTitle: (subject: string, session: string) => boolean,
-): { sub: string; progress: number | null; action: "Continue" | "Open" } {
-  const counts = `${s.materialCount} material${s.materialCount === 1 ? "" : "s"}${s.sessionsTotal ? ` · ${s.sessionsDone}/${s.sessionsTotal} sessions` : ""}`;
+  t: Translate,
+): { sub: string; progress: number | null; action: string } {
+  const materials = s.materialCount === 1 ? t("subj.materialsOne") : fill(t("subj.materials"), { count: s.materialCount });
+  const counts = s.sessionsTotal ? `${materials} · ${fill(t("subj.sessionsOf"), { done: s.sessionsDone, total: s.sessionsTotal })}` : materials;
   const sub =
-    hint ?? (!s.next ? counts : s.next.generating ? "Building the next session…" : repeatsTitle(s.title, s.next.title) ? counts : `Next: ${s.next.title}`);
-  return { sub, progress: s.sessionsTotal ? s.sessionsDone / s.sessionsTotal : null, action: s.next ? "Continue" : "Open" };
+    hint ?? (!s.next ? counts : s.next.generating ? t("subj.buildingNext") : repeatsTitle(s.title, s.next.title) ? counts : fill(t("subj.nextIs"), { title: s.next.title }));
+  return { sub, progress: s.sessionsTotal ? s.sessionsDone / s.sessionsTotal : null, action: t(s.next ? "home.continue" : "subj.open") };
 }
 
 // ---------- fallback ranking (copy of the server's; see the header) ----------

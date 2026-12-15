@@ -282,37 +282,114 @@ html.new-ui .skeleton {
 .design-root:not(.app-brand) .ui-btn--outline { background: var(--card); border-color: var(--border-strong); font-weight: 500; }
 
 /*
- * Home banner's week: the landscape runs edge to edge, and every word sits on
- * a solid card over it (--hero-surface, tokens.css: white by day, the night
- * sky lifted a step after dark), so the contrast never depends on the picture.
- * Today's card is always white and lifts above the row.
+ * The cat's strip: the one place a screen says what to do next (home, a
+ * subject). The cat, one sentence, one raised purple button and at most one
+ * quiet second choice, on a solid tint of the accent (--strip, tokens.css).
+ * Nothing else on the screen is raised or purple, so the eye has one place
+ * to go. It is always in the flow of the page, at the top: never fixed,
+ * never docked. The strip lays itself out from its own width, in three
+ * steps: narrow, the cat and the words side by side with the button full
+ * width under them; from 30rem the same, a size up; from 42rem everything on
+ * one line.
+ *
+ *   .next-strip--joined  it hangs under a band (home's scene, a subject's
+ *                        colour) as one object
+ *   .next-strip--scene   the band above is a picture with no words on it
+ *                        (home): the cat stands at the join, --strip-cat-over
+ *                        of it in front of the hills, so the band is its place.
+ *                        Without it (a subject's band, which has a title and a
+ *                        progress bar) the cat stays inside the strip: it
+ *                        stands in front of scenery, never in front of words.
+ *                        Either way the overlap is all or nothing, never a
+ *                        pair of ears clipping the edge.
  */
-.hero-cell {
-  background: var(--hero-surface, #fff);
-  border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
-  box-shadow: 0 1px 0 rgb(22 22 26 / 0.05), 0 8px 18px -10px rgb(22 22 26 / 0.35);
-}
-.hero-cell--missed { border: 1.5px dashed color-mix(in srgb, var(--foreground) 28%, transparent); }
-.hero-cell--today {
-  --foreground: #16161a;
-  --muted-foreground: #5c5c68;
-  --hero-surface: #ffffff;
+@layer components {
+.next-strip {
+  container-type: inline-size;
+  position: relative;
+  background: var(--strip);
   color: var(--foreground);
-  background: #ffffff;
-  border: 0;
-  box-shadow: 0 2px 0 rgb(22 22 26 / 0.06), 0 18px 34px -14px rgb(22 22 26 / 0.5);
+  border-radius: var(--r-card);
 }
-/* Today's pill on phones: the one dark (by night, light) pill in the row. */
-.hero-pill--today {
-  background: var(--foreground);
-  color: var(--hero-surface, #fff);
-  border-color: transparent;
+.next-strip--joined { border-radius: 0 0 var(--r-panel) var(--r-panel); }
+.scene-band--joined { border-radius: var(--r-panel) var(--r-panel) 0 0; border-bottom: 0; }
+.next-strip__row {
+  --strip-cat: 84px;
+  --strip-cat-slot: 68px;
+  /* Negative: the cat's ears stop this far under the strip's top edge. */
+  --strip-cat-over: -4px;
+  --strip-pad-top: 14px;
+  display: grid;
+  grid-template-columns: var(--strip-cat-slot) minmax(0, 1fr);
+  align-items: center;
+  gap: 12px;
+  padding: var(--strip-pad-top) 16px 16px;
 }
-/* The week line and its controls: a small solid chip on the scene. */
-.hero-chip {
-  background: var(--hero-surface, #fff);
-  box-shadow: 0 1px 0 rgb(22 22 26 / 0.05), 0 6px 14px -8px rgb(22 22 26 / 0.3);
+.next-strip--scene .next-strip__row { --strip-cat-over: 30px; }
+/* Narrow: the cat hangs from the top of the strip, its feet a fixed way down, so a longer sentence never moves it. */
+.next-strip__cat { position: relative; align-self: start; height: calc(var(--strip-cat) - var(--strip-cat-over) - var(--strip-pad-top)); }
+.next-strip__mascot { position: absolute; left: 50%; bottom: 0; height: var(--strip-cat); transform: translateX(-50%); }
+.next-strip__cat::before {
+  content: "";
+  position: absolute; left: 50%; bottom: -3px; width: 86%; height: 8px;
+  transform: translateX(-50%);
+  border-radius: 50%;
+  background: var(--strip-edge);
 }
+.next-strip__title { font-size: 18px; font-weight: 800; line-height: 1.22; letter-spacing: -0.015em; text-wrap: balance; }
+.next-strip__meta { margin-top: 2px; font-size: var(--fs-small, 13px); font-weight: 600; line-height: 1.35; color: var(--muted-foreground); }
+.next-strip__actions { grid-column: 1 / -1; display: flex; min-width: 0; flex-direction: column; align-items: stretch; gap: 2px; }
+.next-strip__second {
+  display: inline-flex; min-height: 44px; max-width: 100%; align-items: center; justify-content: center; gap: 6px;
+  /* One line sits in the 44px; a label that wraps (German on a small phone) keeps air above and below it. */
+  padding: 10px 8px;
+  font-size: var(--fs-ui, 15px); font-weight: 700; text-align: center;
+  text-decoration: underline; text-decoration-color: color-mix(in srgb, var(--foreground) 30%, transparent); text-underline-offset: 4px;
+}
+.next-strip__second:hover { text-decoration-color: var(--foreground); }
+/* Keyboard focus on the tint is ink: the app's soft accent ring would not show on it. */
+.next-strip__second:focus-visible { outline: 2px solid var(--foreground); outline-offset: 2px; }
+.next-strip__second:disabled { opacity: 0.7; }
+/* With a second choice under the button, the strip needs less floor. */
+.next-strip__row:has(.next-strip__second) { padding-bottom: 8px; }
+/* While the step loads (a subject page): the height the strip will have at this width, so nothing under it jumps. */
+.next-strip__ghost { height: 204px; }
+@container (min-width: 30rem) {
+  .next-strip__row { --strip-cat: 104px; --strip-cat-slot: 86px; --strip-pad-top: 16px; gap: 14px 16px; padding: var(--strip-pad-top) 20px 18px; }
+  .next-strip--scene .next-strip__row { --strip-cat-over: 38px; }
+  .next-strip__title { font-size: 20px; }
+  .next-strip__ghost { height: 224px; }
+}
+@container (min-width: 42rem) {
+  .next-strip__row { --strip-cat: 100px; --strip-cat-slot: 96px; --strip-cat-over: -6px; grid-template-columns: var(--strip-cat-slot) minmax(0, 1fr) auto; gap: 18px; padding: 16px 22px 18px 20px; }
+  .next-strip--scene .next-strip__row { --strip-cat: 112px; --strip-cat-over: 32px; }
+  .next-strip__row:has(.next-strip__second) { padding-bottom: 10px; }
+  /* One line: the cat stands on the strip's floor. Under a scene it is taller than its row, so its head is in front of the hills; otherwise the row is tall enough to hold it. */
+  .next-strip__cat { align-self: stretch; height: auto; min-height: calc(var(--strip-cat) - 16px - var(--strip-cat-over)); }
+  .next-strip__title { font-size: 21px; }
+  .next-strip__ghost { height: 120px; }
+  .next-strip__actions { grid-column: auto; width: max-content; min-width: 200px; max-width: 280px; }
+}
+}
+
+/*
+ * Home's week, on the white page under the strip (it used to sit on the
+ * scene): hairline day cells, today outlined in ink, colour only in the
+ * study-time chips. Narrow: seven day pills, today's the dark one. Wide (its
+ * own container ≥ 42rem): seven day cards with the day's times as chips.
+ */
+@layer components {
+.week-cell { background: var(--card); border: 1px solid var(--border); }
+.week-cell--missed { border: 1.5px dashed var(--border-strong); }
+.week-pill--today { background: var(--foreground); color: var(--background); border-color: transparent; }
+.week-today { background: var(--foreground); color: var(--background); }
+@container (min-width: 42rem) {
+  .week-day { background: var(--card); border: 1px solid var(--border); }
+  .week-day--missed { border: 1.5px dashed var(--border-strong); }
+  .week-day--today { border: 1.5px solid var(--foreground); }
+}
+}
+
 /*
  * A planned study time: a chip in its subject's deep colour (the family's
  * `a`, white text at AA) with a flat darker lip, like the chunky buttons.
@@ -328,7 +405,7 @@ html.new-ui .skeleton {
 }
 .week-chip--plain {
   --chip-lip: color-mix(in srgb, var(--foreground) 16%, transparent);
-  background: color-mix(in srgb, var(--foreground) 7%, var(--hero-surface, #fff));
+  background: color-mix(in srgb, var(--foreground) 7%, var(--card));
   color: var(--foreground);
 }
 /*
@@ -348,24 +425,6 @@ html.new-ui .skeleton {
 .week-tick { background: var(--flame); color: var(--flame-ink); box-shadow: 0 1.5px 0 0 var(--flame-edge); }
 @media (prefers-reduced-motion: reduce) {
   .week-chip, .week-chip:hover, .week-chip:active { transition: none; transform: none; }
-}
-/* Wide (the banner's container ≥ 42rem): each day is a card; on phones the li dissolves and the pill carries the look. */
-@container (min-width: 42rem) {
-  .hero-day {
-    background: var(--hero-surface, #fff);
-    border: 1px solid color-mix(in srgb, var(--foreground) 9%, transparent);
-    box-shadow: 0 1px 0 rgb(22 22 26 / 0.05), 0 8px 18px -10px rgb(22 22 26 / 0.35);
-  }
-  .hero-day--missed { border: 1.5px dashed color-mix(in srgb, var(--foreground) 28%, transparent); }
-  .hero-day--today {
-    --foreground: #16161a;
-    --muted-foreground: #5c5c68;
-    --hero-surface: #ffffff;
-    color: var(--foreground);
-    background: #ffffff;
-    border: 0;
-    box-shadow: 0 2px 0 rgb(22 22 26 / 0.06), 0 18px 34px -14px rgb(22 22 26 / 0.5);
-  }
 }
 .week-pill { transition: transform 0.15s var(--ease-out); }
 .week-pill:active { transform: scale(0.95); }
