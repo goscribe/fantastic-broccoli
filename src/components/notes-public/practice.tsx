@@ -520,8 +520,10 @@ export function StartQuick5({ courseId, topicId, level, placement, variant = "pr
       window.location.href = "/courses";
     }
   };
+  // The Quick 5 with no account starts one on load: crawlers must not follow it (robots.txt blocks it too).
+  const anon = mode === "quick5" ? anonHref : undefined;
   return (
-    <a href={(mode === "quick5" ? anonHref : undefined) ?? ctx?.signupHref ?? "/signup?from=notes"} onClick={onClick} className={cn(variant === "primary" ? "nl-btn" : "nl-btn-ghost", busy && "opacity-60", className)} aria-busy={busy}>
+    <a href={anon ?? ctx?.signupHref ?? "/signup?from=notes"} rel={anon ? "nofollow" : undefined} onClick={onClick} className={cn(variant === "primary" ? "nl-btn" : "nl-btn-ghost", busy && "opacity-60", className)} aria-busy={busy}>
       {busy ? "Starting…" : mode === "session" ? "Start a session on this topic" : "Start a Quick 5 on this topic"}
       {!busy && <span aria-hidden="true">→</span>}
     </a>
