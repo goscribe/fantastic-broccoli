@@ -25,8 +25,12 @@ export interface CreatedPayLink {
 
 export type PayLinkStatus = "open" | "paid" | "expired" | "unavailable";
 
+/** Why a link can't be paid (status "unavailable"); "sorted": the student already has the plan. Absent from older servers. */
+export type PayLinkReason = "sorted" | "replaced" | "off_sale" | "account";
+
 export interface PayLinkView {
   status: PayLinkStatus;
+  reason?: PayLinkReason | null;
   firstName: string | null;
   plan: PayLinkPlan;
   expiresAt: string | Date;

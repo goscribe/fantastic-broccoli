@@ -481,6 +481,35 @@ const notesCourse = {
 };
 const anonAttempt = { answers: [], finished: false };
 
+// Plans (synthetic) for PLANS=1 and the pay-link fixtures.
+const MOCK_PLANS = [
+  { id: "plan_free", name: "free", price: 0, description: "", isActive: true, interval: null, kind: "recurring", accessUntil: null, monthlyTokens: 0, limit: { maxStorageBytes: 500000000 } },
+  { id: "plan_starter", name: "starter", price: 5, description: "", isActive: false, interval: "month", kind: "recurring", accessUntil: null, monthlyTokens: 1000, limit: { maxStorageBytes: 5000000000 } },
+  { id: "plan_pro", name: "pro", price: 12, description: "", isActive: false, interval: "month", kind: "recurring", accessUntil: null, monthlyTokens: 3000, limit: { maxStorageBytes: 20000000000 } },
+  { id: "plan_pass_2027_exams", name: "Exam Pass 2027", price: 29, description: "", isActive: false, interval: null, kind: "pass", accessUntil: "2027-07-15T23:59:59.000Z", monthlyTokens: 1000, limit: { maxStorageBytes: 5000000000 } },
+];
+function payLinkPlan(planId) {
+  const p = MOCK_PLANS.find((x) => x.id === planId) || MOCK_PLANS[2];
+  return { id: p.id, name: p.name, price: p.price, interval: p.interval, accessUntil: p.accessUntil, monthlyTokens: p.monthlyTokens, kind: p.kind };
+}
+function payLinkView(token) {
+  if (token.includes("missing")) return null;
+  const state = (status, reason = null) => ({
+    status,
+    reason,
+    firstName: token.includes("noname") ? null : "Maya",
+    plan: payLinkPlan(token.includes("pass") ? "plan_pass_2027_exams" : "plan_pro"),
+    expiresAt: "2026-03-18T10:00:00.000Z",
+    refundDays: 14,
+    payable: true,
+  });
+  if (token.includes("paid")) return state("paid");
+  if (token.includes("sorted")) return state("unavailable", "sorted");
+  if (token.includes("replaced")) return state("unavailable", "replaced");
+  if (token.includes("expired")) return state("expired");
+  return state("open");
+}
+
 function handleProc(path, input) {
   if (process.env.MOCK_LOG_ALL) console.log(`[mock] ${path} ${JSON.stringify(input)}`);
   switch (path) {
@@ -886,7 +915,26 @@ function handleProc(path, input) {
     case "workspace.marketplaceArtifacts":
       return [];
     case "payment.getPlans":
-      return [];
+      // PLANS=1: Free, Starter, Pro and an exam pass (the pricing page, the wall and "Ask a parent to pay").
+      return process.env.PLANS === "1" ? MOCK_PLANS : [];
+    case "payment.getUsageOverview":
+      // With PLANS=1 the pricing page has what it needs; without it, null as before.
+      if (process.env.PLANS !== "1") return null;
+      return { hasActivePlan: false, usage: { storageBytes: 120000000 }, limits: { maxStorageBytes: 500000000 }, tokens: { balance: 120, monthlyAllowance: 0, planName: "Free" } };
+    // "Ask a parent to pay" (/pay/<token>): the token picks the state the parent's page shows.
+    // demo-open (or anything else), demo-pass, demo-paid, demo-sorted, demo-replaced, demo-expired, demo-missing (unknown link).
+    case "payLink.view":
+      return payLinkView(String(input?.token ?? ""));
+    case "payLink.create":
+      return {
+        token: "demo-open",
+        url: `http://localhost:${process.env.E2E_APP_PORT || 3310}/pay/demo-open`,
+        expiresAt: "2026-03-18T10:00:00.000Z",
+        firstName: input?.firstName ?? "Demo",
+        plan: payLinkPlan(input?.planId),
+      };
+    case "payLink.checkout":
+      return { url: "https://checkout.airwallex.test/demo" };
     case "payment.getTokenBalance":
       return { balance: 120 };
     case "stats.public":

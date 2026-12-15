@@ -332,3 +332,13 @@ export function I18nProvider({ children }: { children: ReactNode }) {
 export function useI18n(): I18nValue {
   return useContext(I18nContext);
 }
+
+/**
+ * Shows a subtree in a given locale without changing the app's own
+ * (`scribe.locale`): for public pages whose reader is not the account holder,
+ * like the parent-facing /pay/<token> page.
+ */
+export function I18nLocaleOverride({ locale, children }: { locale: Locale; children: ReactNode }) {
+  const t = (key: TranslationKey): string => translate(locale, key);
+  return <I18nContext.Provider value={{ locale, t }}>{children}</I18nContext.Provider>;
+}

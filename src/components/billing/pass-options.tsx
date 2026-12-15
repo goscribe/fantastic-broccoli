@@ -39,6 +39,7 @@ function PassCard({
   busy,
   disabled,
   onBuy,
+  onAskParent,
   compact = false,
 }: {
   plan: PlanOption;
@@ -49,6 +50,8 @@ function PassCard({
   busy: boolean;
   disabled: boolean;
   onBuy: (planId: string) => void;
+  /** "No card? Ask a parent to pay" for this pass, under its button; omitted = not offered. */
+  onAskParent?: (planId: string) => void;
   /** The wall's short version: price, dates and the button. */
   compact?: boolean;
 }) {
@@ -97,6 +100,7 @@ function PassCard({
         <Button className="w-full" variant="secondary" size={compact ? "md" : "md"} disabled={disabled} onClick={() => onBuy(plan.id)}>
           {busy ? t("pay.opening") : t("bill.getStarted")}
         </Button>
+        {onAskParent && <AskParentPlanLink onOpen={() => onAskParent(plan.id)} />}
       </div>
     </li>
   );
@@ -114,12 +118,15 @@ export function PassOptions({
   pitched = null,
   pickedId = null,
   pickedLabel = null,
+  onAskParent,
   className,
 }: {
   passes: PlanOption[];
   busyId: string | null;
   disabled?: boolean;
   onBuy: (planId: string) => void;
+  /** Offer "Ask a parent to pay" under a pass (only passes in this set). */
+  onAskParent?: { planIds: ReadonlySet<string>; open: (planId: string) => void };
   pitched?: PitchedPass | null;
   pickedId?: string | null;
   pickedLabel?: string | null;
@@ -146,6 +153,7 @@ export function PassOptions({
             busy={busyId === plan.id}
             disabled={!!disabled || busyId !== null}
             onBuy={onBuy}
+            onAskParent={onAskParent?.planIds.has(plan.id) ? onAskParent.open : undefined}
           />
         ))}
       </ul>
@@ -242,6 +250,27 @@ export function AskParentLink({ onOpen, className }: { onOpen: () => void; class
       onClick={onOpen}
       className={cn(
         "min-h-11 w-full px-3 text-center text-[15px] font-bold text-foreground underline decoration-border-strong underline-offset-4 hover:decoration-foreground",
+        className,
+      )}
+    >
+      {t("bill.noCard")}
+    </button>
+  );
+}
+
+/**
+ * The small "No card? Ask a parent to pay" under one plan's own Subscribe /
+ * Get started button: opens the share step with that plan already chosen.
+ */
+export function AskParentPlanLink({ onOpen, className }: { onOpen: () => void; className?: string }) {
+  const { t } = useI18n();
+  return (
+    <button
+      type="button"
+      onClick={onOpen}
+      data-ask-parent-plan=""
+      className={cn(
+        "mt-1 min-h-11 w-full px-2 text-center text-[13px] font-bold text-muted-foreground underline decoration-border underline-offset-4 hover:text-foreground hover:decoration-foreground",
         className,
       )}
     >

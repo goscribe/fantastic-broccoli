@@ -30,7 +30,7 @@ import { examPassPitch, freePerks, paidPerks, plural, resetDayLabel, type ExamPi
 const DEFAULT_FREE_CAPS: FreeCaps = { workspaces: 2, studySessions: 6, flashcardTests: 5 };
 import { cn } from "@/lib/utils";
 import { parsePricingQuery, pricingPick } from "@/lib/coursework-access";
-import { AskParentBand, PassOptions, type PitchedPass } from "@/components/billing/pass-options";
+import { AskParentBand, AskParentPlanLink, PassOptions, type PitchedPass } from "@/components/billing/pass-options";
 import { AskParentDialog, payablePlans } from "@/components/billing/ask-parent-dialog";
 
 function PlanCard({
@@ -42,6 +42,7 @@ function PlanCard({
   pitch,
   featured,
   picked,
+  onAskParent,
 }: {
   /** The one primary on the page: the cheapest subscription (the trial), or the plan the link asked for. */
   featured: boolean;
@@ -56,6 +57,8 @@ function PlanCard({
   pitch: ExamPitch | null;
   /** Free-trial length the account can still use; 0 when unavailable. Only subscriptions have a trial. */
   trialDays: number;
+  /** "Ask a parent to pay" for this plan, under its button; omitted when a parent can't pay for it. */
+  onAskParent?: () => void;
 }) {
   const router = useRouter();
   const isCurrent = plan.isActive;
@@ -111,6 +114,7 @@ function PlanCard({
             {planCta(plan, trialDays)}
           </Button>
         )}
+        {onAskParent && !isCurrent && paid && <AskParentPlanLink onOpen={onAskParent} />}
       </div>
     </div>
   );
@@ -127,6 +131,8 @@ export default function PricingPage() {
   const [pitched, setPitched] = useState<PitchedPass | null>(null);
   const [buying, setBuying] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  // The plan whose own "Ask a parent to pay" was tapped (preselected in the share step).
+  const [askPlanId, setAskPlanId] = useState<string | null>(null);
   // `?plan=ultra&for=coursework` (more coursework reviews): the plan to pick, from the plans the server lists.
   const [pickedId, setPickedId] = useState<string | null>(null);
   const [pickedFor, setPickedFor] = useState<string | null>(null);
@@ -159,6 +165,11 @@ export default function PricingPage() {
   const monthlyPlans = plans.filter((p) => planBilling(p) !== "once");
   const passPlans = plans.filter((p) => p.priceDollars > 0 && planBilling(p) === "once");
   const payable = payablePlans(plans);
+  const askable = BILLING_PAUSED ? new Set<string>() : new Set(payable.map((p) => p.id));
+  const askFor = (planId: string) => {
+    setAskPlanId(planId);
+    setAsking(true);
+  };
   // The one primary: the cheapest subscription for someone without a plan; for someone on one, the next plan up (never a downgrade).
   const activePrice = plans.find((p) => p.isActive && p.priceDollars > 0)?.priceDollars ?? 0;
   const featuredId =
@@ -291,7 +302,7 @@ export default function PricingPage() {
                 <Skeleton className="h-28 w-full rounded-xl" />
               </div>
             ))
-          : monthlyPlans.map((plan) => <PlanCard key={plan.id} plan={plan} onSelect={handleSwitch} switching={switching} trialDays={trialDays} freeCaps={freeCaps} pitch={null} featured={plan.id === featuredId} picked={plan.id === pickedId ? pickedLabel : null} />)}
+          : monthlyPlans.map((plan) => <PlanCard key={plan.id} plan={plan} onSelect={handleSwitch} switching={switching} trialDays={trialDays} freeCaps={freeCaps} pitch={null} featured={plan.id === featuredId} picked={plan.id === pickedId ? pickedLabel : null} onAskParent={askable.has(plan.id) ? () => askFor(plan.id) : undefined} />)}
       </section>
 
       {!loading && (
@@ -304,13 +315,14 @@ export default function PricingPage() {
           pitched={pitched}
           pickedId={pickedId}
           pickedLabel={pickedLabel}
+          onAskParent={{ planIds: askable, open: askFor }}
         />
       )}
-      {!loading && payable.length > 0 && !BILLING_PAUSED && <AskParentBand className="mt-10" onOpen={() => setAsking(true)} />}
+      {!loading && payable.length > 0 && !BILLING_PAUSED && <AskParentBand className="mt-10" onOpen={() => askFor(pitched?.planId ?? payable[0]?.id ?? "")} />}
       {asking && (
         <AskParentDialog
           plans={payable}
-          defaultPlanId={pitched?.planId ?? payable[0]?.id}
+          defaultPlanId={askPlanId ?? pitched?.planId ?? payable[0]?.id}
           defaultFirstName={user?.name?.split(" ")[0] ?? ""}
           onClose={() => setAsking(false)}
         />
