@@ -10,7 +10,7 @@ import { announcePlanLimit, isPlanLimitError } from "@/lib/api/plan-limit";
 import { fetchWorkspace } from "@/lib/api/workspace";
 import { isNoMaterialsError } from "@/lib/session-start";
 import { handOverStart, startRegistry, usePendingStart } from "@/lib/pending-start";
-import { startWaitKey, StartTimeoutError } from "@/lib/session-wait";
+import { startWaitKey, startWaitView, StartTimeoutError } from "@/lib/session-wait";
 import { clearActiveWait } from "@/lib/start-handoff";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/session-wait";
@@ -112,5 +112,6 @@ export default function StartPage() {
   }
 
   // Running, or handing over: the wait (or, written ahead, the question's outline) until the session page is up.
-  return <SessionWaitPage waitKey={startWaitKey(id)} info={start.info} onClose={back} />;
+  // Handing over, the start's call has said which: a session that is ready shows the outline, never "Writing…".
+  return <SessionWaitPage waitKey={startWaitKey(id)} {...startWaitView(start)} onClose={back} />;
 }

@@ -8,7 +8,7 @@
  * which shows the same wait, the bar carrying on.
  */
 import { useSyncExternalStore } from "react";
-import { carryWait, sessionWaitKey, startWaitKey, StartRegistry, waitStartedAt, type PendingStart, type StartResult, type WaitInfo, type WaitStorage } from "@/lib/session-wait";
+import { carryWait, sessionWaitKey, startReady, startWaitKey, StartRegistry, waitStartedAt, type PendingStart, type StartResult, type WaitInfo, type WaitStorage } from "@/lib/session-wait";
 import { activeWait, openingSession, setActiveWait } from "@/lib/start-handoff";
 
 export const startRegistry = new StartRegistry();
@@ -48,8 +48,7 @@ export function launchStart(
 /** The start became a session: its wait carries on there (same bar, same words). */
 export function handOverStart(startId: string, info: WaitInfo, result: StartResult): void {
   carryWait(waitStorage(), startWaitKey(startId), sessionWaitKey(result.sessionId), Date.now());
-  const ready = result.session ? !result.session.generating : info.likelyReady;
-  openingSession(result.sessionId, { ...info, likelyReady: ready });
+  openingSession(result.sessionId, { ...info, likelyReady: startReady(info, result) });
 }
 
 /**

@@ -55,11 +55,17 @@ export function useStartStepRequest(): StartStepRequest | null {
   );
 }
 
+let answeredAt = 0;
+
+/** When the sheet was last answered or closed (0: not in this tab yet). The start's own call goes out then (lib/session-wait.ts startQuietUntil). */
+export const startStepAnsweredAt = () => answeredAt;
+
 /** Called by the sheet: the answers, or null for Skip / closed. */
 export function answerStartStep(answer: StartStepAnswer | null): void {
   const p = pending;
   if (!p) return;
   pending = null;
+  answeredAt = Date.now();
   notify();
   if (!answer) track("start_check.skipped");
   else if (typeof answer.minutes === "number") rememberStudyMinutes(answer.minutes);
