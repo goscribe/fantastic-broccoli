@@ -5,6 +5,7 @@ import { MathText } from "@/components/ui/markdown-text";
 import { useI18n } from "@/lib/i18n";
 import "@/lib/i18n/session";
 import "@/lib/i18n/rewards";
+import "@/lib/i18n/feel";
 import { cn } from "@/lib/utils";
 import "@/app/design/design.css";
 import type { SessionActivity } from "@/types";
@@ -65,8 +66,10 @@ export function SessionStepLabel({
               ·
             </span>
           )}
+          {/* Never cut off ("~15 min le…"): a bar too narrow for "~15 min left" (a small phone, a longer language) shows "~15 min". */}
           <span className="truncate text-muted-foreground">
-            {t("session.minLeft").replace("{n}", String(minutes))}
+            <span className="@[8rem]:hidden">{t("session.approxMin").replace("{n}", String(minutes))}</span>
+            <span className="hidden @[8rem]:inline">{t("session.minLeft").replace("{n}", String(minutes))}</span>
           </span>
         </>
       )}
@@ -151,18 +154,23 @@ export interface ActivityReward {
 export function ActivityRewardCard({
   reward,
   onNext,
+  holdComplete = false,
   className,
 }: {
   reward: ActivityReward;
   onNext: () => void;
+  /** One completion moment: with an optional step still to open, the session is not called complete here (the last card and the end screen do that). */
+  holdComplete?: boolean;
   className?: string;
 }) {
   const { t } = useI18n();
   const { next, remaining, pts, bonusPts } = reward;
-  const allDone = remaining === 0;
+  const allDone = remaining === 0 && !(holdComplete && next);
   const message = allDone
     ? t("session.rewardAllDone")
-    : remaining === 1
+    : remaining === 0
+      ? t("feel.optionalLeft")
+      : remaining === 1
       ? t("session.rewardOneToGo")
       : t("session.rewardToGo").replace("{n}", String(remaining));
   const pill = pts > 0 ? t("rewards.plusPts").replace("{n}", String(pts)) : null;

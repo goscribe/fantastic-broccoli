@@ -7,9 +7,15 @@ import { Button } from "@/components/ui/button";
 import { cn } from "@/lib/utils";
 import { Loader2 } from "lucide-react";
 import { MARK_STYLE, type MarkTone } from "@/lib/mark-display";
+import { useI18n } from "@/lib/i18n";
+import "@/lib/i18n/rewards";
 import "@/app/design/design.css";
 
-/** Floating result card shown under an answered question (redesign): cheering cat + points on a correct answer. */
+/**
+ * Floating result card shown under an answered question (redesign): the cat cheers a correct answer.
+ * An answer earns no points by itself (points are for finished activities and sessions, and fly to the
+ * session's counter then), so the card shows points only when a caller passes what the answer earned.
+ */
 export function FeedbackCard({
   ok,
   tone: toneProp,
@@ -19,7 +25,7 @@ export function FeedbackCard({
   onPrimary,
   secondary,
   onSecondary,
-  xp = 10,
+  xp = 0,
   note,
   aside,
   waiting,
@@ -41,6 +47,7 @@ export function FeedbackCard({
   /** The next item is still being written: a calm status line (spinner, label, hint) takes the button's place until it lands. */
   waiting?: { label: string; hint?: string };
 }) {
+  const { t } = useI18n();
   const tone: MarkTone = toneProp ?? (ok ? "correct" : "wrong");
   const xpShown = useCountUp(ok ? xp : 0, 600);
   return (
@@ -55,8 +62,8 @@ export function FeedbackCard({
           <MarkBadge ok={ok} tone={tone} />
           <div className="flex min-w-0 flex-1 flex-wrap items-center gap-x-2 gap-y-1">
             <span className={cn("text-[20px] font-extrabold", MARK_STYLE[tone].text)}>{title}</span>
-            {ok && (
-              <span className="text-small font-extrabold tabular-nums text-emerald-800/80">+{xpShown} pts</span>
+            {ok && xp > 0 && (
+              <span className="text-small font-extrabold tabular-nums text-emerald-800/80">{t("rewards.plusPts").replace("{n}", String(xpShown))}</span>
             )}
           </div>
         </div>

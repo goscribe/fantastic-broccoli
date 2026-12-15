@@ -37,6 +37,9 @@ const SCREENS: [string, string][] = [
   ["Explain aloud · marked", "/design/question?type=explain&state=fb"],
   ["Explain · typed instead", "/design/question?type=explain&mode=type"],
   ["Lesson step complete (mobile)", "/design/complete"],
+  ["Session feel · answering (the cat on the bar, in a row, points)", "/design/feel"],
+  ["Session feel · end screen, written marks in the score", "/design/feel?demo=end"],
+  ["Session feel · end screen, mistakes the score cannot see", "/design/feel?demo=end&case=quizzes"],
 ];
 
 export default function DesignIndex() {

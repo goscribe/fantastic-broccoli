@@ -62,6 +62,8 @@ import { SpeakingActivity, type SpeakingContent } from "@/components/session/spe
 import { InteractiveActivity } from "@/components/session/interactive-activity";
 import { WorksheetActivity } from "@/components/session/worksheet-activity";
 import { SessionDebrief, SessionUnfinished } from "@/components/session/session-debrief";
+import { SessionFeel, SessionMomentum, useSessionFeelController } from "@/components/session/session-feel";
+import { payOnFinish, type BonusState } from "@/lib/session-feel";
 import { useFollowOnPregen } from "@/components/session/use-follow-on";
 import { localizePracticeSession, mistakesApi } from "@/lib/api/mistakes";
 import "@/lib/i18n/uploads";
@@ -327,6 +329,15 @@ export default function SessionDetailPage() {
     () => activities.find((a) => a.id === activeActivityId),
     [activities, activeActivityId],
   );
+  // The feel of answering (the momentum row under the top bar): a clean run of the last activity is left to the end screen's own celebration.
+  const feel = useSessionFeelController({
+    quietClean: !!activeActivity && !activities.some((a) => a.id !== activeActivity.id && !a.optional && a.status !== "completed" && a.status !== "skipped"),
+  });
+  // Whether the session's own points have flown to the counter yet (lib/session-feel.ts payOnFinish).
+  const bonusState = useRef<BonusState>("none");
+  const settleFeel = feel.api.settle;
+  // Moving on cuts short anything still in the air: the points land now.
+  useEffect(() => settleFeel, [activeActivity?.id, settleFeel]);
   const activeItemIndex = useCurrentItemIndex(activeActivity?.id);
   const activePartIndex = useCurrentPartIndex(activeActivity?.id);
   // How the student did on each item this visit ("activityId:index"), so the
@@ -653,8 +664,32 @@ export default function SessionDetailPage() {
 
   /** Records an activity as completed (or skipped). */
   const sendDone = (activityId: string, skipped = false) => {
+    // The session's points go by the activities the server knows (a bank-pulled one only exists here).
+    const onServer = () => planNow().filter((a) => !a.id.startsWith("bank-"));
+    const hadBonus = sessionBonusEarned(onServer());
+    // A second tap before the server has answered sends it again; it is paid once.
+    const again = settledHere.current.get(activityId) === "completed";
     settledHere.current.set(activityId, skipped ? "skipped" : "completed");
-    completeActivity.mutate({ activityId, skipped }, { onError: () => settledHere.current.delete(activityId) });
+    let paid = 0;
+    if (!skipped) {
+      // What this finish earns flies to the points counter (display only: the server pays it).
+      const pay = payOnFinish(
+        { local: activityId.startsWith("bank-"), again, hadBonus, hasBonus: sessionBonusEarned(onServer()), last: nextActivityId(planNow(), activityId) === null, bonus: bonusState.current },
+        { activity: POINTS_PER_ACTIVITY, session: POINTS_PER_SESSION },
+      );
+      bonusState.current = pay.bonus;
+      paid = pay.points;
+      feel.api.earn(pay.points, pay.held);
+    }
+    completeActivity.mutate(
+      { activityId, skipped },
+      {
+        onError: () => {
+          settledHere.current.delete(activityId);
+          feel.api.refund(paid);
+        },
+      },
+    );
   };
   /** The plan as it stands now, with what this visit has just sent as done. */
   const planNow = () =>
@@ -899,6 +934,7 @@ export default function SessionDetailPage() {
             content={activity.content as VocabRecallContent}
             onTermResult={(index, correct, answer) => {
               noteResult(activity.id, index, correct ? "right" : "wrong");
+              feel.api.answer({ activityId: activity.id, item: index, outcome: correct ? "right" : "wrong" });
               if (!correct) {
                 bubbleOnWrong();
                 setCopilotNudge((n) => n + 1);
@@ -1111,8 +1147,11 @@ export default function SessionDetailPage() {
   // The new player shell also carries the two states before there is a plan
   // (still building, or the build failed): same X, same column, no legacy chrome.
   if (newUi) {
+    // The momentum row is up while an activity is being played (not on the wait, the notes first, or the end screen).
+    const showMomentum = !!activeActivity && !planFailed && primer.state === "closed" && !(generating && !streamed) && !waitConfidence.open;
     return (
       // The calculator rises from the bottom on a phone; this padding is the room it takes, so the question and the bottom bar stay above it. (Docked on a desktop, <body> makes the room: globals.css.)
+      <SessionFeel value={feel}>
       <VoiceAnswerContext.Provider value={planReady ? voiceAnswer : null}>
       <div className="flex h-dvh min-h-0 flex-1 overflow-hidden bg-background pb-[var(--calc-sheet,0px)]">
         <div className="relative flex min-w-0 flex-1 flex-col">
@@ -1133,7 +1172,8 @@ export default function SessionDetailPage() {
               {/* Where you are: "Step 3 of 7 · ~38 min left" over the segmented bar. One activity (a Quick 5) has its own question bar; a one-segment step bar said the same thing twice. */}
               <div className="flex min-w-0 flex-1 flex-col justify-center gap-0.5 pr-1">
                 {planReady && <SessionStepLabel activities={activities} activeIndex={activeIndex} className="min-h-[13px]" />}
-                {planReady && activities.length > 1 && (
+                {/* While an activity is played the bar is in the momentum row under this one, with the cat on it. */}
+                {planReady && activities.length > 1 && !showMomentum && (
                   <SessionStepBar activities={activities} activeIndex={activeIndex} onSelect={goToIndex} className="-my-1" />
                 )}
               </div>
@@ -1168,6 +1208,12 @@ export default function SessionDetailPage() {
             </div>
           </div>
 
+          {/* The momentum row: the progress bar with the cat on its leading edge, what it says ("3 in a row"), and the points counter. Fixed above the question, in the same column. */}
+          {showMomentum && (
+            <div data-session-momentum className="relative z-10 shrink-0 bg-background px-4 after:pointer-events-none after:absolute after:inset-x-0 after:top-full after:h-3 after:bg-gradient-to-b after:from-background after:to-transparent sm:px-10">
+              <SessionMomentum activities={activities} activeIndex={activeIndex} onSelect={planReady ? goToIndex : undefined} className="mx-auto w-full max-w-3xl" />
+            </div>
+          )}
           <div
             // Question one played while the rest is written stays mounted when the session turns ready (its answers are on screen).
             key={!planReady && !streamed ? "building" : (activeActivity?.id ?? "debrief")}
@@ -1312,6 +1358,7 @@ export default function SessionDetailPage() {
           {activeReward && (
             <div className="pointer-events-none absolute inset-x-0 bottom-[calc(76px+env(safe-area-inset-bottom))] z-30 flex justify-center px-4">
               <ActivityRewardCard
+                holdComplete
                 reward={activeReward}
                 onNext={() =>
                   advanceFrom(activeReward.fromId, activeReward.next?.id ?? null)
@@ -1341,6 +1388,7 @@ export default function SessionDetailPage() {
         )}
       </div>
       </VoiceAnswerContext.Provider>
+      </SessionFeel>
     );
   }
 

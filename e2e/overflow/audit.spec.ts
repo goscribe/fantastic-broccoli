@@ -50,6 +50,8 @@ export const ROUTES: string[] = [
   "/design/question?type=text&state=fb",
   "/design/complete",
   "/design/quick5",
+  "/design/feel",
+  "/design/feel?demo=end",
   "/design/session-wait?state=done",
   "/design/onboarding?step=1",
   "/design/onboarding?step=2",

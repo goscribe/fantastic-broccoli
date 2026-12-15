@@ -20,7 +20,9 @@ import {
 import { Flame } from "lucide-react";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
 import { restoredDraft } from "@/lib/use-activity-draft";
-import { bandCelebrates, questionTrail, resultBand, resultDots, type ResultBand } from "@/lib/session-result";
+import { bandCelebrates, questionTrail, resultDots, type ResultBand } from "@/lib/session-result";
+import { endBand, endPercent, endScore, writtenMarks } from "@/lib/end-score";
+import "@/lib/i18n/feel";
 import type { SessionActivity } from "@/types";
 import "@/lib/i18n/finish";
 import "@/app/design/design.css";
@@ -704,17 +706,22 @@ export function SessionDebrief({
     </>);
 
   if (newUi) {
+    // One story with the mistakes line under it: the score covers everything that was marked, written answers too (lib/end-score.ts).
+    const written = activities ? writtenMarks(activities, restoredDraft) : { got: 0, outOf: 0, trail: [] };
+    const score = stats ? endScore({ ...stats, mistakes }, written) : null;
     // A study session has no questions: never a score band, whatever the stats say.
-    const band = studyOnly ? "done" : resultBand(stats?.accuracy);
+    const band: ResultBand = studyOnly || !score ? "done" : endBand(score);
     const celebrate = !!stats && bandCelebrates(band);
     // Today's streak day beats the pencil: the flame is the reward the student just earned.
     const pose: MascotPose = band === "okay" && streakLitDays ? "flame" : BAND_POSE[band];
-    const pct = !studyOnly && stats && stats.accuracy !== null ? Math.round(stats.accuracy * 100) : null;
-    const dots = stats ? resultDots(stats.answered, stats.correct, activities ? questionTrail(activities, restoredDraft) : []) : null;
+    const pct = !studyOnly && score ? endPercent(score) : null;
+    // One dot per marked answer, a written one included (right = full marks).
+    const dots = score ? resultDots(score.items, score.itemsRight, activities ? [...questionTrail(activities, restoredDraft), ...written.trail] : []) : null;
+    const toFix = score ? Math.max(0, score.items - score.itemsRight) : 0;
     // Asked "how confident?" at the start: their number beside the result, on the same scale.
-    const said = stats && !studyOnly ? confidenceResult(confidenceBefore, stats.correct, stats.answered) : null;
+    const said = score && !studyOnly ? confidenceResult(confidenceBefore, score.got, score.outOf) : null;
     // "You got 3/5": the same count as the headline, and (a Quick 5) how the harder questions went.
-    const quick = stats && !studyOnly ? quick5SaidGot(confidenceBefore, stats.correct, stats.answered) : null;
+    const quick = score && !studyOnly ? quick5SaidGot(confidenceBefore, score.got, score.outOf) : null;
     const levels = quickStart && activities ? difficultyResults(activities, restoredDraft) : null;
     // Medium + hard after an easy first question; with no easy one (the standard mix), the hard ones only.
     const exam = quick5LevelLine(levels);
@@ -770,8 +777,10 @@ export function SessionDebrief({
                 )}
               </span>
               <span className="text-ui font-bold leading-tight text-foreground/75">
-                {pct !== null
-                  ? t("finish.rightOf").replace("{c}", String(stats.correct)).replace("{n}", String(stats.answered))
+                {pct !== null && score
+                  ? t(score.covers === "quizzes" ? "feel.rightOfQuizzes" : score.unit === "marks" ? "feel.marksOf" : "finish.rightOf")
+                      .replace("{c}", String(score.got))
+                      .replace("{n}", String(score.outOf))
                   : t(studyOnly ? "studyDone.read" : "debrief.done")}
               </span>
             </p>
@@ -873,7 +882,7 @@ export function SessionDebrief({
               <section aria-labelledby="finish-answers">
                 <h3 id="finish-answers" className="text-small font-extrabold text-muted-foreground">{t("finish.detailsAnswers")}</h3>
                 <div className="mt-2.5">
-                  <AnswerDots dots={dots.dots} correct={stats.correct} wrong={wrong} href={sessionMistakesHref(workspaceId, sessionId)} />
+                  <AnswerDots dots={dots.dots} correct={score?.itemsRight ?? stats.correct} wrong={toFix} href={sessionMistakesHref(workspaceId, sessionId)} />
                 </div>
               </section>
             )}

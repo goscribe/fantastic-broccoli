@@ -15,6 +15,7 @@ import { progressPercent } from "@/lib/utils";
 import { ThumbsUp, ThumbsDown, ArrowRight, ArrowLeft } from "lucide-react";
 import { ItemDots, PlayActions, PlayDone, PlayPrimary, RunBadge, playLink, playQuiet, runOfRight } from "@/components/session/play-ui";
 import { cn } from "@/lib/utils";
+import { useFeelProgress, useSessionFeel } from "@/components/session/session-feel";
 
 interface FlashcardActivityProps {
   activityId: string;
@@ -52,6 +53,9 @@ export function FlashcardActivity({
   const card = content.cards[currentIndex];
   const reviewed = results.filter((r) => r !== null).length;
   const isFinished = reviewed === content.cards.length;
+  // The session's momentum row: the bar moves a card at a time and the cat reacts. The deck's own "Deck done!" is its celebration.
+  const feel = useSessionFeel();
+  useFeelProgress(activityId, reviewed, content.cards.length);
 
   if (newUi && (!card || isFinished)) {
     const correct = results.filter((r) => r === true).length;
@@ -98,6 +102,7 @@ export function FlashcardActivity({
     const newResults = [...results];
     newResults[currentIndex] = known;
     setResults(newResults);
+    feel?.answer({ activityId, item: currentIndex, outcome: known ? "right" : "wrong" });
     onCardResult(currentIndex, known);
     setFlipped(false);
     if (currentIndex < content.cards.length - 1) {
@@ -242,6 +247,8 @@ export function FlashcardRound({
   onResult: (known: boolean) => void;
 }) {
   const { t } = useI18n();
+  // In a session the run is the cat's to tell (one marker, by the progress bar).
+  const feel = useSessionFeel();
   const card = cards[index];
   if (!card) return null;
   return (
@@ -255,9 +262,10 @@ export function FlashcardRound({
             </button>
           )}
           <span data-scroll-line className="text-small font-semibold tabular-nums text-muted-foreground" aria-live="polite">
-            {t("session.card")} {index + 1} {t("session.of")} {cards.length}
+            {/* One card: no "Card 1 of 1". */}
+            {t("session.card")}{cards.length > 1 && <> {index + 1} {t("session.of")} {cards.length}</>}
           </span>
-          <RunBadge run={runOfRight(results, index)} />
+          {!feel && <RunBadge run={runOfRight(results, index)} />}
         </div>
         <ItemDots current={index} states={results.map((r) => (r === true ? "right" : r === false ? "wrong" : "todo"))} />
       </div>

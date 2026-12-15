@@ -20,7 +20,8 @@ import { PasteTextArt, TypeTopicArt, UploadNotesArt } from "@/components/graphic
 import { SKETCH_FIXTURES } from "@/lib/sketch-fixtures";
 import { GENERATED_FIGURE_FIXTURES } from "@/lib/generated-figure-fixtures";
 import { MARK_STYLE, markDisplay, ringFill, type MarkTone } from "@/lib/mark-display";
-import type { PartMarking, ReadingContent, WorksheetContent } from "@/types";
+import type { PartMarking, ReadingContent, SessionActivity, WorksheetContent } from "@/types";
+import { SessionFeel, SessionMomentum, type SessionFeelController } from "@/components/session/session-feel";
 
 /**
  * Every graphic surface in fixed states, for the visual regression suite
@@ -252,6 +253,51 @@ export default function GraphicsGallery() {
       {GENERATED_FIGURE_FIXTURES.map((f) => (
         <GeneratedFigure key={f.id} {...f} />
       ))}
+
+      {/* The session's momentum row (session-feel.tsx), in fixed states: a run's bigger moment early in the plan, "Back on track" late in it (the words move to the cat's other side), and a wrong answer (no words). */}
+      <Block id="momentum-row" title="Session momentum row · 3 in a row, back on track, after a wrong answer">
+        <div className="flex flex-col gap-3">
+          <SessionFeel value={feelFixture({ kind: "milestone", n: 3 }, "pleased", 0.6)}>
+            <SessionMomentum activities={momentumPlan(1)} activeIndex={1} />
+          </SessionFeel>
+          <SessionFeel value={feelFixture({ kind: "back", n: 0 }, "pleased", 0.5)}>
+            <SessionMomentum activities={momentumPlan(3)} activeIndex={3} />
+          </SessionFeel>
+          <SessionFeel value={feelFixture(null, "encouraging", 0.25)}>
+            <SessionMomentum activities={momentumPlan(2)} activeIndex={2} />
+          </SessionFeel>
+        </div>
+      </Block>
     </div>
   );
+}
+
+/** A five-step plan with every step before `open` finished. */
+const momentumPlan = (open: number): SessionActivity[] => ["Read", "Quiz", "Cards", "Worksheet", "Quiz"].map((title, order) => ({
+  id: `momentum-${order}`,
+  sessionId: "gallery",
+  type: "mcq",
+  title,
+  order,
+  status: order < open ? "completed" : "pending",
+  estimatedMinutes: 3,
+  content: { type: "mcq", questions: [] },
+}));
+const still = () => {};
+/** A momentum row frozen in one state (no timers, nothing flies), the open activity `fraction` of the way through. */
+function feelFixture(moment: NonNullable<SessionFeelController["view"]["chip"]>["moment"] | null, mood: SessionFeelController["view"]["cat"]["mood"], fraction: number): SessionFeelController {
+  return {
+    api: { answer: still, progress: still, earn: still, refund: still, settle: still },
+    view: {
+      run: moment?.kind === "milestone" ? moment.n : 0,
+      chip: moment ? { moment, id: 1, leaving: false } : null,
+      cat: { mood, big: false, id: 1 },
+      fractions: Object.fromEntries(momentumPlan(0).map((a) => [a.id, fraction])),
+      landed: 0,
+      flying: 0,
+      held: 0,
+      landings: 0,
+      counter: still,
+    },
+  };
 }
