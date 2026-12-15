@@ -8,6 +8,8 @@ import { useEffect, useRef, useSyncExternalStore } from "react";
  * copilot can be told exactly what's on screen.
  */
 const positions = new Map<string, number>();
+/** The part on screen, for an activity that shows one part of a question at a time. */
+const parts = new Map<string, number>();
 const listeners = new Set<() => void>();
 
 const subscribe = (fn: () => void) => {
@@ -17,18 +19,28 @@ const subscribe = (fn: () => void) => {
   };
 };
 
-export function useReportCurrentItem(activityId: string, index: number) {
+export function useReportCurrentItem(activityId: string, index: number, part?: number) {
   useEffect(() => {
-    if (positions.get(activityId) === index) return;
+    if (positions.get(activityId) === index && parts.get(activityId) === part) return;
     positions.set(activityId, index);
+    if (part === undefined) parts.delete(activityId);
+    else parts.set(activityId, part);
     listeners.forEach((fn) => fn());
-  }, [activityId, index]);
+  }, [activityId, index, part]);
 }
 
 export function useCurrentItemIndex(activityId?: string): number | undefined {
   return useSyncExternalStore(
     subscribe,
     () => (activityId ? positions.get(activityId) : undefined),
+    () => undefined,
+  );
+}
+
+export function useCurrentPartIndex(activityId?: string): number | undefined {
+  return useSyncExternalStore(
+    subscribe,
+    () => (activityId ? parts.get(activityId) : undefined),
     () => undefined,
   );
 }

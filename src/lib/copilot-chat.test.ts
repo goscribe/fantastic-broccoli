@@ -11,7 +11,9 @@ import {
   hintMessage,
   localChipLabel,
   parseQuickCheck,
+  pinnedQuestion,
   safeIntent,
+  screenItem,
   splitSentences,
   unclosedMarker,
   type Chip,
@@ -242,4 +244,71 @@ test("chip labels: a translated label is display only; untranslated chips keep t
   assert.equal(why.label, "Why was I wrong?", "chipsFor itself stays English (the guard tests read it)");
   const starter = { id: "Make flashcards from my notes", label: "Make flashcards from my notes" };
   assert.equal(localChipLabel(starter, t), starter.label);
+});
+
+// --- The question named at the top of the panel ---
+
+const LABELS = { questionN: "Question {n}", thisQuestion: "This question" };
+const MCQ = {
+  id: "m1",
+  type: "mcq",
+  content: { type: "mcq", questions: [{ question: "What powers\n a star?" }, { question: "Which forces balance?" }] },
+};
+const SHEET = {
+  id: "w1",
+  type: "worksheet",
+  content: {
+    type: "worksheet",
+    steps: [
+      { title: "Question 1", parts: [{ label: "a", prompt: "State what luminosity means. [1]", type: "text", marks: 1 }] },
+      { title: "Question 2", parts: [{ label: "a", prompt: "Outline why fusion needs heat. [2]", type: "text", marks: 2 }] },
+      {
+        title: "Question 3",
+        intro: "A star has a surface temperature of 5800 K.",
+        parts: [
+          { label: "a", prompt: "Find the peak wavelength. [2]", type: "numeric", marks: 2 },
+          { label: "b", prompt: "Explain how it changes for a hotter star. [2]", type: "text", marks: 2 },
+        ],
+      },
+    ],
+  },
+};
+
+test("the panel names the question on screen: a multiple-choice question's own text", () => {
+  const item = screenItem(MCQ, 1);
+  assert.deepEqual(item, { key: "m1:1", number: 2, text: "Which forces balance?" });
+  assert.equal(screenItem(MCQ, 0).text, "What powers a star?");
+  assert.equal(pinnedQuestion({ item, ...LABELS }), "Question 2 · Which forces balance?");
+});
+
+test("on a worksheet it follows the question and the part on screen", () => {
+  // One part at a time: the part's own prompt, without the marks, and its label.
+  const b = screenItem(SHEET, 2, 1);
+  assert.deepEqual(b, { key: "w1:2:1", number: 3, part: "b", text: "Explain how it changes for a hotter star." });
+  assert.equal(pinnedQuestion({ item: b, ...LABELS }), "Question 3 (b) · Explain how it changes for a hotter star.");
+  // Moving to another part is another item (the hint ladder starts again).
+  assert.notEqual(screenItem(SHEET, 2, 0).key, b.key);
+  // Every part on screen: the stem; a question with one part: that part.
+  assert.equal(screenItem(SHEET, 2).text, "A star has a surface temperature of 5800 K.");
+  assert.deepEqual(screenItem(SHEET, 0, 0), { key: "w1:0", number: 1, text: "State what luminosity means." });
+  // A position the worksheet does not have never throws.
+  assert.deepEqual(screenItem(SHEET, 9), { key: "w1:9", number: 10 });
+  assert.equal(screenItem(SHEET, 2, 7).text, "A star has a surface temperature of 5800 K.");
+});
+
+test("a Hint's question line never outlives its question", () => {
+  // Prod: a Hint on question 1, then on to question 3 with the panel still open.
+  const ask = { pinned: "Question 1 · State what luminosity means.", itemKey: "m1:0" };
+  const q3 = screenItem(SHEET, 2, 0);
+  assert.equal(pinnedQuestion({ item: q3, ask, ...LABELS }), "Question 3 (a) · Find the peak wavelength.");
+  // On to an item with no text of its own (a flashcard): no stale line either.
+  const card = screenItem({ id: "f1", type: "flashcard_review", content: {} }, 2);
+  assert.equal(pinnedQuestion({ item: card, ask, ...LABELS }), undefined);
+  assert.equal(pinnedQuestion({ item: undefined, ask, ...LABELS }), undefined);
+  // Still on the question the Hint was for: its line is used when the item has no text.
+  assert.equal(pinnedQuestion({ item: { key: "m1:0", number: 1 }, ask, ...LABELS }), ask.pinned);
+  // A request that names no question is only shown when nothing else is on screen.
+  assert.equal(pinnedQuestion({ ask: { pinned: "Question 3 · Stem" }, ...LABELS }), "Question 3 · Stem");
+  assert.equal(pinnedQuestion({ item: card, ask: { pinned: "Question 3 · Stem" }, ...LABELS }), undefined);
+  assert.equal(pinnedQuestion({ item: { key: "k", text: "Stem" }, ...LABELS }), "This question · Stem");
 });

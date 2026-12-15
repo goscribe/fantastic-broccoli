@@ -132,7 +132,7 @@ function WorksheetQuestions({
   const lastPart = !onePart || partIndex === step.parts.length - 1;
   const goPart = (i: number) => setPartAt((p) => ({ ...p, [stepIndex]: i }));
 
-  useReportCurrentItem(activityId, stepIndex);
+  useReportCurrentItem(activityId, stepIndex, onePart ? partIndex : undefined);
   // The player's bottom bar moves between parts, then questions, here first.
   useItemNav(activityId, {
     canNext: () => !lastPart || stepIndex < content.steps.length - 1,

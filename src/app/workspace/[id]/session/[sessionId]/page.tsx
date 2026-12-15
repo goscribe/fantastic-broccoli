@@ -101,7 +101,8 @@ import { isNonCalculator, sessionCalculatorContext } from "@/lib/calculator/acce
 import { resolveSubjectFamily } from "@/lib/subject-family";
 import { ACTIVITY_TYPE_LABELS } from "@/components/session/activity-item";
 import { cn, formatDuration, formatRelativeDate } from "@/lib/utils";
-import { getItemNav, useCurrentItemIndex } from "@/lib/current-item";
+import { getItemNav, useCurrentItemIndex, useCurrentPartIndex } from "@/lib/current-item";
+import { screenItem } from "@/lib/copilot-chat";
 import { footerBackStep, footerNextStep, nextActivityId, sessionBonusEarned, sessionFinished, showSessionFooter } from "@/lib/session-footer";
 import { flushActivityDraft } from "@/lib/use-activity-draft";
 import { playableWhileWriting } from "@/lib/first-question";
@@ -287,7 +288,7 @@ export default function SessionDetailPage() {
   // open the panel with the text already in the input.
   const [copilotDraft, setCopilotDraft] = useState<{ text: string; id: number }>();
   // The question card's Hint / Why?: Copilot about this question, as a half-sheet on phones.
-  const [copilotAsk, setCopilotAsk] = useState<{ intent: "hint" | "why"; id: number; label: string; pinned?: string; prepare?: () => Promise<void> }>();
+  const [copilotAsk, setCopilotAsk] = useState<{ intent: "hint" | "why"; id: number; label: string; pinned?: string; itemKey?: string; prepare?: () => Promise<void> }>();
   const [footerMenu, setFooterMenu] = useState(false);
   const askSeq = useRef(0);
   const askCopilot = useCallback((text: string) => {
@@ -348,6 +349,7 @@ export default function SessionDetailPage() {
     [activities, activeActivityId],
   );
   const activeItemIndex = useCurrentItemIndex(activeActivity?.id);
+  const activePartIndex = useCurrentPartIndex(activeActivity?.id);
   // How the student did on each item this visit ("activityId:index"), so the
   // copilot picks its chips and never offers the answer before one is given.
   const [itemResults, setItemResults] = useState<Record<string, "right" | "wrong" | "answered">>({});
@@ -362,12 +364,12 @@ export default function SessionDetailPage() {
     if (!activeActivity || !GRADABLE_TYPES.has(activeActivity.type)) return undefined;
     const index = activeItemIndex ?? 0;
     const key = `${activeActivity.id}:${index}`;
-    const q = activeActivity.type === "mcq" ? (activeActivity.content as McqContent).questions[index] : undefined;
     // A question answered on an earlier visit (its saved draft) counts as answered.
     const saved = (activeActivity.draft as { answersByQ?: (number | null)[] } | null | undefined)?.answersByQ?.[index];
     const status = itemResults[key] ?? (activeActivity.status === "completed" || (saved !== null && saved !== undefined) ? "answered" : "unanswered");
-    return { key, number: index + 1, status, text: q?.question.replace(/\s+/g, " ").trim() };
-  }, [activeActivity, activeItemIndex, itemResults]);
+    // The question, and on a worksheet the part, that is on screen now.
+    return { ...screenItem(activeActivity, index, activePartIndex), status };
+  }, [activeActivity, activeItemIndex, activePartIndex, itemResults]);
   // The calculator: in the top bar for subjects that use one, off on a non-calculator paper.
   const subjectFamily = resolveSubjectFamily(workspace?.subjectFamily, workspace?.title);
   const nonCalculator = useMemo(
@@ -488,8 +490,7 @@ export default function SessionDetailPage() {
       }
       return { previous };
     },
-    onError: (_err, input, context) => {
-      settledHere.current.delete(input.activityId);
+    onError: (_err, _input, context) => {
       if (context?.previous) {
         queryClient.setQueryData(
           ["study-session", sessionId],
@@ -674,7 +675,7 @@ export default function SessionDetailPage() {
   /** Records an activity as completed (or skipped). */
   const sendDone = (activityId: string, skipped = false) => {
     settledHere.current.set(activityId, skipped ? "skipped" : "completed");
-    completeActivity.mutate({ activityId, skipped });
+    completeActivity.mutate({ activityId, skipped }, { onError: () => settledHere.current.delete(activityId) });
   };
   /** The plan as it stands now, with what this visit has just sent as done. */
   const planNow = () =>
@@ -800,6 +801,7 @@ export default function SessionDetailPage() {
       id: askSeq.current,
       label: t(intent === "hint" ? "purpose.hintFor" : "purpose.whyFor").replace("{n}", n),
       pinned: q ? `${t("purpose.pinned").replace("{n}", n)} · ${q.question.replace(/\s+/g, " ").trim()}` : undefined,
+      itemKey: `${activity.id}:${index}`,
       // "Why?" needs the server to see the answer just given (it withholds answers to unanswered questions).
       prepare: () => flushActivityDraft(activity.id),
     });
@@ -1030,7 +1032,7 @@ export default function SessionDetailPage() {
         page={`Study session player — "${session.title}"${
           activeActivity
             ? `, activity ${activities.findIndex((a) => a.id === activeActivity.id) + 1} of ${activities.length} "${activeActivity.title}" (${activeActivity.type})${
-                activeItemIndex !== undefined ? `, item ${activeItemIndex + 1}` : ""
+                activeItemIndex !== undefined ? `, item ${activeItemIndex + 1}${copilotItem?.part ? ` part (${copilotItem.part})` : ""}` : ""
               }`
             : ", plan overview"
         } — /workspace/${workspaceId}/session/${sessionId}`}

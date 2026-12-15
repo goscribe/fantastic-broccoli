@@ -63,6 +63,7 @@ import {
   hintMessage,
   localChipLabel,
   parseQuickCheck,
+  pinnedQuestion,
   safeIntent,
   type Chip,
   type ItemStatus,
@@ -164,6 +165,8 @@ export interface CopilotItem {
   /** 1-based, as the student sees it. */
   number?: number;
   status: ItemStatus;
+  /** The part's label ("b") when one part of the question is on screen. */
+  part?: string;
   /** The question text, pinned at the top of the chat. */
   text?: string;
 }
@@ -218,7 +221,7 @@ export function Copilot({
    * with no typed text; `label` is what the chat shows for it, `pinned` the
    * question it is about (shown at the top of the panel).
    */
-  ask?: { intent: "hint" | "why"; id: number; label: string; pinned?: string; prepare?: () => Promise<void> };
+  ask?: { intent: "hint" | "why"; id: number; label: string; pinned?: string; itemKey?: string; prepare?: () => Promise<void> };
   /** The item on screen and whether the student has answered it: picks the chips and guards the answer. */
   item?: CopilotItem;
   /** Phones: a half-sheet over the bottom of the screen, so the question stays in view. */
@@ -614,9 +617,8 @@ export function Copilot({
   // "…question 3" when the item has a number, "…this question" when not.
   const aboutItem = (key: string) =>
     item?.number ? t(`${key}N`).replace("{n}", String(item.number)) : t(`${key}This`);
-  const pinned =
-    ask?.pinned ??
-    (item?.text ? `${item.number ? t("copilotChat.questionN").replace("{n}", String(item.number)) : t("copilotChat.thisQuestion")} · ${item.text}` : undefined);
+  // The question on screen, never one left from an earlier Hint (lib/copilot-chat.ts).
+  const pinned = pinnedQuestion({ item, ask, questionN: t("copilotChat.questionN"), thisQuestion: t("copilotChat.thisQuestion") });
   const catLine = busy
     ? t("misc.thinking")
     : reaction?.line ??
