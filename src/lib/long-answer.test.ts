@@ -39,11 +39,17 @@ test("overlapping quotes keep the first", () => {
   assert.deepEqual(segs.map((s) => s.point), [0, null]);
 });
 
-test("points group into earned and missed; under half marks needs review", () => {
+test("points group into earned and missed", () => {
   const marking: PartMarking = { points: [pt("a", 1), pt("b", 1, "", 2), pt("c", 0)], achievedPoints: 2, totalPoints: 4, correct: false };
   const { hit, missed } = groupPoints(marking);
   assert.deepEqual(hit.map((p) => p.requirements), ["a"]);
   assert.deepEqual(missed.map((p) => p.requirements), ["b", "c"]);
-  assert.equal(needsReview(marking), false);
+});
+
+test("a long answer that lost any marks is added to mistakes; full marks is not", () => {
+  const marking: PartMarking = { points: [pt("a", 1), pt("b", 2, "", 2), pt("c", 0)], achievedPoints: 3, totalPoints: 4, correct: false };
+  assert.equal(needsReview(marking), true);
   assert.equal(needsReview({ ...marking, achievedPoints: 1 }), true);
+  assert.equal(needsReview({ ...marking, achievedPoints: 4, correct: true }), false);
+  assert.equal(needsReview({ ...marking, achievedPoints: 0, totalPoints: 0 }), false);
 });

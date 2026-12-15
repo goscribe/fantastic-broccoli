@@ -1028,14 +1028,16 @@ function handleProc(path, input) {
       return { notes: [], max: 50 };
     case "mistakes.summary":
       return {
-        counts: { NEVER_CORRECTED: 2, CORRECTED: 1, STILL_INCORRECT: 1 },
-        open: 3, total: 4, practiceMinutes: 4,
-        subjects: [{ workspaceId: "ws-1", title: "Chemistry HL", open: 3, total: 4 }],
+        counts: { NEVER_CORRECTED: 3, CORRECTED: 1, STILL_INCORRECT: 1 },
+        open: 4, total: 5, practiceMinutes: 5,
+        subjects: [{ workspaceId: "ws-1", title: "Chemistry HL", open: 4, total: 5 }],
       };
     case "mistakes.list": {
       const base = { yourAnswer: "Exothermic", rightAnswer: "Endothermic", explanation: "Bond breaking absorbs energy, so ΔH is positive.", detail: {}, wrongCount: 2, lastWrongAt: "2026-03-02T09:00:00.000Z", correctedAt: null, workspaceId: "ws-1", workspaceTitle: "Chemistry HL", session: null, courseTopic: null, note: null, hasNote: false };
       return {
         items: [
+          // A long answer that lost one mark: listed once, under one topic, with its marks and the point it missed.
+          { ...base, id: "m5", kind: "part", state: "NEVER_CORRECTED", wrongCount: 1, lastWrongAt: "2026-03-04T09:00:00.000Z", label: "Energetics", courseTopic: { courseId: "ib-chemistry", topicId: "r1-2", code: "R1.2", title: "Energy cycles in reactions" }, session: { id: "sess-1", title: "Energetics", date: "2026-03-04T09:00:00.000Z" }, prompt: "Explain, in terms of bonds broken and bonds formed, why the combustion of methane is exothermic. [4]", yourAnswer: "Bonds in methane and oxygen are broken, which takes in energy. New bonds form in carbon dioxide and water, which gives out energy. More energy is given out than taken in, so the reaction is exothermic.", rightAnswer: "Breaking the C–H bonds in methane and the O=O bonds in oxygen takes in energy. Forming the C=O bonds in carbon dioxide and the O–H bonds in water gives out energy. More energy is given out forming bonds than is taken in breaking them, so ΔH is negative and the reaction is exothermic.", explanation: "Clear on breaking, forming and the overall energy change. Missed: Names the bonds broken (C–H, O=O) and the bonds formed (C=O, O–H)", detail: { achieved: 3, total: 4 } },
           { ...base, id: "m1", kind: "mcq", state: "NEVER_CORRECTED", label: "Energetics", prompt: "Is breaking the O=O bond exothermic or endothermic?" },
           { ...base, id: "m2", kind: "part", state: "STILL_INCORRECT", label: "Hess's law and enthalpy cycles for combustion of long-chain alkanes", prompt: "Use Hess's law to calculate the standard enthalpy change of formation of ethanol from the enthalpies of combustion given in the data booklet, showing every step of the cycle.", yourAnswer: "-235 kJ mol⁻¹", rightAnswer: "-277 kJ mol⁻¹", detail: { achieved: 1, total: 3 } },
           { ...base, id: "m3", kind: "card", state: "NEVER_CORRECTED", label: "Kinetics", prompt: "Define activation energy.", yourAnswer: "The energy released", rightAnswer: "The minimum energy colliding particles need to react" },

@@ -74,8 +74,7 @@ export function groupPoints(marking: PartMarking): { hit: MarkedPoint[]; missed:
   return { hit, missed };
 }
 
-/** Under half marks is a mistake to come back to (same rule as the server). */
-export const LAQ_MISTAKE_BELOW = 0.5;
+/** Any lost mark is a mistake to come back to (same rule as the server). */
 export function needsReview(marking: PartMarking): boolean {
-  return marking.totalPoints > 0 && marking.achievedPoints / marking.totalPoints < LAQ_MISTAKE_BELOW;
+  return marking.totalPoints > 0 && marking.achievedPoints < marking.totalPoints;
 }
