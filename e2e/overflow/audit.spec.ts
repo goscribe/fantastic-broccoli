@@ -38,6 +38,13 @@ export const ROUTES: string[] = [
   "/signup",
   "/mocks",
   "/mocks?board=ib",
+  // "Ask a parent to pay": the parent's page (mock tokens pick the state) and the student's share step.
+  "/pay/demo-open",
+  "/pay/demo-pass",
+  "/pay/demo-sorted",
+  "/pay/demo-paid",
+  "/design/ask-parent?step=choose",
+  "/design/ask-parent?step=qr",
   // Session and onboarding states (static mock screens).
   "/design/question?type=mcq&state=fb",
   "/design/question?type=text&state=fb",

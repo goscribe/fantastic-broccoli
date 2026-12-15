@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { createPortal } from "react-dom";
-import { X } from "lucide-react";
+import { QrCode as QrIcon, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { PlanOption } from "@/lib/api/account";
@@ -14,6 +14,7 @@ import { planDisplayName } from "@/lib/plan-display";
 import { toastError } from "@/lib/toast";
 import { cn } from "@/lib/utils";
 import { usePassLabel } from "./pass-options";
+import { QrCode } from "./qr-code";
 import "@/lib/i18n/billing";
 
 /** Passes first (what a parent most often pays for), then monthly plans from the cheapest. */
@@ -30,7 +31,8 @@ const tileClass =
 
 /**
  * "Ask a parent to pay": pick a plan, then send a single-use link by the
- * phone's share sheet, WhatsApp, Messages, email or copy. The link opens the
+ * phone's share sheet, WhatsApp, Messages, email or copy, or show it as a QR
+ * code for a parent in the same room to scan. The link opens the
  * public /pay/<token> page, where whoever pays needs no account.
  *
  * Plans offered: the exam passes and every monthly plan the server lists
@@ -43,6 +45,7 @@ export function AskParentDialog({
   defaultFirstName,
   onClose,
   initialLink = null,
+  initialQr = false,
 }: {
   /** Payable plans (passes and monthly), in display order. */
   plans: PlanOption[];
@@ -51,6 +54,8 @@ export function AskParentDialog({
   onClose: () => void;
   /** Start on the share step (previews / screenshots). */
   initialLink?: CreatedPayLink | null;
+  /** Start with the QR code shown (previews / screenshots). */
+  initialQr?: boolean;
 }) {
   const { t, locale } = useI18n();
   const label = usePassLabel();
@@ -59,6 +64,7 @@ export function AskParentDialog({
   const [creating, setCreating] = useState(false);
   const [link, setLink] = useState<CreatedPayLink | null>(initialLink);
   const [copied, setCopied] = useState(false);
+  const [showQr, setShowQr] = useState(initialQr);
   // Only ever rendered after a tap, so reading `navigator` here is safe.
   const [canShare] = useState(() => typeof navigator !== "undefined" && typeof navigator.share === "function");
 
@@ -220,8 +226,31 @@ export function AskParentDialog({
               </Button>
             </div>
 
+            <button
+              type="button"
+              aria-expanded={showQr}
+              aria-controls="ask-parent-qr"
+              onClick={() => setShowQr((v) => !v)}
+              className="mt-3 flex min-h-11 w-full items-center justify-center gap-2 rounded-[14px] border border-border bg-white px-3 text-[14px] font-bold text-foreground hover:border-border-strong hover:bg-muted"
+            >
+              <QrIcon aria-hidden className="size-4" />
+              {showQr ? t("ask.qrHide") : t("ask.qr")}
+            </button>
+            {showQr && (
+              <div id="ask-parent-qr" className="mt-3 flex flex-col items-center rounded-[14px] border border-border bg-white p-4 text-center">
+                <QrCode value={link.url} label={t("ask.qrLabel")} size={208} className="h-auto w-full max-w-[208px]" />
+                <p className="mt-2 max-w-[260px] text-[13px] leading-snug text-muted-foreground">{t("ask.qrHint")}</p>
+              </div>
+            )}
+
             <div className="mt-5 flex flex-col-reverse gap-2 sm:flex-row sm:justify-between">
-              <Button variant="ghost" onClick={() => setLink(null)}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setShowQr(false);
+                  setLink(null);
+                }}
+              >
                 {t("ask.another")}
               </Button>
               <Button variant="secondary" onClick={onClose}>

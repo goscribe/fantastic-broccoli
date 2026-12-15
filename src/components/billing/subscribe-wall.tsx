@@ -39,7 +39,7 @@ import { cn } from "@/lib/utils";
 import { useI18n } from "@/lib/i18n";
 import { fill } from "@/lib/pass";
 import "@/lib/i18n/wall";
-import { AskParentLink, PassDisclosure } from "./pass-options";
+import { AskParentLink, AskParentPlanLink, PassDisclosure } from "./pass-options";
 import { AskParentDialog, payablePlans } from "./ask-parent-dialog";
 
 /** Routes where the wall must never render (billing surfaces, verification). */
@@ -92,6 +92,7 @@ export function SubscribeWall() {
   const [pitch, setPitch] = useState<ExamPitch | null>(null);
   const [pitchedPassId, setPitchedPassId] = useState<string | null>(null);
   const [asking, setAsking] = useState(false);
+  const [askPlanId, setAskPlanId] = useState<string | null>(null);
   const [open, setOpen] = useState<OpenWall | null>(null);
   const [switching, setSwitching] = useState<string | null>(null);
   const openRef = useRef<OpenWall | null>(null);
@@ -193,6 +194,8 @@ export function SubscribeWall() {
   const shown = pitch && pass ? [...subscriptions.slice(0, 1), pass] : subscriptions.length ? subscriptions : byPrice;
   const otherPasses = passes.filter((p) => !shown.some((s) => s.id === p.id));
   const payable = payablePlans(plans);
+  // Each card has its own "Ask a parent to pay"; the general link only covers plans without a card here (the folded passes).
+  const askElsewhere = payable.some((p) => !shown.some((s) => s.id === p.id));
   // Students are price-sensitive: lead with the cheapest subscription (the trial).
   const featured = subscriptions[0] ?? byPrice[0];
   const freeCaps = caps?.caps ?? null;
@@ -283,6 +286,14 @@ export function SubscribeWall() {
                 >
                   {switching === plan.id ? "Opening checkout…" : planCta(plan, trialDays)}
                 </Button>
+                {payable.some((p) => p.id === plan.id) && (
+                  <AskParentPlanLink
+                    onOpen={() => {
+                      setAskPlanId(plan.id);
+                      setAsking(true);
+                    }}
+                  />
+                )}
               </div>
             );
           })}
@@ -297,13 +308,20 @@ export function SubscribeWall() {
             .filter(Boolean)
             .join(" · ")}
         </p>
-        {(otherPasses.length > 0 || payable.length > 0) && (
+        {(otherPasses.length > 0 || askElsewhere) && (
           <div className="mx-auto mt-4 max-w-md space-y-1">
             <PassDisclosure passes={otherPasses} busyId={switching} onBuy={(id) => {
               const plan = plans.find((p) => p.id === id);
               if (plan) void choose(plan);
             }} />
-            {payable.length > 0 && <AskParentLink onOpen={() => setAsking(true)} />}
+            {askElsewhere && (
+              <AskParentLink
+                onOpen={() => {
+                  setAskPlanId(null);
+                  setAsking(true);
+                }}
+              />
+            )}
           </div>
         )}
         {subscriptions.some((p) => !shown.includes(p)) && (
@@ -327,7 +345,7 @@ export function SubscribeWall() {
       {asking && (
         <AskParentDialog
           plans={payable}
-          defaultPlanId={pitchedPassId ?? payable[0]?.id}
+          defaultPlanId={askPlanId ?? pitchedPassId ?? payable[0]?.id}
           defaultFirstName={user.name.split(" ")[0] ?? ""}
           onClose={() => setAsking(false)}
         />

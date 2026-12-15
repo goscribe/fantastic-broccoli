@@ -2,6 +2,9 @@ import Link from "next/link";
 
 const SCREENS: [string, string][] = [
   ["Landing", "/design/landing"],
+  ["Ask a parent to pay · choose a plan", "/design/ask-parent?step=choose"],
+  ["Ask a parent to pay · share", "/design/ask-parent?step=share"],
+  ["Ask a parent to pay · QR code", "/design/ask-parent?step=qr"],
   ["Onboarding · goal", "/design/onboarding?step=1"],
   ["Onboarding · subjects", "/design/onboarding?step=2"],
   ["Onboarding · first material", "/design/onboarding?step=3"],
