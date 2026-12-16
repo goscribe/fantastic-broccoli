@@ -9,6 +9,11 @@ export interface StudyPlan {
   windowEnd: string;
   weekdays: number[];
   timezone: string;
+  /**
+   * "Plan my weeks for me": Scribe puts study times on the week by itself. Off by default: the week holds only
+   * the times the student added. Absent on a server from before the switch, which still places them.
+   */
+  autoPlan?: boolean;
 }
 
 export interface PlannerSlot {
@@ -46,6 +51,8 @@ export interface PlannerWeek {
   source: "ai" | "fallback";
   /** A newer plan is being built in the background; reading again in a few seconds shows it. */
   refreshing?: boolean;
+  /** "Plan my weeks for me" (see StudyPlan.autoPlan). Absent on an older server, which places study times itself. */
+  autoPlan?: boolean;
   /** `canConnect`: "Connect Google Calendar" is offered (off until Google verifies the app; absent = off). */
   calendar: { connected: false; canConnect?: boolean } | { connected: true; email: string | null; error: string | null; canConnect?: boolean };
 }
@@ -81,17 +88,28 @@ export const addBlock = (input: { weekStart: string; date: string; start: number
 export const removeBlock = (input: { weekStart: string; id: string }) =>
   rpc<{ ok: boolean }>("planner.removeBlock", "mutation", input);
 
+/** Prep sessions a planner note offers for one test (`meta.offer`; "Plan my weeks for me" off). `addedAt`: added. */
+export interface PrepOfferMeta {
+  event: string;
+  date: string;
+  blocks: { weekStart: string; date: string; start: number; end: number; title: string; workspaceId?: string }[];
+  addedAt?: string;
+}
+
 export interface PlannerMessage {
   id: string;
   role: "AGENT" | "USER" | "ASSISTANT";
   content: string;
-  meta?: { name: string; label: string }[] | { added?: number } | null;
+  meta?: { name: string; label: string }[] | { added?: number; offer?: PrepOfferMeta[] } | null;
   createdAt: string;
 }
 export const fetchPlannerMessages = () =>
   rpc<{ unread: number; messages: PlannerMessage[] }>("planner.messages", "query", undefined);
 export const markPlannerRead = () => rpc<{ ok: boolean }>("planner.markRead", "mutation", undefined);
 export const runPlannerAgent = () =>
-  rpc<{ ran: boolean; added: number; note?: string }>("planner.runAgent", "mutation", undefined);
+  rpc<{ ran: boolean; added: number; offered?: number; note?: string }>("planner.runAgent", "mutation", undefined);
+/** "Add them" on a note that offered prep sessions: puts that offer on the week. Adding it twice adds nothing. */
+export const addPrep = (input: { noteId: string; index: number }) =>
+  rpc<{ added: number; ids: string[] }>("planner.addPrep", "mutation", input);
 export const plannerChat = (input: { message: string; weekStart?: string }) =>
   rpc<{ id: string; reply: string; actions: { name: string; label: string }[] }>("planner.chat", "mutation", input);

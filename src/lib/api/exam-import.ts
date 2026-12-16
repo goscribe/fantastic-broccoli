@@ -33,6 +33,11 @@ export interface ExamSuggestion {
   kind: ExamKind;
   /** unsure: might be a test. no_subject: a test with no matching subject. check_date: the date needs a look. */
   reason: "unsure" | "no_subject" | "check_date";
+  /**
+   * A clear test the calendar's background read found and did not add ("Plan my weeks for me" off): offered
+   * instead. Its `reason` is still "unsure". Absent from older servers.
+   */
+  sure?: true;
 }
 
 export interface ImportResult {

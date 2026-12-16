@@ -25,7 +25,7 @@ import {
 } from "@/lib/api/exam-import";
 import { fetchWorkspaceTree } from "@/lib/api/workspace";
 import { CalendarParseError, looksLikeIcs } from "@/lib/calendar/ics";
-import { filterEvents, importHeadline, whenLabel } from "@/lib/exam-import-view";
+import { allFound, filterEvents, importHeadline, suggestedHeading, whenLabel } from "@/lib/exam-import-view";
 import { dayLabel, fill } from "@/lib/exam-planner-view";
 import { track } from "@/lib/funnel";
 import { useI18n } from "@/lib/i18n";
@@ -338,9 +338,9 @@ export function ExamImportSheet({
               {suggested.length > 0 && (
                 <section className="mt-6">
                   <h3 className="text-ui font-bold">
-                    {source === "file" ? t("ei.check.heading") : suggested.length === 1 ? t("ei.maybe.headingOne") : fill(t("ei.maybe.heading"), { n: suggested.length })}
+                    {source === "file" ? t("ei.check.heading") : suggestedHeading(suggested, t)}
                   </h3>
-                  <p className="mt-0.5 text-small text-muted-foreground">{t(source === "file" ? "ei.check.sub" : "ei.maybe.sub")}</p>
+                  <p className="mt-0.5 text-small text-muted-foreground">{t(source === "file" ? "ei.check.sub" : allFound(suggested) ? "ei.found.sub" : "ei.maybe.sub")}</p>
                   <ul className="mt-3 border-t border-border">
                     {suggested.map((s) => (
                       <SuggestionRow key={s.eventId} s={s} subjects={subjects} busy={working === s.eventId} onAdd={addSuggestion} onDismiss={notATest} />
@@ -429,7 +429,7 @@ function SuggestionRow({
         {chosen && <SubjectChip subject={chosen} />}
         {!editableDate && <span>{whenLabel(s.date, s.time, locale, t)}</span>}
         {editableDate && s.time && <span>{whenLabel(null, s.time, locale, t)}</span>}
-        <span>{t(`ei.reason.${s.reason}`)}</span>
+        <span>{t(s.sure ? "ei.exam.from.google" : `ei.reason.${s.reason}`)}</span>
       </div>
       <div className="mt-2.5 flex flex-wrap items-center gap-2">
         <SubjectSelect subjects={subjects} value={workspaceId} onChange={setWorkspaceId} label={t("ei.subject.label")} placeholder={t("ei.subject.choose")} />

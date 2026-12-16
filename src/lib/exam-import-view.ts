@@ -27,12 +27,24 @@ export function importHeadline(result: Pick<ImportResult, "source" | "added" | "
   return { title: t(`ei.none.${from}`), body: t(`ei.none.${from}Body`) };
 }
 
+/** Every suggestion is a clear test offered instead of added (the calendar read in the background, "Plan my weeks for me" off). */
+export function allFound(suggested: ImportResult["suggested"]): boolean {
+  return suggested.length > 0 && suggested.every((s) => s.sure === true);
+}
+
+/** "2 events might be tests", or "2 tests found in your calendar" when they are clear tests that were only offered. */
+export function suggestedHeading(suggested: ImportResult["suggested"], t: Translate): string {
+  const m = suggested.length;
+  if (allFound(suggested)) return m === 1 ? t("ei.found.headingOne") : fill(t("ei.found.heading"), { n: m });
+  return m === 1 ? t("ei.maybe.headingOne") : fill(t("ei.maybe.heading"), { n: m });
+}
+
 /** The planner's one-line note after a calendar read; null when there is nothing to say. */
 export function syncNote(result: Pick<ImportResult, "added" | "suggested" | "moved">, locale: string, t: Translate): { text: string; action: "review" | "check" | null } | null {
   const n = result.added.length;
   if (n > 0) return { text: n === 1 ? t("ei.added.googleOne") : fill(t("ei.added.google"), { n }), action: "review" };
   const m = result.suggested.length;
-  if (m > 0) return { text: m === 1 ? t("ei.maybe.headingOne") : fill(t("ei.maybe.heading"), { n: m }), action: "check" };
+  if (m > 0) return { text: suggestedHeading(result.suggested, t), action: "check" };
   const moved = result.moved[0];
   if (moved) return { text: fill(t("ei.moved"), { title: moved.title, day: dayLabel(moved.to, locale, { weekday: "short", day: "numeric", month: "short" }) }), action: null };
   return null;

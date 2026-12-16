@@ -4,8 +4,10 @@ import { useState } from "react";
 import { createPortal } from "react-dom";
 import Image from "next/image";
 import { ArrowLeft, ArrowRight, Loader2 } from "lucide-react";
-import { setAvailability, type AvailabilitySlot, type StudyPlan } from "@/lib/api/planner";
+import { setAvailability, updateStudyPlan, type AvailabilitySlot, type StudyPlan } from "@/lib/api/planner";
 import { Input } from "@/components/ui/input";
+import { PlanSwitch } from "@/components/planner/plan-switch";
+import { hasPlanSwitch } from "@/lib/week-plan";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/toast";
 
@@ -16,7 +18,7 @@ const ORDER = [1, 2, 3, 4, 5, 6, 0];
 const STEPS = ["free", "done"] as const;
 type Step = (typeof STEPS)[number];
 
-/** The week setup: when you are free, then a summary; saved at the end. Opens in Planner › Timetable after the calendar connects (and with ?setup=1), and from home's week banner (/?setup=1). */
+/** The week setup: when you are free, then a summary with "Plan my weeks for me" (off unless they turn it on); saved at the end. Opens in Planner › Timetable after the calendar connects (and with ?setup=1), and from home's week banner (/?setup=1). */
 export function PlanSetupWizard({ plan, start = "free", onClose, onSaved }: { plan: StudyPlan; start?: Step; onClose: () => void; onSaved: () => void }) {
   const [step, setStep] = useState<Step>(start);
   const initial = (plan.availability ?? null) as AvailabilitySlot[] | null;
@@ -28,6 +30,9 @@ export function PlanSetupWizard({ plan, start = "free", onClose, onSaved }: { pl
     }
     return out;
   });
+  // A server from before the switch has none to save (and still plans the week itself).
+  const switchable = hasPlanSwitch(plan);
+  const [autoPlan, setAutoPlan] = useState(plan.autoPlan === true);
   const [saving, setSaving] = useState(false);
   const idx = STEPS.indexOf(step);
 
@@ -35,6 +40,7 @@ export function PlanSetupWizard({ plan, start = "free", onClose, onSaved }: { pl
     setSaving(true);
     try {
       await setAvailability(ORDER.filter((wd) => rows[wd].on).map((wd) => ({ weekday: wd, start: rows[wd].start, end: rows[wd].end })));
+      if (switchable && autoPlan !== plan.autoPlan) await updateStudyPlan({ autoPlan });
       onSaved();
     } catch (e) {
       toastError(e, "Couldn't save your plan");
@@ -59,7 +65,9 @@ export function PlanSetupWizard({ plan, start = "free", onClose, onSaved }: { pl
           <>
             <Image src="/design/cat3-think.webp" alt="" width={383} height={400} unoptimized className="cat-bob mx-auto h-16 w-auto" />
             <h2 className="mt-2 text-center text-[20px] font-bold">When are you free to study?</h2>
-            <p className="mt-1 text-center text-[13px] text-muted-foreground">Sessions only land inside these times, around what&apos;s on your calendar.</p>
+            <p className="mt-1 text-center text-[13px] text-muted-foreground">
+              {switchable ? "Scribe only suggests study times inside these hours, around what's on your calendar." : "Sessions only land inside these times, around what's on your calendar."}
+            </p>
             <div className="mt-4 space-y-2">
               {ORDER.map((wd, i) => {
                 const r = rows[wd];
@@ -83,6 +91,7 @@ export function PlanSetupWizard({ plan, start = "free", onClose, onSaved }: { pl
           <>
             <Image src="/design/cat3-cheer.webp" alt="" width={363} height={400} unoptimized className="cat-wiggle mx-auto h-16 w-auto" />
             <h2 className="mt-2 text-center text-[20px] font-bold">Here&apos;s your plan</h2>
+            {switchable && <PlanSwitch on={autoPlan} onChange={setAutoPlan} className="mt-4" />}
             <ul className="mt-4 space-y-2 text-[13.5px]">
               <li className="flex justify-between rounded-xl bg-muted px-3 py-2"><span className="text-muted-foreground">Free to study</span><button type="button" onClick={() => setStep("free")} className="font-semibold text-accent">{ORDER.filter((wd) => rows[wd].on).length} days · {rows[ORDER.find((wd) => rows[wd].on) ?? 1].start}–{rows[ORDER.find((wd) => rows[wd].on) ?? 1].end}</button></li>
             </ul>

@@ -2,11 +2,12 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { Loader2, SendHorizonal, Sparkles } from "lucide-react";
+import { Check, Loader2, Plus, SendHorizonal, Sparkles } from "lucide-react";
 import Image from "next/image";
 import { cn } from "@/lib/utils";
 import { toastError } from "@/lib/toast";
-import { fetchPlannerMessages, markPlannerRead, plannerChat, runPlannerAgent, type PlannerMessage } from "@/lib/api/planner";
+import { addPrep, fetchPlannerMessages, markPlannerRead, plannerChat, runPlannerAgent, type PlannerMessage } from "@/lib/api/planner";
+import { prepOffers } from "@/lib/week-plan";
 
 const STARTERS = ["Move Thursday to the weekend", "I have a mock exam on the 20th", "Less on weekdays, more on Saturday"];
 
@@ -17,13 +18,18 @@ function when(iso: string) {
     : d.toLocaleDateString(undefined, { weekday: "short", day: "numeric", month: "short" });
 }
 
-export function PlannerChat({ weekStart, className }: { weekStart?: string; className?: string }) {
+/**
+ * The planner's notes and chat. With "Plan my weeks for me" off (`autoPlan` false) a note offers prep sessions
+ * before a test (`meta.offer`) and "Add them" puts them on the week; on, the note says they were added.
+ */
+export function PlannerChat({ weekStart, autoPlan, className }: { weekStart?: string; autoPlan?: boolean; className?: string }) {
   const qc = useQueryClient();
   const { data, isLoading } = useQuery({ queryKey: ["planner-messages"], queryFn: fetchPlannerMessages });
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
   const [checking, setChecking] = useState(false);
   const [pending, setPending] = useState<string | null>(null);
+  const [adding, setAdding] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
   const count = data?.messages.length ?? 0;
 
@@ -65,6 +71,18 @@ export function PlannerChat({ weekStart, className }: { weekStart?: string; clas
     }
   };
 
+  const addOffer = async (noteId: string, index: number) => {
+    setAdding(`${noteId}:${index}`);
+    try {
+      await addPrep({ noteId, index });
+      await refreshAll();
+    } catch (e) {
+      toastError(e, "Couldn't add them");
+    } finally {
+      setAdding(null);
+    }
+  };
+
   const messages: PlannerMessage[] = data?.messages ?? [];
 
   return (
@@ -87,7 +105,9 @@ export function PlannerChat({ weekStart, className }: { weekStart?: string; clas
           <div className="flex flex-col gap-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-muted" />)}</div>
         ) : messages.length === 0 && !pending ? (
           <div className="flex flex-1 flex-col items-center justify-center gap-3 py-4 text-center">
-            <p className="max-w-[260px] text-[13px] text-muted-foreground">Nothing yet. When a test or deadline shows up on your calendar I&apos;ll add prep sessions before it and tell you here. Or just tell me what to change.</p>
+            <p className="max-w-[260px] text-[13px] text-muted-foreground">{autoPlan === false
+                ? "Nothing yet. When a test or deadline shows up on your calendar I'll offer prep sessions before it here. Or just tell me what to change."
+                : "Nothing yet. When a test or deadline shows up on your calendar I'll add prep sessions before it and tell you here. Or just tell me what to change."}</p>
             <div className="flex flex-wrap justify-center gap-1.5">
               {STARTERS.map((s) => (
                 <button key={s} type="button" onClick={() => void send(s)} className="rounded-full border border-border px-3 py-1 text-[12px] font-medium hover:border-accent hover:bg-accent-soft hover:text-accent">{s}</button>
@@ -101,6 +121,19 @@ export function PlannerChat({ weekStart, className }: { weekStart?: string; clas
                 {m.role === "AGENT" && <div className="mb-0.5 text-[12px] font-bold text-muted-foreground">Note from your planner</div>}
                 {m.content}
               </div>
+              {m.role === "AGENT" && prepOffers(m.meta).map((o) => {
+                const busy = adding === `${m.id}:${o.index}`;
+                const label = prepOffers(m.meta).length > 1 ? `${o.event}: ` : "";
+                return o.added ? (
+                  <span key={o.index} className="inline-flex items-center gap-1 rounded-full bg-accent-soft px-2.5 py-1 text-[12px] font-semibold text-accent">
+                    <Check className="size-3.5" /> {label}{o.sessions === 1 ? "Added to your week" : `${o.sessions} added to your week`}
+                  </span>
+                ) : (
+                  <button key={o.index} type="button" disabled={!!adding} onClick={() => void addOffer(m.id, o.index)} className="inline-flex h-8 items-center gap-1.5 rounded-lg bg-accent px-3 text-[12.5px] font-semibold text-white hover:brightness-95 disabled:opacity-60">
+                    {busy ? <Loader2 className="size-3.5 animate-spin" /> : <Plus className="size-3.5" />} {label}{o.sessions === 1 ? "Add it" : "Add them"}
+                  </button>
+                );
+              })}
               {Array.isArray(m.meta) && m.meta.length > 0 && (
                 <div className="flex flex-wrap gap-1">{m.meta.map((a, i) => <span key={i} className="rounded-full bg-accent-soft px-2 py-0.5 text-[11px] font-semibold text-accent">{a.label}</span>)}</div>
               )}

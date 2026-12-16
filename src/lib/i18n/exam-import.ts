@@ -47,6 +47,9 @@ registerTranslations(
   "ei.reason.no_subject": "Which subject is this?",
   "ei.reason.check_date": "Check the date",
   "ei.reason.unsure": "Might be a test",
+  "ei.found.heading": "{n} tests found in your calendar",
+  "ei.found.headingOne": "1 test found in your calendar",
+  "ei.found.sub": "Nothing was added. Add the ones you're sitting.",
   "ei.subject.choose": "Choose subject",
   "ei.subject.label": "Subject",
   "ei.date.label": "Date",
@@ -88,5 +91,37 @@ registerTranslations(
   "ei.err.add": "Couldn't add that exam.",
   "ei.err.remove": "Couldn't remove that exam.",
   },
-  {},
+  // Only the newer strings are translated so far (the rest are in i18n-coverage-baseline.json).
+  {
+    es: {
+      "ei.found.heading": "{n} exámenes encontrados en tu calendario",
+      "ei.found.headingOne": "1 examen encontrado en tu calendario",
+      "ei.found.sub": "No se ha añadido nada. Añade los que vas a hacer.",
+    },
+    fr: {
+      "ei.found.heading": "{n} contrôles trouvés dans ton agenda",
+      "ei.found.headingOne": "1 contrôle trouvé dans ton agenda",
+      "ei.found.sub": "Rien n'a été ajouté. Ajoute ceux que tu passes.",
+    },
+    de: {
+      "ei.found.heading": "{n} Prüfungen in deinem Kalender gefunden",
+      "ei.found.headingOne": "1 Prüfung in deinem Kalender gefunden",
+      "ei.found.sub": "Es wurde nichts hinzugefügt. Füge die hinzu, die du schreibst.",
+    },
+    zh: {
+      "ei.found.heading": "在你的日历中找到 {n} 场考试",
+      "ei.found.headingOne": "在你的日历中找到 1 场考试",
+      "ei.found.sub": "还没有添加任何内容。添加你要参加的考试。",
+    },
+    hi: {
+      "ei.found.heading": "आपके कैलेंडर में {n} टेस्ट मिले",
+      "ei.found.headingOne": "आपके कैलेंडर में 1 टेस्ट मिला",
+      "ei.found.sub": "कुछ नहीं जोड़ा गया। जो टेस्ट आप दे रहे हैं, उन्हें जोड़ें।",
+    },
+    tl: {
+      "ei.found.heading": "{n} test ang nakita sa calendar mo",
+      "ei.found.headingOne": "1 test ang nakita sa calendar mo",
+      "ei.found.sub": "Walang idinagdag. Idagdag ang mga kukunin mo.",
+    },
+  },
 );

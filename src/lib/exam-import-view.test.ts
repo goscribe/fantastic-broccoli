@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { filterEvents, importHeadline, syncNote, timeLabel, whenLabel } from "./exam-import-view";
+import { allFound, filterEvents, importHeadline, suggestedHeading, syncNote, timeLabel, whenLabel } from "./exam-import-view";
 
 const t = (k: string) =>
   ({
@@ -20,6 +20,8 @@ const t = (k: string) =>
     "ei.maybe.heading": "{n} events might be tests",
     "ei.maybe.headingOne": "1 event might be a test",
     "ei.moved": "{title} moved to {day} in your calendar",
+    "ei.found.heading": "{n} tests found in your calendar",
+    "ei.found.headingOne": "1 test found in your calendar",
   })[k] ?? k;
 
 const exam = (title: string) => ({ id: title, title, date: "2027-05-04", time: null, workspaceId: "w", subject: "Biology", kind: "exam" as const });
@@ -57,4 +59,15 @@ test("searching events matches every typed word", () => {
   assert.deepEqual(filterEvents(events, "bio paper").map((e) => e.title), ["IB Biology HL Paper 1"]);
   assert.deepEqual(filterEvents(events, "  ").length, 3);
   assert.deepEqual(filterEvents(events, "chess"), []);
+});
+
+test("clear tests offered instead of added (Plan my weeks for me off) say they were found, not that they might be tests", () => {
+  const found = (title: string) => ({ ...maybe(title), sure: true as const });
+  assert.equal(allFound([found("a"), found("b")]), true);
+  assert.equal(allFound([found("a"), maybe("b")]), false);
+  assert.equal(allFound([]), false);
+  assert.equal(suggestedHeading([found("a"), found("b")], t), "2 tests found in your calendar");
+  assert.equal(suggestedHeading([found("a")], t), "1 test found in your calendar");
+  assert.equal(suggestedHeading([found("a"), maybe("b")], t), "2 events might be tests");
+  assert.deepEqual(syncNote({ added: [], suggested: [found("a")], moved: [] }, "en-GB", t), { text: "1 test found in your calendar", action: "check" });
 });
