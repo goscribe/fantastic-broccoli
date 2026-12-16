@@ -6,10 +6,10 @@ import { useEffect, useState } from "react";
 import { useIsMobile } from "@/lib/use-mobile";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { ChevronLeft, ChevronRight, Sparkles } from "lucide-react";
+import { ChevronLeft, ChevronRight, Loader2, Plus, Sparkles, X } from "lucide-react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { disconnectCalendar, fetchPlannerWeek,
-  replanWeek, updateStudyPlan, type StudyPlan } from "@/lib/api/planner";
+  removeBlock, replanWeek, updateStudyPlan, type StudyPlan } from "@/lib/api/planner";
 import { apiUrl } from "@/lib/api/config";
 import { toast } from "sonner";
 import { Skeleton } from "@/components/ui/skeleton";
@@ -20,6 +20,9 @@ import { PlannerChat } from "@/components/planner/planner-chat";
 import { canConnectCalendar, refreshPollInterval } from "@/lib/deferred-load";
 import { PlanSetupWizard } from "@/components/learn/plan-setup-wizard";
 import { inputClass } from "@/components/ui/input";
+import { AddStudyTime } from "@/components/planner/add-study-time";
+import { PlanSwitch } from "@/components/planner/plan-switch";
+import { hasPlanSwitch, studyDays } from "@/lib/week-plan";
 
 const DAY = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"];
 const hhmm = (m: number) => `${String(Math.floor(m / 60)).padStart(2, "0")}:${String(m % 60).padStart(2, "0")}`;
@@ -35,13 +38,19 @@ const toMin = (s: string) => {
 };
 const PX = 76;
 
-/** The hour-by-hour week (Google Calendar busy times, AI-placed session blocks, study window); the exam planner's "Timetable" tab. */
+/**
+ * The hour-by-hour week (Google Calendar busy times, study blocks, study window); the exam planner's "Timetable" tab.
+ * With "Plan my weeks for me" off (the default) the blocks are only the ones the student added, and the switch is in
+ * the Plan card; on, Scribe places them and Replan rebuilds the week.
+ */
 export function WeekTimetable() {
   const router = useRouter();
   const qc = useQueryClient();
   const [weekStart, setWeekStart] = useState<string | undefined>();
   const [editing, setEditing] = useState(false);
   const [replanning, setReplanning] = useState(false);
+  const [adding, setAdding] = useState(false);
+  const [switching, setSwitching] = useState(false);
   const { data, isLoading } = useQuery({
     queryKey: ["planner", weekStart],
     queryFn: () => fetchPlannerWeek(weekStart),
@@ -71,6 +80,31 @@ export function WeekTimetable() {
   const y = (m: number) => ((m - gridStart) / 60) * PX;
   const days = data?.days ?? Array.from({ length: 7 }, (_, i) => ({ date: addDays(today, i), slots: [], busy: [] }));
   const shownIdx = mDay ?? Math.max(0, days.findIndex((d) => d.date === today));
+  // Off ("Plan my weeks for me"): only what the student adds is here. An older server sends no switch and plans the week.
+  const ownWeek = data?.autoPlan === false;
+  const emptyOwnWeek = ownWeek && !!data && data.days.every((d) => d.slots.length === 0);
+  const openDays = data ? studyDays(data.days.map((d) => d.date), today) : [];
+
+  const setAutoPlan = async (on: boolean) => {
+    setSwitching(true);
+    try {
+      await updateStudyPlan({ autoPlan: on });
+      await qc.invalidateQueries({ queryKey: ["planner"] });
+    } catch (err) {
+      toastError(err, "Couldn't change that");
+    } finally {
+      setSwitching(false);
+    }
+  };
+  const remove = async (id: string) => {
+    if (!data) return;
+    try {
+      await removeBlock({ weekStart: data.weekStart, id });
+      await qc.invalidateQueries({ queryKey: ["planner"] });
+    } catch (err) {
+      toastError(err, "Couldn't remove that");
+    }
+  };
 
   return (
     <div className="flex w-full flex-col gap-6 lg:flex-row">
@@ -83,6 +117,13 @@ export function WeekTimetable() {
             </h1>
           </div>
           <div className="flex items-center gap-2">
+          {ownWeek ? (
+            !emptyOwnWeek && openDays.length > 0 && (
+              <button type="button" onClick={() => setAdding(true)} className={buttonClass({ size: "sm", className: "gap-1.5" })}>
+                <Plus className="size-4" /> Add study time
+              </button>
+            )
+          ) : (
           <button
             type="button"
             disabled={replanning || !data}
@@ -97,6 +138,12 @@ export function WeekTimetable() {
           >
             <Sparkles className={cn("size-4", replanning && "animate-pulse")} /> {replanning ? "Planning…" : "Replan"}
           </button>
+          )}
+          {data?.autoPlan === true && openDays.length > 0 && (
+            <button type="button" aria-label="Add study time" title="Add study time" onClick={() => setAdding(true)} className="grid size-9 place-items-center rounded-xl border border-border hover:bg-muted">
+              <Plus className="size-4" />
+            </button>
+          )}
           <div className="flex items-center gap-1 rounded-xl border border-border p-1">
             <button type="button" aria-label="Previous week" onClick={() => setWeekStart(addDays(data?.weekStart ?? today, -7))} className="grid size-8 place-items-center rounded-lg hover:bg-muted"><ChevronLeft className="size-4" /></button>
             <button type="button" onClick={() => setWeekStart(undefined)} className="h-8 rounded-lg px-3 text-[13px] font-semibold hover:bg-muted">This week</button>
@@ -104,6 +151,22 @@ export function WeekTimetable() {
           </div>
           </div>
         </div>
+
+        {emptyOwnWeek && (
+          <div className="flex flex-col gap-3 rounded-2xl border border-dashed border-border px-4 py-3.5 sm:flex-row sm:items-center">
+            <p className="min-w-0 flex-1 text-[13.5px] text-muted-foreground">Only the study times you add go here. Add one, or let Scribe plan your weeks.</p>
+            <div className="flex flex-wrap gap-2">
+              {openDays.length > 0 && (
+                <button type="button" onClick={() => setAdding(true)} className={buttonClass({ size: "sm", className: "gap-1.5" })}>
+                  <Plus className="size-4" /> Add study time
+                </button>
+              )}
+              <button type="button" disabled={switching} onClick={() => void setAutoPlan(true)} className={buttonClass({ variant: "secondary", size: "sm", className: "gap-1.5" })}>
+                {switching && <Loader2 className="size-3.5 animate-spin" />} Let Scribe plan it
+              </button>
+            </div>
+          </div>
+        )}
 
         <div className="overflow-hidden rounded-2xl border border-border">
           <div className="grid border-b border-border" style={{ gridTemplateColumns: mobile ? "44px repeat(7, 1fr)" : "56px repeat(7, 1fr)" }}>
@@ -135,26 +198,34 @@ export function WeekTimetable() {
                   <div key={j} className="absolute inset-x-1.5 overflow-hidden rounded-lg bg-muted px-2 py-1 text-[11.5px] text-faint" style={{ top: y(b.start) + 1, height: Math.max(22, y(b.end) - y(b.start) - 2) }}>{b.title}</div>
                 ))}
                 {d.slots.map((s) => (
-                  <button
-                    key={s.id}
-                    type="button"
-                    onClick={() => router.push(s.kind === "review" ? "/flashcards/review" : `/workspace/${s.workspaceId}/session/${s.sessionId}`)}
-                    className="absolute inset-x-1.5 overflow-hidden rounded-lg border-l-[3px] border-accent bg-accent-soft px-2 py-1 text-left text-[11.5px] font-semibold leading-tight text-accent-dim hover:brightness-95"
-                    style={{ top: y(s.start) + 1, height: Math.max(40, y(s.end) - y(s.start) - 2) }}
-                    title={s.why ? `${s.title} — ${s.why}` : s.title}
-                  >
-                    <span className="line-clamp-2">{s.title}</span>
-                    <span className="block truncate font-medium opacity-70">{hhmm(s.start)}–{hhmm(s.end)}{s.why ? ` · ${s.why}` : ""}</span>
-                  </button>
+                  <div key={s.id} className="group absolute inset-x-1.5" style={{ top: y(s.start) + 1, height: Math.max(40, y(s.end) - y(s.start) - 2) }}>
+                    <button
+                      type="button"
+                      // A study time with no session yet opens its subject, or nothing.
+                      onClick={() => {
+                        if (s.kind === "review") router.push("/flashcards/review");
+                        else if (s.sessionId && s.workspaceId) router.push(`/workspace/${s.workspaceId}/session/${s.sessionId}`);
+                        else if (s.workspaceId) router.push(`/workspace/${s.workspaceId}`);
+                      }}
+                      className="size-full overflow-hidden rounded-lg border-l-[3px] border-accent bg-accent-soft px-2 py-1 text-left text-[11.5px] font-semibold leading-tight text-accent-dim hover:brightness-95"
+                      title={s.why ? `${s.title} — ${s.why}` : s.title}
+                    >
+                      <span className="line-clamp-2 pr-4">{s.title}</span>
+                      <span className="block truncate font-medium opacity-70">{hhmm(s.start)}–{hhmm(s.end)}{s.why ? ` · ${s.why}` : ""}</span>
+                    </button>
+                    <button type="button" aria-label={`Remove ${s.title}`} title="Remove" onClick={() => void remove(s.id)} className="absolute right-0.5 top-0.5 rounded p-0.5 text-accent-dim hover:bg-white/60 sm:hidden sm:group-hover:block sm:group-focus-within:block">
+                      <X className="size-3" />
+                    </button>
+                  </div>
                 ))}
               </div>
             ))}
           </div>
         </div>
         <div className="flex flex-wrap items-center gap-4 text-[12.5px] text-faint">
-          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] bg-accent" /> Scribe sessions</span>
+          <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] bg-accent" /> {ownWeek ? "Your study times" : "Scribe sessions"}</span>
           <span className="inline-flex items-center gap-1.5"><span className="size-2.5 rounded-[3px] bg-muted" /> Busy, from your calendar</span>
-          <span>{data?.summary || "Blocks are planned around your calendar and what's left in each session."}</span>
+          <span>{data?.summary || (ownWeek ? "Scribe only adds a study time when you ask." : "Blocks are planned around your calendar and what's left in each session.")}</span>
         </div>
       </div>
 
@@ -202,10 +273,11 @@ export function WeekTimetable() {
           </p>
         )}
 
-        <PlannerChat weekStart={data?.weekStart} />
+        <PlannerChat weekStart={data?.weekStart} autoPlan={data?.autoPlan} />
 
         <div className="rounded-2xl border border-border p-[18px]">
           <div className="text-[16px] font-semibold">Plan</div>
+          {hasPlanSwitch(plan) && <PlanSwitch on={plan?.autoPlan === true} disabled={switching} onChange={(on) => void setAutoPlan(on)} className="mt-3" />}
           {!plan ? (
             <div className="mt-3 flex flex-col gap-2">{[0, 1, 2, 3].map((i) => <Skeleton key={i} className="h-4" />)}</div>
           ) : (
@@ -249,6 +321,10 @@ export function WeekTimetable() {
             void qc.invalidateQueries({ queryKey: ["planner"] });
           }}
         />
+      )}
+
+      {adding && plan && (
+        <AddStudyTime days={openDays} windowStart={plan.windowStart} onClose={() => setAdding(false)} />
       )}
 
       {editing && plan && (

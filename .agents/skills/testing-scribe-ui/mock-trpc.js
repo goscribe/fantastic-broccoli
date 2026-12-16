@@ -314,6 +314,29 @@ function courseOutline(id) {
 }
 const ymd = (d) => d.toISOString().slice(0, 10);
 const shift = (day, n) => { const d = new Date(`${day}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return ymd(d); };
+/**
+ * WEEK: "legacy-empty" is an older server's empty week (no `autoPlan`). "own" is "Plan my weeks for me" off with
+ * nothing on the week; "placed" is off with study times the student added. In both, addBlock, removeBlock, addPrep
+ * and updatePlan({ autoPlan }) change the week in memory (on: the usual planned week), and the planner's notes
+ * offer prep sessions. Unset: every planner fixture is as before.
+ */
+const WEEK_MODE = process.env.WEEK || "";
+const mockWeek = { autoPlan: false, blocks: [], seeded: false, offerAddedAt: null };
+function mockOfferNote() {
+  const today = ymd(new Date());
+  const nice = (d) => new Date(`${d}T00:00:00Z`).toLocaleDateString("en-GB", { weekday: "short", day: "numeric", month: "short", timeZone: "UTC" });
+  const monday = (d) => { const x = new Date(`${d}T00:00:00Z`); x.setUTCDate(x.getUTCDate() - ((x.getUTCDay() + 6) % 7)); return ymd(x); };
+  const test = shift(today, 2);
+  const blocks = [[today, 1020], [shift(today, 1), 960]].map(([date, start]) => ({ weekStart: monday(date), date, start, end: start + 45, title: "Prep: Biology test" }));
+  const content = `Saw "Biology test" on ${nice(test)}. Want 2 prep sessions before it (${nice(blocks[0].date)} 17:00, ${nice(blocks[1].date)} 16:00)?`;
+  return {
+    id: "note-offer",
+    role: "AGENT",
+    content,
+    meta: { added: 0, source: "calendar", offer: [{ event: "Biology test", date: test, blocks, ...(mockWeek.offerAddedAt ? { addedAt: mockWeek.offerAddedAt } : {}) }] },
+    createdAt: new Date().toISOString(),
+  };
+}
 /** A stand-in for the server's exam planner (services/campaign/plan-preview.ts): the same shape, simpler rules. */
 function planPreviewFixture(input) {
   const today = process.env.MOCK_TODAY || ymd(new Date());
@@ -850,7 +873,29 @@ function handleProc(path, input) {
       return { ok: true };
     case "planner.getPlan":
     case "planner.updatePlan":
-      return { dailyGoalMin: 25, examTitle: "Bio Paper 1", examDate: new Date(Date.now() + 23 * 86400000), windowStart: "15:00", windowEnd: "19:00", weekdays: [1, 2, 3, 4, 5, 6, 0], timezone: "UTC" };
+      if (WEEK_MODE && path === "planner.updatePlan" && typeof input?.autoPlan === "boolean") mockWeek.autoPlan = input.autoPlan;
+      return { dailyGoalMin: 25, examTitle: "Bio Paper 1", examDate: new Date(Date.now() + 23 * 86400000), windowStart: "15:00", windowEnd: "19:00", weekdays: [1, 2, 3, 4, 5, 6, 0], timezone: "UTC", ...(WEEK_MODE && WEEK_MODE !== "legacy-empty" ? { autoPlan: mockWeek.autoPlan } : {}) };
+    case "planner.addBlock": {
+      const id = `manual-${Date.now().toString(36)}`;
+      const ws = workspaces.find((w) => w.id === input?.workspaceId);
+      mockWeek.blocks.push({ id, date: input.date, start: input.start, end: input.end, workspaceId: input.workspaceId, title: input.title || ws?.title || "Study" });
+      return { id };
+    }
+    case "planner.removeBlock":
+      mockWeek.blocks = mockWeek.blocks.filter((b) => b.id !== input?.id);
+      return { ok: true };
+    case "planner.messages":
+      return WEEK_MODE && WEEK_MODE !== "legacy-empty" ? { unread: 0, messages: [mockOfferNote()] } : null;
+    case "planner.markRead":
+      return { ok: true };
+    case "planner.addPrep": {
+      if (mockWeek.offerAddedAt) return { added: 0, ids: [] };
+      const offer = mockOfferNote().meta.offer[0];
+      mockWeek.offerAddedAt = new Date().toISOString();
+      const ids = offer.blocks.map((b, i) => `manual-prep-${i}`);
+      offer.blocks.forEach((b, i) => mockWeek.blocks.push({ id: ids[i], date: b.date, start: b.start, end: b.end, title: b.title }));
+      return { added: ids.length, ids };
+    }
     case "flashcards.generateFromPrompt":
       return { artifact: { id: "bank-deck-1", title: input?.title ?? "Flashcards", generating: true } };
     case "flashcards.isGenerating":
@@ -862,7 +907,21 @@ function handleProc(path, input) {
       const ymd = (d) => d.toISOString().slice(0, 10);
       const today = ymd(new Date());
       const busyFor = (i) => (i === 2 ? [{ title: "Football training", start: 960, end: 1050 }] : i === 4 ? [{ title: "Dentist", start: 1020, end: 1080 }] : []);
+      // WEEK (see mockWeek): the student's own week while "Plan my weeks for me" is off, or an older server's empty week.
+      const ownWeek = WEEK_MODE && WEEK_MODE !== "legacy-empty" && !mockWeek.autoPlan;
+      if (WEEK_MODE === "placed" && !mockWeek.seeded) {
+        mockWeek.seeded = true;
+        const on = (i) => { const d = new Date(monday); d.setUTCDate(monday.getUTCDate() + i); return ymd(d); };
+        mockWeek.blocks.push(
+          { id: "manual-a", date: on(0), start: 990, end: 1035, workspaceId: "ws-1", title: "Chemistry HL" },
+          { id: "manual-b", date: on(2), start: 1080, end: 1110, workspaceId: "ws-2", title: "History Paper 2" },
+          { id: "manual-c", date: on(3), start: 930, end: 990, workspaceId: "ws-1", title: "Chemistry HL" },
+          { id: "manual-d", date: on(5), start: 600, end: 630, title: "Study" },
+        );
+      }
       const blocksFor = (date, i) => {
+        if (ownWeek) return mockWeek.blocks.filter((b) => b.date === date).map((b) => ({ kind: "session", ...b }));
+        if (WEEK_MODE === "legacy-empty") return [];
         if (date < today || i === 6) return [];
         const list = [
           [{ kind: "review", title: "Flashcards · 12 due", start: 900, end: 915 }, { kind: "session", title: "Energetics — bond enthalpies", start: 925, end: 970, sessionId: "ses-1", workspaceId: "ws-1", why: "most left to cover" }],
@@ -876,7 +935,10 @@ function handleProc(path, input) {
       };
       const days = Array.from({ length: 7 }, (_, i) => { const d = new Date(monday); d.setUTCDate(monday.getUTCDate() + i); return ymd(d); })
         .map((date, i) => ({ date, busy: busyFor(i), slots: blocksFor(date, i) }));
-      return { plan: { dailyGoalMin: 45, examTitle: "Bio Paper 1", examDate: new Date(Date.now() + 23 * 86400000), windowStart: "15:00", windowEnd: "19:00", weekdays: [1, 2, 3, 4, 5, 6, 0], timezone: "UTC" }, weekStart: ymd(monday), days, plannedMinutes: days.reduce((n, d) => n + d.slots.reduce((m, s) => m + s.end - s.start, 0), 0), unscheduled: 0, lessonsLeft: 5, lessonsTotal: 14, dueCards: 12, nudge: { date: days[6].date, minutes: 10 }, summary: "Energetics gets the early part of the week while it has the most left; Wednesday moves to after football and Friday finishes before the dentist. Sunday is a rest day.", source: "ai", calendar: { connected: true, email: "demo@scribe.study", error: null } };
+      const week = { plan: { dailyGoalMin: 45, examTitle: "Bio Paper 1", examDate: new Date(Date.now() + 23 * 86400000), windowStart: "15:00", windowEnd: "19:00", weekdays: [1, 2, 3, 4, 5, 6, 0], timezone: "UTC" }, weekStart: ymd(monday), days, plannedMinutes: days.reduce((n, d) => n + d.slots.reduce((m, s) => m + s.end - s.start, 0), 0), unscheduled: 0, lessonsLeft: 5, lessonsTotal: 14, dueCards: 12, nudge: { date: days[6].date, minutes: 10 }, summary: "Energetics gets the early part of the week while it has the most left; Wednesday moves to after football and Friday finishes before the dentist. Sunday is a rest day.", source: "ai", calendar: { connected: true, email: "demo@scribe.study", error: null } };
+      if (!WEEK_MODE) return week;
+      if (WEEK_MODE === "legacy-empty") return { ...week, nudge: null, summary: "" };
+      return { ...week, plan: { ...week.plan, autoPlan: mockWeek.autoPlan }, autoPlan: mockWeek.autoPlan, ...(ownWeek ? { nudge: null, summary: "", source: "fallback" } : {}) };
     }
     case "flashcards.getDueReview":
       return { total: 0, cards: [] };

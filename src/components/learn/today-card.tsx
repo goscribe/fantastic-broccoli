@@ -8,12 +8,15 @@ import Image from "next/image";
 import { useRouter } from "next/navigation";
 import { useMemo, useState } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { CalendarDays, Check, Loader2, Play, Settings2 } from "lucide-react";
+import { CalendarDays, Check, Loader2, Play, Plus, Settings2 } from "lucide-react";
 import { Mascot, type MascotPose } from "@/components/rewards/mascot";
-import { fetchPlannerWeek } from "@/lib/api/planner";
+import { fetchPlannerWeek, updateStudyPlan } from "@/lib/api/planner";
 import { mistakesApi } from "@/lib/api/mistakes";
 import { useStartTask } from "@/components/planner/plan-task";
 import { PlanSetupWizard } from "@/components/learn/plan-setup-wizard";
+import { AddStudyTime } from "@/components/planner/add-study-time";
+import { emptyWeekKind, hasPlanSwitch, nextDays } from "@/lib/week-plan";
+import { toastError } from "@/lib/toast";
 import { actionCopy, actionMark, funnelKind, splitAtPhrase, type HomeAction, type HomeSubject, type HomeSummary } from "@/lib/home-action";
 import { dayState, isEmptyWeek, localYmd, plannedLabel, streakDoneDates, weekCells, type DayState, type WeekCell, type WeekItem } from "@/lib/home-week";
 import { FAMILY, hueFamilyFor, resolveSubjectFamily } from "@/lib/subject-family";
@@ -270,8 +273,10 @@ function useSubjectColours(subjects: HomeSubject[]): Map<string, string> {
  * that passed with its plan undone goes grey and dashed, a free day shows the
  * cat asleep. Narrow: seven day pills (a dot per subject, the tick, today
  * dark), with today's times, or the day you tap, listed below. No plan yet:
- * one slim row to set the week up instead of an empty grid. Today's one
- * action is not here: it is on the card above.
+ * one slim row instead of an empty grid: with "Plan my weeks for me" off (the
+ * default) it says nothing is planned and offers to add a study time or to let
+ * Scribe plan the week; an older server gets the row to set the week up.
+ * Today's one action is not here: it is on the card above.
  *
  * `planner.getWeek` is asked for only after the page has painted, and never
  * holds the action back.
@@ -289,6 +294,8 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
   // `?setup=1` (back from connecting Google Calendar) opens the week's setup, as the timetable on home always did.
   const [setupOpen, setSetupOpen] = useState(() => typeof window !== "undefined" && new URLSearchParams(window.location.search).get("setup") === "1");
   const [picked, setPicked] = useState<string | null>(null);
+  const [adding, setAdding] = useState(false);
+  const [turningOn, setTurningOn] = useState(false);
   const today = localYmd(new Date());
   const cells = weekCells(today, week.data?.days);
   const done = streakDoneDates(streak?.week);
@@ -327,18 +334,49 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
     />
   );
 
+  const adder = adding && week.data && (
+    <AddStudyTime days={nextDays(today)} windowStart={week.data.plan.windowStart} subjects={subjects} onClose={() => setAdding(false)} />
+  );
+  const addLink = (
+    <button type="button" onClick={() => setAdding(true)} className={cn(quietLink, "min-h-11 rounded-[var(--r-control)] px-0.5 text-left")}>
+      {t("week.add")}
+    </button>
+  );
+  // "Let Scribe plan it" turns "Plan my weeks for me" on; the week then fills in from the planner.
+  const letScribe = async () => {
+    setTurningOn(true);
+    try {
+      await updateStudyPlan({ autoPlan: true });
+      await qc.invalidateQueries({ queryKey: ["planner"] });
+    } catch (e) {
+      toastError(e, t("week.letScribeFailed"));
+    } finally {
+      setTurningOn(false);
+    }
+  };
+
   if (empty) {
-    // No plan yet: one slim row to set the week up, with the planner a tap away.
+    const kind = emptyWeekKind(week.data ?? {});
+    const title = kind === "legacy" ? t("week.emptyTitle") : t("week.nothingTitle");
+    // No plan yet: one slim row instead of an empty grid, with the planner a tap away.
     return (
-      <section aria-label={t("week.emptyTitle")} className="life-card flex items-start gap-3 px-4 py-3.5 sm:items-center">
+      <section aria-label={title} className="life-card flex items-start gap-3 px-4 py-3.5 sm:items-center">
         <CalendarDays className="mt-0.5 size-6 shrink-0 text-muted-foreground sm:mt-0" aria-hidden />
         <div className="min-w-0 flex-1">
-          <h2 className="text-ui font-extrabold">{t("week.emptyTitle")}</h2>
-          <p className="mt-0.5 text-caption leading-snug text-muted-foreground">{t("week.emptyBody")}</p>
+          <h2 className="text-ui font-extrabold">{title}</h2>
+          {kind !== "own" && <p className="mt-0.5 text-caption leading-snug text-muted-foreground">{t(kind === "auto" ? "week.autoBody" : "week.emptyBody")}</p>}
           <div className="-mb-1.5 mt-0.5 flex flex-wrap items-center gap-x-4">
-            <button type="button" onClick={() => setSetupOpen(true)} className={cn(quietLink, "min-h-11 rounded-[var(--r-control)] px-0.5 text-left")}>
-              {t("week.setup")}
-            </button>
+            {kind !== "legacy" && addLink}
+            {kind === "own" ? (
+              <button type="button" disabled={turningOn} onClick={() => void letScribe()} className={cn(quietLink, "inline-flex min-h-11 items-center gap-1.5 rounded-[var(--r-control)] px-0.5 text-left disabled:opacity-60")}>
+                {turningOn && <Loader2 className="size-3.5 animate-spin" aria-hidden />}
+                {t("week.letScribe")}
+              </button>
+            ) : (
+              <button type="button" onClick={() => setSetupOpen(true)} className={cn(quietLink, "min-h-11 rounded-[var(--r-control)] px-0.5 text-left")}>
+                {t("week.setup")}
+              </button>
+            )}
             {openPlanner}
             {canConnectCalendar(week.data?.calendar) && (
               <Link href="/planner?connect=1" className="inline-flex min-h-11 items-center gap-1.5 text-small font-bold text-muted-foreground hover:underline">
@@ -349,6 +387,7 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
           </div>
         </div>
         {wizard}
+        {adder}
       </section>
     );
   }
@@ -372,6 +411,18 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
             <Link href="/planner?connect=1" title={t("week.connect")} aria-label={t("week.connect")} className="grid size-11 place-items-center rounded-full hover:bg-muted">
               <Image src="/design/gcal.svg" alt="" width={18} height={18} className="size-[18px]" />
             </Link>
+          )}
+          {/* An older server places every study time itself: adding one comes with the switch. */}
+          {week.data && hasPlanSwitch(week.data) && (
+            <button
+              type="button"
+              onClick={() => setAdding(true)}
+              aria-label={t("week.add")}
+              title={t("week.add")}
+              className="grid size-11 place-items-center rounded-full text-muted-foreground hover:bg-muted hover:text-foreground"
+            >
+              <Plus className="size-[18px]" />
+            </button>
           )}
           {week.data && (
             <button
@@ -420,6 +471,7 @@ export function WeekPlan({ subjects, nextExam }: { subjects: HomeSubject[]; next
         </ol>
       )}
       {wizard}
+      {adder}
     </section>
   );
 }

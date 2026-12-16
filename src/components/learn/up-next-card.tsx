@@ -29,7 +29,11 @@ export function UpNextCard() {
       {upNext === null ? (
         <div className="mt-3 space-y-2">{[0, 1, 2].map((i) => <div key={i} className="h-10 animate-pulse rounded-xl bg-muted" />)}</div>
       ) : upNext.length === 0 ? (
-        <p className="mt-3 text-small text-faint">Nothing planned yet — set a goal and study window in the planner and your week fills itself in.</p>
+        <p className="mt-3 text-small text-faint">
+          {week.data?.autoPlan === false
+            ? "Nothing planned yet. Add a study time in the planner, or let Scribe plan your weeks."
+            : "Nothing planned yet — set a goal and study window in the planner and your week fills itself in."}
+        </p>
       ) : (
         <ul className="mt-3 space-y-2">
           {upNext.map((s) => {

@@ -344,7 +344,9 @@ export function WeekStrip({ subjects }: { subjects: Subject[] }) {
 
       {data && data.days.every((d) => d.slots.length === 0) && (
         <p className="mt-2 flex items-center gap-1.5 text-[12.5px] text-faint">
-          Tell me when you&apos;re free and add a subject — the week fills itself in.
+          {data.autoPlan === false
+            ? `Nothing planned yet. ${mobile ? "Tap" : "Click and drag on"} a day to add a study time.`
+            : "Tell me when you're free and add a subject — the week fills itself in."}
         </p>
       )}
 
