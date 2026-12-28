@@ -17,6 +17,7 @@ import {
   TableSkeletonRows,
   Td,
 } from "@/components/admin/admin-ui";
+import { GenerationTrace } from "@/components/admin/generation-trace";
 import { adminApi } from "@/lib/api/admin";
 import { bankPreviewNode } from "@/components/bank/bank-content";
 import type { ApiArtifactKind } from "@/lib/api/study-session";
@@ -219,6 +220,7 @@ function SessionPreview({ sessionId }: { sessionId: string }) {
           This session has no generated activities.
         </p>
       )}
+      <GenerationTrace sessionId={sessionId} />
     </div>
   );
 }

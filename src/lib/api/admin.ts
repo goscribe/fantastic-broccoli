@@ -1,3 +1,4 @@
+import type { TraceStep } from "@/lib/generation-trace";
 import { rpc } from "./study-session";
 
 /**
@@ -461,6 +462,18 @@ export interface AdminSessionContent {
     estimatedMinutes: number;
     content: unknown;
   }>;
+}
+
+/** One attempt at writing a session (kept 30 days). */
+export interface AdminGenerationTrace {
+  id: string;
+  failed: boolean;
+  error: string | null;
+  durationMs: number;
+  /** Steps past the size limit. */
+  leftOut: number;
+  steps: TraceStep[];
+  createdAt: Date;
 }
 
 export interface AdminActivityLogRow {
@@ -1077,6 +1090,9 @@ export const adminApi = {
 
   getStudySessionContent: (sessionId: string) =>
     rpc<AdminSessionContent>("admin.getStudySessionContent", "query", { sessionId }),
+
+  getGenerationTraces: (sessionId: string) =>
+    rpc<AdminGenerationTrace[]>("admin.getGenerationTraces", "query", { sessionId }),
 
   setArtifactArchived: (artifactId: string, isArchived: boolean) =>
     rpc<{ id: string; isArchived: boolean }>(
