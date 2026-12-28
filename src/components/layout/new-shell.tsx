@@ -271,9 +271,13 @@ export function NewShell({ children }: { children: React.ReactNode }) {
             {started && (
               <>
                 <NotificationBell />
-                <StreakButton />
-                {/* The points pill is the way into the shop. */}
-                <PointsPill />
+                {/* Streak and points stay off the phone's top bar for now (the founder's call, Dec 2026); Home still shows both.
+                    StreakButton stays mounted: it also says when a milestone was reached or a freeze was used. */}
+                <div className="hidden items-center gap-2.5 md:flex">
+                  <StreakButton />
+                  {/* The points pill is the way into the shop. */}
+                  <PointsPill />
+                </div>
               </>
             )}
             <Link href="/settings" aria-label="Settings" className="block">

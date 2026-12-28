@@ -206,7 +206,10 @@ export function TopBar({
           </div>
 
           <div className="flex shrink-0 items-center gap-1 sm:gap-1.5">
-            <StreakButton variant="legacy" />
+            {/* Not on phones for now, as in the new shell's top bar. */}
+            <div className="hidden md:block">
+              <StreakButton variant="legacy" />
+            </div>
             {hasGuidedTourForPath(pathname) && (
               <button
                 type="button"
