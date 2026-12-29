@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WidgetFrame, Slider, Readout } from "./controls";
+import { BELL, VECTORS, bellPoints, fixed3, toPath, vectorScale } from "@/lib/widget-geometry";
 
 /* ------------------------- Desmos API loader ------------------------ */
 
@@ -300,8 +301,8 @@ export function UnitCircleWidget() {
         <div className="flex-1 space-y-3">
           <Slider label="Angle (θ)" value={deg} min={0} max={360} unit="°" onChange={setDeg} />
           <div className="grid grid-cols-2 gap-2">
-            <Readout label="sin θ" value={Math.sin(rad).toFixed(3)} highlight />
-            <Readout label="cos θ" value={Math.cos(rad).toFixed(3)} />
+            <Readout label="sin θ" value={fixed3(Math.sin(rad))} highlight />
+            <Readout label="cos θ" value={fixed3(Math.cos(rad))} />
           </div>
         </div>
       </div>
@@ -315,18 +316,8 @@ export function NormalDistWidget() {
   const [mean, setMean] = useState(0);
   const [sd, setSd] = useState(1);
 
-  const w = 260;
-  const h = 110;
-  const path = useMemo(() => {
-    const pts: string[] = [];
-    for (let x = -5; x <= 5; x += 0.15) {
-      const y = Math.exp(-((x - mean) ** 2) / (2 * sd * sd)) / (sd * Math.sqrt(2 * Math.PI));
-      const sx = ((x + 5) / 10) * (w - 20) + 10;
-      const sy = h - 10 - y * (h - 25) * 2.2;
-      pts.push(`${sx.toFixed(1)},${sy.toFixed(1)}`);
-    }
-    return "M" + pts.join(" L");
-  }, [mean, sd]);
+  const { w, h } = BELL;
+  const path = useMemo(() => toPath(bellPoints(mean, sd)), [mean, sd]);
 
   return (
     <WidgetFrame title="Normal distribution" hint="Shift the mean, widen the spread." formula="X \sim \mathcal{N}(\mu, \sigma^2)">
@@ -336,7 +327,7 @@ export function NormalDistWidget() {
       </svg>
       <div className="grid grid-cols-2 gap-3">
         <Slider label="Mean (μ)" value={mean} min={-3} max={3} step={0.1} onChange={setMean} />
-        <Slider label="Std dev (σ)" value={sd} min={0.3} max={2.5} step={0.1} onChange={setSd} />
+        <Slider label="Std dev (σ)" value={sd} min={0.5} max={2.5} step={0.1} onChange={setSd} />
       </div>
     </WidgetFrame>
   );
@@ -349,11 +340,10 @@ export function VectorAdditionWidget() {
   const [ay, setAy] = useState(1);
   const [bx, setBx] = useState(1);
   const [by, setBy] = useState(2);
-  const cx = 130;
-  const cy = 105;
-  const s = 18;
   const sumX = ax + bx;
   const sumY = ay + by;
+  const { w, h, cx, cy } = VECTORS;
+  const s = vectorScale([[ax, ay], [sumX, sumY]]);
   const mag = Math.hypot(sumX, sumY);
 
   const arrow = (x1: number, y1: number, x2: number, y2: number, color: string, dash?: string) => {
@@ -373,7 +363,7 @@ export function VectorAdditionWidget() {
 
   return (
     <WidgetFrame title="Vector addition" hint="Tip-to-tail: a + b = resultant." formula="\vec{c} = \vec{a} + \vec{b}">
-      <svg viewBox="0 0 260 120" className="w-full mb-3" aria-label="Vectors">
+      <svg viewBox={`0 0 ${w} ${h}`} className="w-full mb-3" aria-label="Vectors">
         {arrow(cx, cy, cx + ax * s, cy - ay * s, "var(--accent)")}
         {arrow(cx + ax * s, cy - ay * s, cx + sumX * s, cy - sumY * s, "var(--amber)")}
         {arrow(cx, cy, cx + sumX * s, cy - sumY * s, "var(--energy)", "5 3")}
