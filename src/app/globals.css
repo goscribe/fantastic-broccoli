@@ -49,7 +49,10 @@ body {
   --warning: #f59e0b;
 }
 
-@custom-variant dark (&:where(.dark, .dark *));
+/* The new UI is light only, but <html> still gets .dark on a device set to dark.
+   Without :not(.new-ui) every `dark:` class fires on those light pages (a black
+   code box with near-black text). Dark now means the legacy screens only. */
+@custom-variant dark (&:where(.dark:not(.new-ui), .dark:not(.new-ui) *));
 
 .dark {
   --background: #101014;
