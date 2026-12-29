@@ -2,6 +2,7 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { WidgetFrame, Slider, Readout } from "./controls";
+import { CIRCUIT_WIRE, GAS, PENDULUM, PROJECTILE, gasParticles, gasPistonY, pendulumLength, projectilePoints, toPath } from "@/lib/widget-geometry";
 
 /* ----------------------------- Density ----------------------------- */
 
@@ -66,7 +67,7 @@ export function IdealGasWidget() {
   const [volume, setVolume] = useState(10);
   const R = 8.314;
   const pressure = (n * R * temp) / volume; // kPa-ish
-  const pistonY = 12 + (1 - Math.min(volume, 20) / 20) * 90;
+  const pistonY = gasPistonY(volume);
 
   return (
     <WidgetFrame
@@ -85,15 +86,8 @@ export function IdealGasWidget() {
             rx="2"
             fill="var(--accent-soft)"
           />
-          {Array.from({ length: Math.round(n * 6) }).map((_, i) => (
-            <circle
-              key={i}
-              cx={26 + ((i * 13) % 40)}
-              cy={pistonY + 24 + ((i * 17) % Math.max(10, 100 - pistonY))}
-              r="2.4"
-              fill="var(--accent)"
-              opacity="0.7"
-            />
+          {gasParticles(Math.round(n * 6), volume).map(([x, y], i) => (
+            <circle key={i} cx={x} cy={y} r={GAS.dot} fill="var(--accent)" opacity="0.7" />
           ))}
           <rect x="14" y={pistonY} width="62" height="14" rx="3" fill="var(--foreground)" />
         </svg>
@@ -126,11 +120,13 @@ export function OhmsLawWidget() {
         <text x="150" y="30" fontSize="9" fill="var(--muted-foreground)">{resistance} Ω</text>
         {Array.from({ length: 6 }).map((_, i) => (
           <circle key={i} r="3" fill="var(--energy)">
+            {/* A new element per speed, already under way: changing a running one bunches the charges up. */}
             <animateMotion
+              key={speed}
               dur={`${speed}s`}
               repeatCount="indefinite"
-              begin={`${(i * speed) / 6}s`}
-              path="M14,45 H250 V80 H14 V45"
+              begin={`${(-i * speed) / 6}s`}
+              path={CIRCUIT_WIRE}
             />
           </circle>
         ))}
@@ -155,18 +151,8 @@ export function ProjectileWidget() {
   const maxH = (speed * speed * Math.sin(rad) ** 2) / (2 * g);
   const flight = (2 * speed * Math.sin(rad)) / g;
 
-  const w = 260;
-  const h = 120;
-  const scale = (w - 20) / Math.max(range, 20);
-  const path = useMemo(() => {
-    const pts: string[] = [];
-    for (let t = 0; t <= flight; t += flight / 40) {
-      const x = 10 + speed * Math.cos(rad) * t * scale;
-      const y = h - 10 - (speed * Math.sin(rad) * t - 0.5 * g * t * t) * scale;
-      pts.push(`${x.toFixed(1)},${y.toFixed(1)}`);
-    }
-    return "M" + pts.join(" L");
-  }, [speed, flight, rad, scale]);
+  const { w, h } = PROJECTILE;
+  const path = useMemo(() => toPath(projectilePoints(angle, speed)), [angle, speed]);
 
   return (
     <WidgetFrame title="Projectile motion" hint="Set launch angle and speed." formula="R = \dfrac{v^2 \sin 2\theta}{g}">
@@ -209,9 +195,8 @@ export function PendulumWidget() {
     return () => cancelAnimationFrame(raf.current);
   }, [period]);
 
-  const pivotX = 130;
-  const pivotY = 12;
-  const len = 40 + length * 45;
+  const { pivotX, pivotY } = PENDULUM;
+  const len = pendulumLength(length);
   const bobX = pivotX + Math.sin(angle) * len;
   const bobY = pivotY + Math.cos(angle) * len;
 
@@ -220,7 +205,7 @@ export function PendulumWidget() {
       <svg viewBox="0 0 260 130" className="w-full mb-3" aria-label="Pendulum">
         <line x1={pivotX} y1={pivotY} x2={bobX} y2={bobY} stroke="var(--border-strong)" strokeWidth="2" />
         <circle cx={pivotX} cy={pivotY} r="3" fill="var(--muted-foreground)" />
-        <circle cx={bobX} cy={bobY} r="10" fill="var(--accent)" />
+        <circle cx={bobX} cy={bobY} r={PENDULUM.bob} fill="var(--accent)" />
       </svg>
       <div className="space-y-3">
         <Slider label="Length (L)" value={length} min={0.2} max={2} step={0.1} unit="m" onChange={setLength} />
